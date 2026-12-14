@@ -30,6 +30,7 @@ func Migrate(db *gorm.DB) error {
 		{4, "user_scoped_quick_notes", migrateQuickNotes},
 		{5, "isolated_micro_app_packages", migrateMicroApps},
 		{6, "public_dashboard_cards", migratePublicCards},
+		{7, "trusted_micro_app_sources", migrateTrustedAppSources},
 	}
 	for _, migration := range migrations {
 		var count int64

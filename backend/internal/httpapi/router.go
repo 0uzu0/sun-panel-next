@@ -60,16 +60,24 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	admin.PUT("/settings/:key",apps.UpdateSetting)
 	users:=&UserManagementHandler{DB:db}
 	admin.GET("/users",users.ListUsers)
+	admin.GET("/users/:id/sessions",users.ListUserSessions)
+	admin.DELETE("/sessions/:id",users.RevokeSession)
 	admin.POST("/users",users.CreateUser)
 	admin.PATCH("/users/:id/status",users.UpdateUserStatus)
 	admin.PATCH("/users/:id/role",users.AssignUserRole)
 	admin.GET("/roles",users.ListRoles)
 	admin.POST("/roles",users.CreateRole)
 	admin.PUT("/roles/:id/permissions",users.UpdateRolePermissions)
+	admin.DELETE("/roles/:id",users.DeleteRole)
 	assetOrigin:=cfg.AppBaseURL
 	if parsed,err:=url.Parse(cfg.AppBaseURL);err==nil{assetOrigin=parsed.Scheme+"://"+parsed.Host}
 	microApps:=&MicroAppHandler{DB:db,StorageDir:cfg.MicroAppStorageDir,AssetOrigin:assetOrigin}
 	admin.GET("/micro-apps",microApps.AdminList)
+	sources:=&TrustedSourceHandler{DB:db}
+	admin.GET("/micro-app-sources",sources.AdminList)
+	admin.POST("/micro-app-sources",sources.Create)
+	admin.DELETE("/micro-app-sources/:id",sources.Delete)
+	protected.GET("/micro-app-sources",sources.List)
 	admin.POST("/micro-apps",microApps.Upload)
 	admin.DELETE("/micro-apps/:id",microApps.Delete)
 	protected.GET("/micro-apps",microApps.List)

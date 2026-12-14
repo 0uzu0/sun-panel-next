@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -104,6 +105,11 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 	if err!=nil||fileHeader.Size<=0||fileHeader.Size>microAppUploadLimit{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_package_upload"});return}
 	if strings.ToLower(filepath.Ext(fileHeader.Filename))!=".zip"{c.JSON(http.StatusBadRequest,gin.H{"error":"package_must_be_zip"});return}
 	file,err:=fileHeader.Open();if err!=nil{c.JSON(http.StatusBadRequest,gin.H{"error":"package_open_failed"});return};defer file.Close()
+	magic:=make([]byte,4)
+	if _,err:=io.ReadFull(file,magic);err!=nil||(!bytes.Equal(magic,[]byte{'P','K',3,4})&&!bytes.Equal(magic,[]byte{'P','K',5,6})&&!bytes.Equal(magic,[]byte{'P','K',7,8})){
+		c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_zip_mime"});return
+	}
+	if _,err:=file.Seek(0,io.SeekStart);err!=nil{c.JSON(http.StatusBadRequest,gin.H{"error":"package_open_failed"});return}
 	manifest,hash,stage,err:=h.extractPackage(file,fileHeader)
 	if err!=nil{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_micro_app_package","message":err.Error()});return}
 	defer os.RemoveAll(stage)

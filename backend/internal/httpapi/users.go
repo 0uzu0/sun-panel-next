@@ -133,3 +133,40 @@ func (h *UserManagementHandler) UpdateRolePermissions(c *gin.Context) {
 	c.Status(http.StatusNoContent)
 }
 func uniqueStrings(values []string) []string { seen:=map[string]bool{};out:=make([]string,0,len(values));for _,v:=range values{v=strings.TrimSpace(v);if v!=""&&!seen[v]{seen[v]=true;out=append(out,v)}};return out }
+
+type adminSessionOutput struct {
+	ID uint `json:"id"`
+	CreatedAt time.Time `json:"created_at"`
+	ExpiresAt time.Time `json:"expires_at"`
+	RevokedAt *time.Time `json:"revoked_at"`
+}
+func (h *UserManagementHandler) ListUserSessions(c *gin.Context) {
+	id,err:=strconv.ParseUint(c.Param("id"),10,64);if err!=nil||id==0{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_user_id"});return}
+	var sessions []database.UserSession
+	if err:=h.DB.Select("id","created_at","expires_at","revoked_at").Where("user_id=?",id).Order("created_at desc").Limit(100).Find(&sessions).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"sessions_load_failed"});return}
+	out:=make([]adminSessionOutput,0,len(sessions))
+	for _,s:=range sessions{out=append(out,adminSessionOutput{ID:s.ID,CreatedAt:s.CreatedAt,ExpiresAt:s.ExpiresAt,RevokedAt:s.RevokedAt})}
+	c.JSON(http.StatusOK,gin.H{"data":out})
+}
+func (h *UserManagementHandler) RevokeSession(c *gin.Context) {
+	id,err:=strconv.ParseUint(c.Param("id"),10,64);if err!=nil||id==0{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_session_id"});return}
+	now:=time.Now().UTC()
+	result:=h.DB.Model(&database.UserSession{}).Where("id=? AND revoked_at IS NULL",id).Update("revoked_at",&now)
+	if result.Error!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"session_revoke_failed"});return}
+	if result.RowsAffected==0{c.JSON(http.StatusNotFound,gin.H{"error":"session_not_found"});return}
+	RecordAudit(h.DB,c,"session.revoke",strconv.FormatUint(id,10))
+	c.Status(http.StatusNoContent)
+}
+func (h *UserManagementHandler) DeleteRole(c *gin.Context) {
+	id,err:=strconv.ParseUint(c.Param("id"),10,64);if err!=nil||id==0{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_role_id"});return}
+	var role database.Role;if err:=h.DB.First(&role,id).Error;err!=nil{c.JSON(http.StatusNotFound,gin.H{"error":"role_not_found"});return}
+	if role.Code=="admin"||role.Code=="user"{c.JSON(http.StatusConflict,gin.H{"error":"built_in_role_is_protected"});return}
+	var assigned int64;if err:=h.DB.Model(&database.UserRole{}).Where("role_id=?",id).Count(&assigned).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"role_delete_failed"});return}
+	if assigned>0{c.JSON(http.StatusConflict,gin.H{"error":"role_is_assigned"});return}
+	if err:=h.DB.Transaction(func(tx *gorm.DB)error{
+		if err:=tx.Where("role_id=?",id).Delete(&database.RolePermission{}).Error;err!=nil{return err}
+		return tx.Delete(&role).Error
+	});err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"role_delete_failed"});return}
+	RecordAudit(h.DB,c,"role.delete",role.Code)
+	c.Status(http.StatusNoContent)
+}
