@@ -69,6 +69,7 @@ jobs:
           cp .env.example .env
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config --quiet
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.mysql.yml config --quiet
+          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.docker.yml config --quiet
       - name: Validate maintenance scripts
         run: bash -n scripts/backup.sh scripts/restore.sh
       - name: Build container image

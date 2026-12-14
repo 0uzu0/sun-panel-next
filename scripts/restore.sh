@@ -32,7 +32,7 @@ rollback(){
   exit "$code"
 }
 trap rollback EXIT
-docker compose stop sun-panel || true
+docker compose stop sun-panel
 rm -rf "$ROOT/data"
 cp -a "$TMP/data" "$ROOT/data"
 cp "$TMP/.env" "$ROOT/.env"

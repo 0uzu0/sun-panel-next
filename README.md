@@ -27,7 +27,7 @@ docker compose logs -f sun-panel
 
 默认本机地址 http://127.0.0.1:3002，健康检查 GET /api/v1/health。
 
-首次管理员初始化：数据库尚无用户时调用 POST /api/v1/auth/bootstrap，提交 token、email、display_name 和至少 12 位密码。成功后 bootstrap 自动关闭。不要将 token 提交到代码仓库。
+首次管理员初始化：打开首页点击“首次初始化管理员”，填写 .env 中的 BOOTSTRAP_TOKEN、邮箱、显示名称和至少 12 位密码。初始化成功后自动登录，bootstrap 随即关闭。也可使用 POST /api/v1/auth/bootstrap。不要将 token 提交到代码仓库。
 
 ## MySQL 部署
 
@@ -101,4 +101,4 @@ npm run dev
 - 微应用仅以 sandbox iframe 运行。
 - 建议始终通过 HTTPS 反向代理访问，并限制管理端网络范围。
 
-当前项目仍在 M3 完整验收阶段。只有 Actions、容器构建、数据库兼容、备份恢复和安全测试全部通过后，才合并 PR 并发布正式版本。
+公开工作台通过 /public 访问，默认关闭；管理员开启后，只展示用户明确勾选为公开的导航卡片。系统状态小组件显示 Linux 主机 CPU 核数/负载、内存、根分区、运行时间和累计网络流量，以及 Go 服务进程指标。当前项目仍在 M3 完整验收阶段。只有 Actions、容器构建、数据库兼容、备份恢复和安全测试全部通过后，才合并 PR 并发布正式版本。
