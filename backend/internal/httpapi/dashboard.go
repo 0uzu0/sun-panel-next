@@ -34,7 +34,7 @@ func(h *DashboardHandler)CreateGroup(c *gin.Context){
  var in groupInput;if c.ShouldBindJSON(&in)!=nil{c.JSON(400,gin.H{"error":"invalid_request"});return}
  uid:=c.GetUint("user_id");var d database.Dashboard;if h.DB.Where("user_id = ?",uid).First(&d).Error!=nil{c.JSON(404,gin.H{"error":"dashboard_not_found"});return}
  var n int64;h.DB.Model(&database.DashboardGroup{}).Where("dashboard_id = ? AND user_id = ?",d.ID,uid).Count(&n)
- g:=database.DashboardGroup{DashboardID:d.ID,UserID:uid,Title:strings.TrimSpace(in.Title),SortOrder:int(n),IsPublic:in.IsPublic}
+ g:=database.DashboardGroup{DashboardID:d.ID,UserID:uid,Title:strings.TrimSpace(in.Title),SortOrder:int(n)}
  if e:=h.DB.Create(&g).Error;e!=nil{c.JSON(500,gin.H{"error":"group_create_failed"});return};c.JSON(201,gin.H{"data":g})
 }
 func(h *DashboardHandler)UpdateGroup(c *gin.Context){
