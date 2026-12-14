@@ -75,7 +75,7 @@ docker compose up -d
 docker compose logs --tail=200 sun-panel
 ```
 
-GitHub Actions 在 main 或版本 tag 上自动构建 GHCR 镜像；正式版本使用 vX.Y.Z tag，镜像发布 amd64/arm64。
+GitHub Actions 在 PR 和 main 上执行测试、构建与容器验证；只有推送正式版本 `vX.Y.Z` tag 才会发布 GHCR amd64/arm64 镜像与 GitHub Release，避免 main 分支合并时在验收前覆盖正式镜像。
 
 ## 开发
 
