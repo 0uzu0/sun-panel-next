@@ -14,6 +14,7 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -125,17 +126,23 @@ func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.
 	var manifest microAppManifest
 	if _,err:=file.Seek(0,io.SeekStart);err!=nil{return manifest,"","",err}
 	zipReader,err:=zip.NewReader(file,header.Size);if err!=nil{return manifest,"","",errors.New("invalid zip archive")}
-	stage,err:=os.MkdirTemp("", "sunpanel-microapp-stage-");if err!=nil{return manifest,"","",err}
+	if err:=os.MkdirAll(h.StorageDir,0o750);err!=nil{return manifest,"","",err}
+	stage,err:=os.MkdirTemp(h.StorageDir, ".staging-");if err!=nil{return manifest,"","",err}
 	cleanup:=func(e error)(microAppManifest,string,string,error){_ = os.RemoveAll(stage);return manifest,"","",e}
 	if len(zipReader.File)==0||len(zipReader.File)>microAppFileCount{return cleanup(errors.New("invalid package file count"))}
-	hash:=sha256.New()
+	archiveHash:=sha256.New()
+	if _,err:=file.Seek(0,io.SeekStart);err!=nil{return cleanup(err)}
+	if _,err:=io.Copy(archiveHash,io.LimitReader(file,microAppUploadLimit+1));err!=nil{return cleanup(err)}
+	if _,err:=file.Seek(0,io.SeekStart);err!=nil{return cleanup(err)}
 	var total int64
 	hasIndex,hasManifest:=false,false
 	for _,entry:=range zipReader.File{
 		name:=entry.Name
-		if name==""||strings.Contains(name,"\\")||strings.HasPrefix(name,"/")||path.Clean(name)!=name||name=="."||strings.HasPrefix(name,"../")||strings.Contains(name,"/../"){return cleanup(errors.New("unsafe package path"))}
+		isDir:=entry.FileInfo().IsDir()
+		checkName:=strings.TrimSuffix(name,"/")
+		if name==""||strings.Contains(name,"\\")||strings.HasPrefix(name,"/")||path.Clean(checkName)!=checkName||checkName=="."||strings.HasPrefix(checkName,"../")||strings.Contains(checkName,"/../"){return cleanup(errors.New("unsafe package path"))}
 		if entry.FileInfo().Mode()&os.ModeSymlink!=0{return cleanup(errors.New("symbolic links are not allowed"))}
-		if entry.FileInfo().IsDir(){continue}
+		if isDir{continue}
 		ext:=strings.ToLower(filepath.Ext(name))
 		allowed:=map[string]bool{".html":true,".css":true,".js":true,".json":true,".png":true,".jpg":true,".jpeg":true,".webp":true,".woff2":true,".ico":true,".txt":true}
 		if !allowed[ext]{return cleanup(errors.New("unsupported package file type"))}
@@ -145,7 +152,7 @@ func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.
 		rel:=filepath.FromSlash(name);dest:=filepath.Join(stage,rel)
 		if err:=os.MkdirAll(filepath.Dir(dest),0o750);err!=nil{in.Close();return cleanup(err)}
 		out,err:=os.OpenFile(dest,os.O_CREATE|os.O_EXCL|os.O_WRONLY,0o640);if err!=nil{in.Close();return cleanup(err)}
-		written,copyErr:=io.Copy(io.MultiWriter(out,hash),io.LimitReader(in,microAppFileLimit+1))
+		written,copyErr:=io.Copy(out,io.LimitReader(in,microAppFileLimit+1))
 		in.Close();closeErr:=out.Close()
 		if copyErr!=nil||closeErr!=nil||written>microAppFileLimit{return cleanup(errors.New("package extraction failed"))}
 		if name=="index.html"{hasIndex=true}
@@ -156,7 +163,7 @@ func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.
 		}
 	}
 	if !hasIndex||!hasManifest{return cleanup(errors.New("index.html and manifest.json are required"))}
-	return manifest,hex.EncodeToString(hash.Sum(nil)),stage,nil
+	return manifest,hex.EncodeToString(archiveHash.Sum(nil)),stage,nil
 }
 func (h *MicroAppHandler) Delete(c *gin.Context) {
 	id,ok:=parsePositiveID(c.Param("id"));if !ok{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_micro_app_id"});return}
