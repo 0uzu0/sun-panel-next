@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -Eeuo pipefail
+trap 'status=$?; echo "Smoke test failed at line ${LINENO} (exit ${status})" >&2' ERR
 IMAGE="${1:-sun-panel-next:ci}"
 PORT="${SUN_PANEL_SMOKE_PORT:-39002}"
 NAME="sun-panel-next-smoke-$$"
