@@ -141,6 +141,23 @@ docker compose logs --tail=200 sun-panel
 
 升级前先备份。GitHub Actions 在 PR 上执行后端测试、格式与 vet 检查、前端构建、Compose 校验和容器 smoke test；推送到 `main` 或 `vX.Y.Z` tag 时全部通过后才发布 GHCR amd64/arm64 镜像。`main` 更新发布 `main`、SHA 与 `latest`；版本 tag 额外创建 GitHub Release。
 
+## 版本与发布
+
+版本号遵循语义化版本，唯一来源是根目录 [`VERSION`](VERSION)，发布标签为附注标签 `vX.Y.Z`，预发布使用 `vX.Y.Z-rc.N`。
+
+- **MAJOR**：破坏性变更，例如 `/api/v1` 路径或响应结构不兼容、数据库需要手工迁移、环境变量改名或删除、部署文件被移除。
+- **MINOR**：向后兼容的新功能，例如新接口、新设置项、新增部署文件。
+- **PATCH**：向后兼容的修复、文档与依赖更新。
+
+发布步骤：
+
+1. 更新 `VERSION`、`CHANGELOG.md`，并同步 `frontend/package.json` 的 `version`；
+2. 提交 `chore(release): vX.Y.Z`；
+3. `git tag -a vX.Y.Z -m "vX.Y.Z"`，推送分支与标签；
+4. 标签流水线验证通过后发布 GHCR 镜像（`vX.Y.Z`、`sha-*`、`latest`）与 GitHub Release。
+
+运行中的版本可用 `curl http://127.0.0.1:3002/api/v1/health` 查看 `version` 字段。
+
 ## 常见问题
 
 **登录成功后立刻回到登录页。** `COOKIE_SECURE=true` 但通过 HTTP 访问时浏览器不会回传 Cookie。改用 HTTPS，或仅在本地测试时把 `COOKIE_SECURE` 设为 `false`。

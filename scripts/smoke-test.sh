@@ -26,6 +26,14 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 if [[ "$ready" != "1" ]]; then docker logs "$NAME"; echo "container did not become healthy" >&2; exit 1; fi
+expected_version="$(cat "$(dirname "$0")/../VERSION" 2>/dev/null || true)"
+if [[ -n "$expected_version" ]]; then
+  reported_version="$(curl -fsS "$BASE/api/v1/health" | jq -r '.version')"
+  if [[ "$reported_version" != "$expected_version" ]]; then
+    echo "image reports version '$reported_version', expected '$expected_version' (build is missing -X main.version)" >&2
+    exit 1
+  fi
+fi
 curl -fsS "$BASE/" > "$WORK/index.html"
 if ! grep -qi "Sun-Panel Next" "$WORK/index.html"; then echo "Unexpected frontend response:" >&2; head -c 300 "$WORK/index.html" >&2; exit 1; fi
 public_status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/v1/public/dashboard")"

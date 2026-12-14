@@ -15,6 +15,9 @@ import (
 	"github.com/0uzu0/sun-panel-next/backend/internal/httpapi"
 )
 
+// version is stamped at build time: -ldflags "-X main.version=<VERSION>".
+var version = "dev"
+
 func main() {
 	cfg, err := config.Load()
 	if err != nil {
@@ -32,6 +35,7 @@ func main() {
 	if err := database.Migrate(db); err != nil {
 		log.Fatal(err)
 	}
+	httpapi.Version = version
 
 	server := &http.Server{
 		Addr:              ":" + cfg.AppPort,

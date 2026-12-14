@@ -79,6 +79,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Check version files agree
+        run: |
+          test -s VERSION
+          version="$(tr -d '[:space:]' < VERSION)"
+          test -n "$version"
+          node -e "const p=require('./frontend/package.json'); if (p.version !== process.argv[1]) { console.error('frontend/package.json is '+p.version+', VERSION is '+process.argv[1]); process.exit(1); }" "$version"
+
       - name: Validate Compose configuration
         run: |
           cp .env.example .env

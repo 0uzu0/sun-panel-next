@@ -1,0 +1,9 @@
+# Normalise line endings in the repository; checkouts get the platform default
+# except for files that must stay LF to run inside Linux containers.
+* text=auto
+
+*.sh    text eol=lf
+VERSION text eol=lf
+Dockerfile text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf

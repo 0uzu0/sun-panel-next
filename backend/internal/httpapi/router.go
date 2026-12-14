@@ -32,7 +32,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 			c.JSON(http.StatusServiceUnavailable, gin.H{"status": "unhealthy"})
 			return
 		}
-		c.JSON(http.StatusOK, gin.H{"status": "ok", "service": "sun-panel-next"})
+		c.JSON(http.StatusOK, healthResponse())
 	})
 	auth := &AuthHandler{DB: db, Cfg: cfg}
 	group := r.Group("/api/v1/auth", SameOriginGuard())
