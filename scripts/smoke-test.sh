@@ -10,7 +10,7 @@ COOKIE="$WORK/cookies.txt"
 BASE="http://127.0.0.1:$PORT"
 cleanup(){ docker rm -f "$NAME" >/dev/null 2>&1 || true; rm -rf "$DATA" "$WORK"; }
 trap cleanup EXIT
-chown 10001:10001 "$DATA"
+sudo chown 10001:10001 "$DATA"
 docker run -d --name "$NAME" -p "127.0.0.1:$PORT:3002" \
   -v "$DATA:/app/data" \
   -e APP_ENV=production -e APP_PORT=3002 \
