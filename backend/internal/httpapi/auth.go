@@ -1,0 +1,140 @@
+package httpapi
+
+import (
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/0uzu0/sun-panel-next/backend/internal/config"
+	"github.com/0uzu0/sun-panel-next/backend/internal/database"
+	"github.com/0uzu0/sun-panel-next/backend/internal/security"
+	"gorm.io/gorm"
+)
+
+type AuthHandler struct {
+	DB  *gorm.DB
+	Cfg config.Config
+}
+
+type bootstrapRequest struct {
+	Token       string `json:"token" binding:"required"`
+	Email       string `json:"email" binding:"required,email,max=254"`
+	DisplayName string `json:"display_name" binding:"required,min=1,max=100"`
+	Password    string `json:"password" binding:"required,min=12,max=128"`
+}
+
+type loginRequest struct {
+	Email    string `json:"email" binding:"required,email,max=254"`
+	Password string `json:"password" binding:"required,min=1,max=128"`
+}
+
+func (h *AuthHandler) Bootstrap(c *gin.Context) {
+	var req bootstrapRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request", "message": "Invalid bootstrap payload"})
+		return
+	}
+	if !constantTimeStringEqual(req.Token, h.Cfg.BootstrapToken) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_bootstrap_token"})
+		return
+	}
+	hash, err := security.HashPassword(req.Password)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_password", "message": err.Error()})
+		return
+	}
+	var user database.User
+	err = h.DB.Transaction(func(tx *gorm.DB) error {
+		var count int64
+		if err := tx.Model(&database.User{}).Count(&count).Error; err != nil {
+			return err
+		}
+		if count != 0 {
+			return errBootstrapClosed
+		}
+		user = database.User{Email: strings.ToLower(strings.TrimSpace(req.Email)), DisplayName: strings.TrimSpace(req.DisplayName), PasswordHash: hash, Status: "active"}
+		if err := tx.Create(&user).Error; err != nil {
+			return err
+		}
+		var role database.Role
+		if err := tx.Where("code = ?", "admin").First(&role).Error; err != nil {
+			return err
+		}
+		return tx.Create(&database.UserRole{UserID: user.ID, RoleID: role.ID}).Error
+	})
+	if err != nil {
+		if err == errBootstrapClosed {
+			c.JSON(http.StatusConflict, gin.H{"error": "bootstrap_closed"})
+			return
+		}
+		c.JSON(http.StatusConflict, gin.H{"error": "bootstrap_failed"})
+		return
+	}
+	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"id": user.ID, "email": user.Email, "display_name": user.DisplayName}})
+}
+
+func (h *AuthHandler) Login(c *gin.Context) {
+	var req loginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
+		return
+	}
+	var user database.User
+	if err := h.DB.Where("email = ? AND status = ?", strings.ToLower(strings.TrimSpace(req.Email)), "active").First(&user).Error; err != nil || !security.VerifyPassword(user.PasswordHash, req.Password) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid_credentials"})
+		return
+	}
+	token, tokenHash, err := security.NewSessionToken()
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "session_creation_failed"})
+		return
+	}
+	session := database.UserSession{UserID: user.ID, TokenHash: tokenHash, ExpiresAt: time.Now().UTC().Add(time.Duration(h.Cfg.SessionTTLHours) * time.Hour)}
+	if err := h.DB.Create(&session).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "session_creation_failed"})
+		return
+	}
+	c.SetCookie("sunpanel_session", token, h.Cfg.SessionTTLHours*3600, "/", "", h.Cfg.CookieSecure, true)
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"id": user.ID, "email": user.Email, "display_name": user.DisplayName}})
+}
+
+func (h *AuthHandler) Logout(c *gin.Context) {
+	token, _ := c.Cookie("sunpanel_session")
+	if token != "" {
+		now := time.Now().UTC()
+		_ = h.DB.Model(&database.UserSession{}).Where("token_hash = ? AND revoked_at IS NULL", security.HashToken(token)).Update("revoked_at", &now).Error
+	}
+	c.SetCookie("sunpanel_session", "", -1, "/", "", h.Cfg.CookieSecure, true)
+	c.Status(http.StatusNoContent)
+}
+
+func (h *AuthHandler) Me(c *gin.Context) {
+	userID, ok := c.Get("user_id")
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	var user database.User
+	if err := h.DB.Select("id", "email", "display_name", "created_at").First(&user, userID).Error; err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": user})
+}
+
+var errBootstrapClosed = &bootstrapClosedError{}
+
+type bootstrapClosedError struct{}
+func (*bootstrapClosedError) Error() string { return "bootstrap already completed" }
+
+func constantTimeStringEqual(a, b string) bool {
+	if len(a) != len(b) || a == "" {
+		return false
+	}
+	var diff byte
+	for i := range a {
+		diff |= a[i] ^ b[i]
+	}
+	return diff == 0
+}
