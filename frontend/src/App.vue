@@ -1,17 +1,25 @@
 
 <script setup lang="ts">
-import {computed,onMounted,ref} from 'vue'
-import {api,type Dashboard,type Group,type Card,type CardInput} from './api'
+import {computed,onMounted,onUnmounted,ref} from 'vue'
+import {api,notesApi,systemApi,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote} from './api'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string}|null>(null)
 const loading=ref(true),busy=ref(false),error=ref('')
-const showApps=ref(false),apps=ref<import('./api').AppEntry[]>([]),appsLoading=ref(false)
+const showApps=ref(false),apps=ref<AppEntry[]>([]),appsLoading=ref(false)
+const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),searchText=ref('')
+const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
+let clockTimer:number|undefined
 const email=ref(''),password=ref(''),loginMode=ref(false),showGroup=ref(false),showCard=ref(false)
 const groupTitle=ref(''),cardTitle=ref(''),cardURL=ref(''),cardDescription=ref(''),cardIcon=ref('↗')
 const cardSize=ref<CardInput['size']>('1x1'),target=ref<number|null>(null),editingCard=ref<number|null>(null)
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
 const greeting=computed(()=>{const h=new Date().getHours();return h<11?'早上好':h<14?'中午好':h<18?'下午好':'晚上好'})
 async function load(){loading.value=true;error.value='';try{user.value=await api.me();dashboard.value=await api.dashboard()}catch(e){error.value=e instanceof Error?e.message:'加载失败'}finally{loading.value=false}}
-async function loadApps(){appsLoading.value=true;try{apps.value=await api.apps()}catch(e){error.value=e instanceof Error?e.message:'应用列表加载失败'}finally{appsLoading.value=false}}
+async function loadApps(){appsLoading.value=true;try{apps.value=await api.apps();if(apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(apps.value.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){error.value=e instanceof Error?e.message:'应用列表加载失败'}finally{appsLoading.value=false}}
+async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){error.value=e instanceof Error?e.message:'便签加载失败'}}
+async function addNote(){if(!noteTitle.value.trim()||!noteContent.value.trim())return;notesBusy.value=true;try{await notesApi.create(noteTitle.value,noteContent.value);noteTitle.value='';noteContent.value='';await loadNotes()}catch(e){error.value=e instanceof Error?e.message:'便签保存失败'}finally{notesBusy.value=false}}
+async function deleteNote(id:number){try{await notesApi.remove(id);await loadNotes()}catch(e){error.value=e instanceof Error?e.message:'便签删除失败'}}
+async function loadSystemStatus(){systemStatusError.value='';try{systemStatus.value=await systemApi.status()}catch(e){systemStatusError.value=e instanceof Error?e.message:'当前账户无权查看系统状态'}}
+function runSearch(){const q=searchText.value.trim();if(q)window.open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener,noreferrer')}
 async function toggleApps(){showApps.value=!showApps.value;if(showApps.value)await loadApps()}
 async function installApp(key:string){busy.value=true;try{await api.installApp(key);await loadApps()}catch(e){error.value=String(e)}finally{busy.value=false}}
 async function uninstallApp(key:string){if(!confirm('确定卸载此应用？'))return;busy.value=true;try{await api.uninstallApp(key);await loadApps()}catch(e){error.value=String(e)}finally{busy.value=false}}
@@ -30,7 +38,8 @@ async function delGroup(g:Group){if(confirm('删除分组“'+g.title+'”及其
 async function renameGroup(g:Group){const value=prompt('修改分组名称',g.title);if(value?.trim()){await api.updateGroup(g.id,value.trim());dashboard.value=await api.dashboard()}}
 async function onCardDrop(group:Group,targetCard:Card){if(draggedCard.value===null||draggedCard.value===targetCard.id)return;const cards=[...group.cards];const from=cards.findIndex(x=>x.id===draggedCard.value),to=cards.findIndex(x=>x.id===targetCard.id);if(from<0||to<0)return;const [moved]=cards.splice(from,1);cards.splice(to,0,moved);group.cards=cards;draggedCard.value=null;try{await api.reorderCards(group.id,cards.map(x=>x.id))}catch(e){error.value=String(e);dashboard.value=await api.dashboard()}}
 async function onGroupDrop(targetGroup:Group){if(draggedGroup.value===null||draggedGroup.value===targetGroup.id||!dashboard.value)return;const groups=[...dashboard.value.groups];const from=groups.findIndex(x=>x.id===draggedGroup.value),to=groups.findIndex(x=>x.id===targetGroup.id);if(from<0||to<0)return;const [moved]=groups.splice(from,1);groups.splice(to,0,moved);dashboard.value.groups=groups;draggedGroup.value=null;try{await api.reorderGroups(groups.map(x=>x.id))}catch(e){error.value=String(e);dashboard.value=await api.dashboard()}}
-onMounted(load)
+onMounted(()=>{load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000)})
+onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 </script>
 <template>
 <div class="app-shell">
@@ -46,7 +55,14 @@ onMounted(load)
 <h3>{{item.app.name}}</h3><p>{{item.app.description}}</p>
 <div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installApp(item.app.key)">安装</button><template v-else><button :disabled="busy" @click="toggleApp(item)">{{item.enabled?'停用':'启用'}}</button><button class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">卸载</button></template></div>
 </article>
-</div><p class="apps-footnote">内置应用安装状态按当前用户隔离。系统状态、便签和搜索的完整交互将在后续 M3 工作中继续完善。</p>
+</div>
+<div v-if="apps.some(x=>x.app.key==='clock'&&x.installed&&x.enabled)" class="widget-grid">
+<article class="widget-card clock-widget"><p class="overline">LOCAL TIME</p><div class="clock-time">{{now.toLocaleTimeString('zh-CN',{hour12:false})}}</div><p>{{now.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}}</p></article>
+</div>
+<div v-if="apps.some(x=>x.app.key==='search'&&x.installed&&x.enabled)" class="widget-card search-widget"><p class="overline">WEB SEARCH</p><form class="search-form" @submit.prevent="runSearch"><input v-model="searchText" placeholder="输入关键词，使用 Google 搜索"><button class="primary-button">搜索</button></form></div>
+<div v-if="apps.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled)" class="widget-card system-widget"><div class="widget-title"><div><p class="overline">RUNTIME STATUS</p><h3>服务运行状态</h3></div><button class="panel-close" @click="loadSystemStatus">刷新</button></div><p v-if="systemStatusError" class="widget-muted">{{systemStatusError}}</p><div v-else-if="systemStatus" class="status-grid"><div><small>服务状态</small><b>{{systemStatus.status}}</b></div><div><small>运行时间</small><b>{{systemStatus.uptime}}</b></div><div><small>Go 版本</small><b>{{systemStatus.go_version}}</b></div><div><small>Goroutines</small><b>{{systemStatus.goroutines}}</b></div><div><small>进程内存</small><b>{{(systemStatus.memory_alloc_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>系统分配</small><b>{{(systemStatus.memory_sys_bytes/1024/1024).toFixed(1)}} MB</b></div></div><p class="widget-muted">以上为 Sun-Panel 后端 Go 进程指标，不代表宿主机 CPU、磁盘或网络监控。</p></div>
+<div v-if="apps.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled)" class="widget-card notes-widget"><div class="widget-title"><div><p class="overline">QUICK NOTES</p><h3>我的便签</h3></div><span class="widget-muted">{{notes.length}} 条</span></div><form class="note-form" @submit.prevent="addNote"><input v-model="noteTitle" maxlength="120" required placeholder="便签标题"><textarea v-model="noteContent" maxlength="4000" required placeholder="记录需要记住的内容…"></textarea><button class="primary-button" :disabled="notesBusy">{{notesBusy?'保存中…':'保存便签'}}</button></form><div v-if="notes.length" class="notes-list"><article v-for="note in notes" :key="note.id" class="note-item"><div><strong>{{note.title}}</strong><p>{{note.content}}</p><small>{{new Date(note.updated_at).toLocaleString('zh-CN')}}</small></div><button @click="deleteNote(note.id)" title="删除便签">×</button></article></div><p v-else class="widget-muted">还没有便签，添加一条试试。</p></div>
+<p class="apps-footnote">时钟显示当前浏览器本地时间；搜索默认使用 Google；便签保存在当前账户下。系统状态仅显示后端进程指标，不包含宿主机完整监控。</p>
 </section>
 <div v-if="error" class="notice">{{error}} <button @click="loginMode=true">登录</button><button @click="load">重试</button></div>
 <div v-if="loading" class="empty-state">正在加载工作台…</div>
@@ -62,7 +78,7 @@ onMounted(load)
 <button class="add-group" @click="showGroup=true">＋ 新建分组</button>
 </template>
 <div v-else class="empty-state"><h2>登录以使用你的工作台</h2><p>首次使用请先通过管理员初始化接口创建账户。</p><button class="primary-button" @click="loginMode=true">管理员登录</button></div>
-<footer class="footer">SUN-PANEL NEXT · M2 DASHBOARD</footer>
+<footer class="footer">SUN-PANEL NEXT · PERSONAL WORKSPACE</footer>
 </main>
 <div v-if="showGroup||showCard||loginMode" class="modal-backdrop" @click.self="showGroup=false;showCard=false;loginMode=false">
 <form class="dialog" @submit.prevent="loginMode?login():showGroup?addGroup():saveCard()">

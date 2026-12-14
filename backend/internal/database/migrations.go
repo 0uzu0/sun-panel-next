@@ -27,6 +27,7 @@ func Migrate(db *gorm.DB) error {
 		{1, "identity_and_sessions", migrateIdentity},
 		{2, "dashboard_engine", migrateDashboard},
 		{3, "platform_app_center_settings_audit", migratePlatform},
+		{4, "user_scoped_quick_notes", migrateQuickNotes},
 	}
 	for _, migration := range migrations {
 		var count int64

@@ -32,6 +32,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 
 	dashboard := &DashboardHandler{DB: db}
 	apps := &AppHandler{DB: db, started: time.Now()}
+	notes := &QuickNotesHandler{DB: db}
 	protected := r.Group("/api/v1", RequireSession(db))
 	protected.GET("/dashboard", dashboard.Get)
 	protected.POST("/dashboard/groups", dashboard.CreateGroup)
@@ -42,6 +43,9 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PATCH("/dashboard/groups/:id/cards/order", dashboard.ReorderCards)
 	protected.PATCH("/dashboard/cards/:cardId", dashboard.UpdateCard)
 	protected.DELETE("/dashboard/cards/:cardId", dashboard.DeleteCard)
+	protected.GET("/quick-notes", notes.List)
+	protected.POST("/quick-notes", notes.Create)
+	protected.DELETE("/quick-notes/:id", notes.Delete)
 	protected.GET("/apps", apps.List)
 	protected.POST("/apps/:key/install", apps.Install)
 	protected.DELETE("/apps/:key", apps.Uninstall)

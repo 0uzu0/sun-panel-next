@@ -27,3 +27,13 @@ export interface AppEntry {
   app: { key:string; name:string; description:string; icon:string; version:string; category:string; permissions:string[]; built_in:boolean };
   installed:boolean; enabled:boolean; config:Record<string,unknown>;
 }
+
+export interface QuickNote { id:number; title:string; content:string; created_at:string; updated_at:string }
+export const notesApi = {
+  list:()=>request<QuickNote[]>('/quick-notes'),
+  create:(title:string,content:string)=>request<QuickNote>('/quick-notes',json('POST',{title,content})),
+  remove:(id:number)=>request<void>('/quick-notes/'+id,{method:'DELETE'})
+}
+export const systemApi = {
+  status:()=>request<{service:string;status:string;uptime:string;go_version:string;goroutines:number;memory_alloc_bytes:number;memory_sys_bytes:number;timestamp:string}>('/system/status')
+}
