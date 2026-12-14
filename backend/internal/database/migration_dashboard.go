@@ -7,8 +7,8 @@ type Dashboard struct {
  UserID uint `json:"user_id" gorm:"not null;uniqueIndex:idx_dashboard_user_name"`
  Name string `json:"name" gorm:"size:100;not null;uniqueIndex:idx_dashboard_user_name"`
  SortOrder int `json:"sort_order" gorm:"not null;default:0"`
- CreatedAt time.Time `json:"created_at"` `json:"created_at"`
- UpdatedAt time.Time `json:"updated_at"` `json:"updated_at"`
+ CreatedAt time.Time `json:"created_at"`
+ UpdatedAt time.Time `json:"updated_at"`
  Groups []DashboardGroup `json:"groups" gorm:"foreignKey:DashboardID"`
 }
 type DashboardGroup struct {
