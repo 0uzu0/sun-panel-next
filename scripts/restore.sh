@@ -42,9 +42,9 @@ if [[ "$DRIVER" == "mysql" ]]; then
   if [[ ! -f "$TMP/db.sql" ]]; then echo "MySQL backup is missing db.sql" >&2; exit 1; fi
   docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d mysql
   docker compose -f docker-compose.yml -f docker-compose.mysql.yml exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --user="$MYSQL_USER" "$MYSQL_DATABASE"' < "$TMP/db.sql"
-  docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d sun-panel
+  docker compose -f docker-compose.yml -f docker-compose.mysql.yml start sun-panel
 else
-  docker compose up -d sun-panel
+  docker compose start sun-panel
 fi
 trap - EXIT
 rm -rf "$TMP"
