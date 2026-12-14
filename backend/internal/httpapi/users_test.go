@@ -63,3 +63,29 @@ func TestAdminCanRevokeUserSession(t *testing.T) {
 	if err:=db.First(&revoked,session.ID).Error;err!=nil{t.Fatal(err)}
 	if revoked.RevokedAt==nil{t.Fatal("session was not revoked")}
 }
+
+func TestCannotRemoveLastAdminThroughCustomRolePermissions(t *testing.T) {
+	db := platformTestDB(t)
+	var adminRole database.Role
+	if err := db.Where("code = ?", "admin").First(&adminRole).Error; err != nil { t.Fatal(err) }
+	var admin database.User
+	if err := db.First(&admin).Error; err == nil { t.Fatal("expected an empty identity database") }
+	admin = database.User{Email:"custom-admin@example.test", DisplayName:"Custom Admin", PasswordHash:"hash", Status:"active"}
+	if err := db.Create(&admin).Error; err != nil { t.Fatal(err) }
+	var permission database.Permission
+	if err := db.Where("code = ?", "system.admin").First(&permission).Error; err != nil { t.Fatal(err) }
+	custom := database.Role{Code:"custom-admin", Name:"Custom Admin"}
+	if err := db.Create(&custom).Error; err != nil { t.Fatal(err) }
+	if err := db.Create(&database.RolePermission{RoleID:custom.ID, PermissionID:permission.ID}).Error; err != nil { t.Fatal(err) }
+	if err := db.Create(&database.UserRole{UserID:admin.ID, RoleID:custom.ID}).Error; err != nil { t.Fatal(err) }
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	h := &UserManagementHandler{DB:db}
+	r.PUT("/roles/:id/permissions", func(c *gin.Context) { c.Set("user_id", admin.ID); h.UpdateRolePermissions(c) })
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, httptest.NewRequest(http.MethodPut, "/roles/"+strconv.FormatUint(uint64(custom.ID), 10)+"/permissions", strings.NewReader(`{"permissions":["dashboard.read"]}`)))
+	if rec.Code != http.StatusConflict { t.Fatalf("removing final effective admin permission must fail, got %d %s", rec.Code, rec.Body.String()) }
+	var remaining int64
+	db.Model(&database.RolePermission{}).Where("role_id = ? AND permission_id = ?", custom.ID, permission.ID).Count(&remaining)
+	if remaining != 1 { t.Fatal("failed permission update must roll back") }
+}
