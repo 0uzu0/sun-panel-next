@@ -156,7 +156,12 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": user})
+	var roles []string
+	if err := h.DB.Table("user_roles").Joins("JOIN roles ON roles.id = user_roles.role_id").Where("user_roles.user_id = ?", userID).Order("roles.code asc").Pluck("roles.code", &roles).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error":"user_roles_load_failed"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"id":user.ID,"email":user.Email,"display_name":user.DisplayName,"created_at":user.CreatedAt,"roles":roles}})
 }
 
 var errBootstrapClosed = &bootstrapClosedError{}
