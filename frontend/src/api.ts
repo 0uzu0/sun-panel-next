@@ -36,7 +36,7 @@ export const notesApi = {
   remove:(id:number)=>request<void>('/quick-notes/'+id,{method:'DELETE'})
 }
 export const systemApi = {
-  status:()=>request<{service:string;status:string;uptime:string;go_version:string;goroutines:number;memory_alloc_bytes:number;memory_sys_bytes:number;timestamp:string}>('/system/status')
+  status:()=>request<{service:string;status:string;uptime:string;go_version:string;goroutines:number;memory_alloc_bytes:number;memory_sys_bytes:number;host_metrics?:{cpu_count:number;load_average:number[];uptime_seconds:number;memory_total_bytes:number;memory_available_bytes:number;disk_total_bytes:number;disk_available_bytes:number;network_rx_bytes:number;network_tx_bytes:number};timestamp:string}>('/system/status')
 }
 
 export interface MicroApp {id:number;key:string;name:string;version:string;description:string;sha256:string;enabled:boolean;installed:boolean;installation_enabled:boolean;created_at:string}
