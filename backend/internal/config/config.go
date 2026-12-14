@@ -48,6 +48,11 @@ func Load() (Config, error) {
 		DockerSocketPath: env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
 		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
 	}
+	port, portErr := strconv.Atoi(cfg.AppPort)
+	if portErr != nil || port < 1 || port > 65535 { return Config{}, fmt.Errorf("APP_PORT must be between 1 and 65535") }
+	secure, secureErr := strconv.ParseBool(env("COOKIE_SECURE", "false"))
+	if secureErr != nil { return Config{}, fmt.Errorf("COOKIE_SECURE must be true or false") }
+	cfg.CookieSecure = secure
 	ttl, err := strconv.Atoi(env("SESSION_TTL_HOURS", "168"))
 	if err != nil || ttl < 1 || ttl > 8760 {
 		return Config{}, fmt.Errorf("SESSION_TTL_HOURS must be between 1 and 8760")
