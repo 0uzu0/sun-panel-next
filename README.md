@@ -53,7 +53,7 @@ SQLite 和 MySQL 使用统一 GORM 模型和版本化 migration。首次部署�
 
 ## 微应用包
 
-管理员可上传 ZIP 静态微应用包。必须包含 manifest.json 和 index.html。Manifest 字段包括 key、name、version、description、permissions；目前 permissions 必须为空数组。仅允许 HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传检查压缩包路径、符号链接、文件类型、文件数量和展开大小。包使用随机目录存储，并通过 sandbox iframe 和严格 CSP 隔离；禁止任意 API 连接、表单提交和弹窗。仅上传可信代码包。
+管理员可上传 ZIP 静态微应用包。必须包含 manifest.json 和 index.html。Manifest 字段包括 key、name、version、description、permissions；目前 permissions 必须为空数组。仅允许 HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传检查压缩包路径、符号链接、文件类型、文件数量和展开大小。包使用随机目录存储，并通过 sandbox iframe 和严格 CSP 隔离；禁止任意 API 连接、表单提交和弹窗。仅上传可信代码包。管理员可登记 HTTPS 可信发布页，来源目录只提供外部下载入口；平台不自动抓取第三方 URL，以避免 SSRF。
 
 ## 备份与恢复
 
