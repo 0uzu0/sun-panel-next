@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"net/http"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/0uzu0/sun-panel-next/backend/internal/config"
@@ -28,7 +29,9 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	group.POST("/login", auth.Login)
 	group.POST("/logout", auth.Logout)
 	group.GET("/me", RequireSession(db), auth.Me)
+
 	dashboard := &DashboardHandler{DB: db}
+	apps := &AppHandler{DB: db, started: time.Now()}
 	protected := r.Group("/api/v1", RequireSession(db))
 	protected.GET("/dashboard", dashboard.Get)
 	protected.POST("/dashboard/groups", dashboard.CreateGroup)
@@ -39,5 +42,14 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PATCH("/dashboard/groups/:id/cards/order", dashboard.ReorderCards)
 	protected.PATCH("/dashboard/cards/:cardId", dashboard.UpdateCard)
 	protected.DELETE("/dashboard/cards/:cardId", dashboard.DeleteCard)
+	protected.GET("/apps", apps.List)
+	protected.POST("/apps/:key/install", apps.Install)
+	protected.DELETE("/apps/:key", apps.Uninstall)
+	protected.PATCH("/apps/:key", apps.Update)
+	protected.GET("/system/status", RequirePermission(db, "system.read"), apps.SystemStatus)
+
+	admin := r.Group("/api/v1/admin", RequireSession(db), RequirePermission(db, "system.admin"))
+	admin.GET("/settings", apps.Settings)
+	admin.PUT("/settings/:key", apps.UpdateSetting)
 	return r
 }
