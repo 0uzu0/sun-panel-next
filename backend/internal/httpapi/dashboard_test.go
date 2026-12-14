@@ -5,6 +5,7 @@ import (
  "net/http"
  "net/http/httptest"
  "strconv"
+ "strings"
  "testing"
  "github.com/gin-gonic/gin"
  "github.com/0uzu0/sun-panel-next/backend/internal/database"
@@ -20,7 +21,18 @@ func testDashboardDB(t *testing.T)*gorm.DB{
 }
 func callDashboard(t *testing.T,db *gorm.DB,uid uint,method,path,body string,fn func(*gin.Context))*httptest.ResponseRecorder{
  t.Helper();gin.SetMode(gin.TestMode);r:=gin.New()
- r.Handle(method,path,func(c *gin.Context){c.Set("user_id",uid);fn(c)})
+ // Gin only populates c.Param when the registered route contains a wildcard.
+ // Keep the concrete URL for the request, but register the matching route shape.
+ routePath:=path
+ switch {
+ case strings.Contains(path,"/cards/order"):
+  routePath="/groups/:id/cards/order"
+ case method==http.MethodPost && strings.Contains(path,"/cards"):
+  routePath="/groups/:id/cards"
+ case method==http.MethodDelete && strings.HasPrefix(path,"/cards/"):
+  routePath="/cards/:cardId"
+ }
+ r.Handle(method,routePath,func(c *gin.Context){c.Set("user_id",uid);fn(c)})
  req:=httptest.NewRequest(method,path,bytes.NewBufferString(body));req.Header.Set("Content-Type","application/json")
  w:=httptest.NewRecorder();r.ServeHTTP(w,req);return w
 }
