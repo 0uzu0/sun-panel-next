@@ -34,4 +34,4 @@ SQLite data is stored in the `sun_panel_data` volume. MySQL data is stored in `m
 
 ## Docker integration (optional, high privilege)
 
-The backend service mounts `/var/run/docker.sock` itself, so no extra compose file is needed. Set `DOCKER_GID` to the socket's group id (`stat -c '%g' /var/run/docker.sock`) so the unprivileged `app` user can open it, then enable Docker Integration in the settings. Docker API access is equivalent to host root; remove the socket mount line when the feature is not needed.
+The socket mount is kept as a commented line in the backend `volumes` list. Uncomment it, set `DOCKER_GID` to the socket's group id (`stat -c '%g' /var/run/docker.sock`) so the unprivileged `app` user can open it, then enable Docker Integration in the settings. Comment the line again to disable. Docker API access is equivalent to host root.

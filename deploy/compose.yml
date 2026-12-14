@@ -15,16 +15,17 @@ services:
       DB_MYSQL_PASSWORD: ${DB_MYSQL_PASSWORD:-change-me}
       DB_MYSQL_DATABASE: ${DB_MYSQL_DATABASE:-sun_panel_next}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      # Path the backend dials; only usable once the socket volume below is uncommented.
       DOCKER_SOCKET_PATH: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
     volumes:
       - sun_panel_data:/app/data
-      # Optional Docker integration: the socket is mounted into the backend container, so
-      # no separate deployment file is needed. API access equals host root and stays
-      # disabled until an administrator enables Docker Integration in the settings.
-      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
-    # Supplementary group owning the host socket. 100 is the image's own `app` group gid,
-    # so the default grants nothing; set DOCKER_GID to the socket's group id
-    # (`stat -c '%g' /var/run/docker.sock`) when the socket is not world-accessible.
+      # Docker integration (high privilege, off by default): uncomment the line below to
+      # mount the host socket. API access equals host root, and the backend still refuses
+      # every Docker endpoint until an administrator enables Docker Integration.
+      # - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
+    # Always active so enabling the socket needs only the one uncommented line above.
+    # 100 is the image's own `app` group gid, i.e. a no-op; set DOCKER_GID to the socket's
+    # group id (`stat -c '%g' /var/run/docker.sock`) when it is not world-accessible.
     group_add:
       - "${DOCKER_GID:-100}"
     expose:

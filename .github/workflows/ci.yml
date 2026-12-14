@@ -69,15 +69,17 @@ jobs:
           cp .env.example .env
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config --quiet
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.mysql.yml config --quiet
-          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.docker.yml config --quiet
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.sqlite.yml config --quiet
-          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.no-docker.yml config --quiet
           BOOTSTRAP_TOKEN=ci-bootstrap-token DB_MYSQL_PASSWORD=ci MYSQL_ROOT_PASSWORD=ci docker compose -f deploy/compose.yml config --quiet
-      - name: Verify Docker socket mount toggle
+      - name: Verify Docker socket mount stays opt-in
         run: |
-          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config | grep -Eq '(source: /var/run/docker.sock|/var/run/docker.sock:/var/run/docker.sock)'
-          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.sqlite.yml config | grep -Eq '(source: /var/run/docker.sock|/var/run/docker.sock:/var/run/docker.sock)'
-          ! BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.no-docker.yml config | grep -Eq '(source: /var/run/docker.sock|/var/run/docker.sock:/var/run/docker.sock)'
+          # The socket is mounted only after uncommenting the line, so the rendered
+          # configuration must not contain it while the commented line stays in place.
+          ! BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config | grep -Eq '(source: /var/run/docker.sock|/var/run/docker.sock:/var/run/docker.sock)'
+          ! BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.sqlite.yml config | grep -Eq '(source: /var/run/docker.sock|/var/run/docker.sock:/var/run/docker.sock)'
+          for file in docker-compose.yml docker-compose.sqlite.yml deploy/compose.yml; do
+            grep -q 'DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH' "$file"
+          done
       - name: Validate maintenance scripts
         run: bash -n scripts/backup.sh scripts/restore.sh scripts/smoke-test.sh
       - name: Build container image

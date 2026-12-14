@@ -51,7 +51,7 @@ docker compose up -d --no-build
 
 ### 单文件 SQLite 部署
 
-不想维护 .env 和覆盖文件、也不需要从源码构建时，使用仓库根目录的整合式部署文件。它已包含 SQLite、持久化目录和 /var/run/docker.sock 挂载，可以直接粘贴到 NAS 的 Compose 项目里：
+不想维护 .env 和覆盖文件、也不需要从源码构建时，使用仓库根目录的整合式部署文件。它已包含 SQLite 与持久化目录，Docker socket 同样以注释形式预留，可以直接粘贴到 NAS 的 Compose 项目里：
 
 ```bash
 mkdir -p data && sudo chown -R 10001:10001 data
@@ -70,23 +70,16 @@ docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 
 SQLite 和 MySQL 使用统一 GORM 模型和版本化 migration。首次部署自动建表。不支持旧版 Sun-Panel 数据库或配置导入。
 
-## Docker 集成（高权限，默认已挂载、默认关闭）
+## Docker 集成（高权限，默认关闭）
 
-`/var/run/docker.sock` 现在由 `docker-compose.yml` 和 `docker-compose.sqlite.yml` 直接挂进容器，启用 Docker 集成不再需要额外的部署文件；旧的 `docker-compose.docker.yml` 保留为空操作兼容层，原有命令仍然可用。
-
-Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管理员于系统设置中开启 Docker Integration 之前，对所有 Docker 接口一律返回 403；开启后也只管理带 Docker label `sunpanel.managed=true` 的容器和镜像。启用步骤：
+Docker 集成不占用额外文件：socket 挂载以注释形式写在 `docker-compose.yml`、`docker-compose.sqlite.yml` 和 `deploy/compose.yml` 的 `volumes` 里，取消注释即启用，重新注释即关闭。Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管理员于系统设置中开启 Docker Integration 之前，对所有 Docker 接口一律返回 403；开启后也只管理带 Docker label `sunpanel.managed=true` 的容器和镜像。启用步骤：
 
 1. 在宿主机执行 `stat -c '%g' /var/run/docker.sock` 取得 socket 的组 GID（socket 为 0666 时可跳过）。
-2. 在 .env 设置 `DOCKER_GID=<该 GID>`，然后 `docker compose up -d`。
-3. 管理员在系统设置中主动开启 Docker Integration。
+2. 在 .env 设置 `DOCKER_GID=<该 GID>`。
+3. 取消 compose 文件中 socket 挂载那一行的注释，然后 `docker compose up -d`。
+4. 管理员在系统设置中主动开启 Docker Integration。
 
-不需要 Docker 集成时，用硬化覆盖文件移除挂载（需要 Docker Compose v2.24.4+ 的 `!override` / `!reset` 支持）：
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.no-docker.yml up -d
-```
-
-也可以直接注释掉 compose 文件中的 socket 挂载行。只读挂载 Socket 不会限制 Docker API 写操作；请只在可信的管理环境启用。
+`group_add` 常驻在文件中，默认值 10001 是容器用户自身的 gid，等同于不额外授权；只有设置 DOCKER_GID 或取消挂载后才真正生效。只读挂载 Socket 不会限制 Docker API 写操作；请只在可信的管理环境启用。
 
 ## 微应用包
 
