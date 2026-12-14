@@ -29,6 +29,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	group.POST("/login", LoginRateLimit(10, 15*time.Minute), auth.Login)
 	group.POST("/logout", auth.Logout)
 	group.GET("/me", RequireSession(db), auth.Me)
+	group.POST("/password", RequireSession(db), SameOriginGuard(), auth.ChangePassword)
 
 	dashboard := &DashboardHandler{DB: db}
 	apps := &AppHandler{DB: db, started: time.Now()}
@@ -55,6 +56,14 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	admin := r.Group("/api/v1/admin", RequireSession(db), RequirePermission(db, "system.admin"))
 	admin.GET("/settings", apps.Settings)
 	admin.PUT("/settings/:key", apps.UpdateSetting)
+	users := &UserManagementHandler{DB: db}
+	admin.GET("/users", users.ListUsers)
+	admin.POST("/users", users.CreateUser)
+	admin.PATCH("/users/:id/status", users.UpdateUserStatus)
+	admin.PATCH("/users/:id/role", users.AssignUserRole)
+	admin.GET("/roles", users.ListRoles)
+	admin.POST("/roles", users.CreateRole)
+	admin.PUT("/roles/:id/permissions", users.UpdateRolePermissions)
 	docker := &DockerHandler{DB: db, SocketPath: cfg.DockerSocketPath}
 	admin.GET("/docker/containers", docker.ListContainers)
 	admin.GET("/docker/containers/:id", docker.ContainerDetails)

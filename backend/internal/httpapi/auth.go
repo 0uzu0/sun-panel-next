@@ -99,6 +99,42 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"id": user.ID, "email": user.Email, "display_name": user.DisplayName}})
 }
 
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required,min=1,max=128"`
+	NewPassword string `json:"new_password" binding:"required,min=12,max=128"`
+}
+
+func (h *AuthHandler) ChangePassword(c *gin.Context) {
+	var input changePasswordRequest
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_request"})
+		return
+	}
+	var user database.User
+	if err := h.DB.First(&user, c.GetUint("user_id")).Error; err != nil || !security.VerifyPassword(user.PasswordHash, input.CurrentPassword) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error":"current_password_invalid"})
+		return
+	}
+	hash, err := security.HashPassword(input.NewPassword)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_password"})
+		return
+	}
+	token, _ := c.Cookie("sunpanel_session")
+	currentHash := security.HashToken(token)
+	err = h.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&database.User{}).Where("id = ?", user.ID).Update("password_hash", hash).Error; err != nil { return err }
+		now := time.Now().UTC()
+		return tx.Model(&database.UserSession{}).Where("user_id = ? AND token_hash <> ? AND revoked_at IS NULL", user.ID, currentHash).Update("revoked_at", &now).Error
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error":"password_change_failed"})
+		return
+	}
+	RecordAudit(h.DB, c, "auth.password.change", "user")
+	c.Status(http.StatusNoContent)
+}
+
 func (h *AuthHandler) Logout(c *gin.Context) {
 	token, _ := c.Cookie("sunpanel_session")
 	if token != "" {
