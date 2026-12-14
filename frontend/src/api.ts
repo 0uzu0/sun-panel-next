@@ -127,6 +127,7 @@ export const adminApi = {
  createUser:(data:{email:string;display_name:string;password:string;role_code:string})=>request('/admin/users',json('POST',data)),
  setUserStatus:(id:number,status:string)=>request<void>('/admin/users/'+id+'/status',json('PATCH',{status})),
  assignRole:(id:number,role_code:string)=>request<void>('/admin/users/'+id+'/role',json('PATCH',{role_code})),
+ resetUserPassword:(id:number,password:string)=>request<void>('/admin/users/'+id+'/password',json('PUT',{password})),
  roles:()=>request<AdminRole[]>('/admin/roles'),
  createRole:(data:{code:string;name:string;description:string;permissions:string[]})=>request('/admin/roles',json('POST',data)),
  setRolePermissions:(id:number,permissions:string[])=>request<void>('/admin/roles/'+id+'/permissions',json('PUT',{permissions})),
