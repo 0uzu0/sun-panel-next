@@ -3,72 +3,23 @@
 Independent, self-hosted dashboard and application portal.
 
 ## Project status
-
-The repository is in the M1 foundation phase. This is a clean implementation and does not import or migrate Sun-Panel v1.x database/configuration data.
+- M1 foundation: complete (Go/Vue toolchain, SQLite/MySQL foundation, authentication bootstrap, CI and container deployment files).
+- M2 dashboard engine: unified dashboard UI, owned groups/cards, editing, mixed card sizes and persisted ordering are implemented on `m2-dashboard-engine`; CI validation is required before merge.
 
 ## Stack
+Vue 3, TypeScript, Vite, Pinia; Go, Gin, GORM; SQLite/MySQL; Docker Compose.
 
-- Frontend: Vue 3, TypeScript, Vite, Pinia
-- Backend: Go, Gin, GORM
-- Databases: SQLite and MySQL
-- Authentication: Argon2id password hashing and opaque server-side sessions
-- Deployment: Docker Compose
-
-## Repository layout
-
-```text
-.
-├── backend/             # Go API service
-├── frontend/            # Vue application
-├── deploy/               # Container deployment assets
-├── .github/workflows/    # CI workflows
-├── .env.example
-└── README.md
-```
-
-## Local development
-
-### Backend
-
-Requires Go 1.23+.
-
-```bash
-cd backend
-cp ../.env.example .env
-go mod download
-go run ./cmd/server
-```
-
-The API listens on `http://localhost:3002` by default.
-
-### Frontend
-
-Requires Node.js 22+.
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-The Vite development server proxies `/api` to the backend.
+## Development
+Backend (Go 1.23+): `cd backend && go mod download && BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" go run ./cmd/server`.
+Frontend (Node.js 22+): `cd frontend && npm install && npm run dev`.
 
 ## First administrator
+Set a strong `BOOTSTRAP_TOKEN`. While the database has no users, call `POST /api/v1/auth/bootstrap` with token, email, display_name and a password of at least 12 characters. Bootstrap closes after the first user is created.
 
-Set a strong `BOOTSTRAP_TOKEN` in the backend environment. While the database has no users, submit that token to `POST /api/v1/auth/bootstrap` with the initial administrator email and password. The bootstrap endpoint becomes permanently unavailable after the first user is created.
+## Dashboard API
+- `GET /api/v1/dashboard`: current user's dashboard, groups and cards (creates a default dashboard on first access).
+- `POST /api/v1/dashboard/groups`, `PATCH/DELETE /api/v1/dashboard/groups/:id`, `PATCH /api/v1/dashboard/groups/order`.
+- `POST /api/v1/dashboard/groups/:id/cards`, `PATCH/DELETE /api/v1/dashboard/cards/:cardId`, `PATCH /api/v1/dashboard/groups/:id/cards/order`.
+All dashboard routes require an authenticated session and enforce ownership in database queries.
 
-## Configuration
-
-See [.env.example](.env.example). SQLite is the default. Set `DB_DRIVER=mysql` and the MySQL connection variables to use MySQL.
-
-## Security notes
-
-- Public dashboard access is disabled by default.
-- Docker integration is disabled by default.
-- Third-party micro-app execution is not enabled in M1.
-- Never expose the bootstrap token or database credentials.
-- Use HTTPS behind a trusted reverse proxy in production.
-
-## License
-
-License selection is pending project-owner confirmation.
+Public access and Docker integration remain disabled by default. No legacy database/config import is provided.

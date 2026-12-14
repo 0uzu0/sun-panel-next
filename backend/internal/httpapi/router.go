@@ -28,5 +28,16 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	group.POST("/login", auth.Login)
 	group.POST("/logout", auth.Logout)
 	group.GET("/me", RequireSession(db), auth.Me)
+	dashboard := &DashboardHandler{DB: db}
+	protected := r.Group("/api/v1", RequireSession(db))
+	protected.GET("/dashboard", dashboard.Get)
+	protected.POST("/dashboard/groups", dashboard.CreateGroup)
+	protected.PATCH("/dashboard/groups/:id", dashboard.UpdateGroup)
+	protected.DELETE("/dashboard/groups/:id", dashboard.DeleteGroup)
+	protected.POST("/dashboard/groups/:id/cards", dashboard.CreateCard)
+	protected.PATCH("/dashboard/groups/order", dashboard.ReorderGroups)
+	protected.PATCH("/dashboard/groups/:id/cards/order", dashboard.ReorderCards)
+	protected.PATCH("/dashboard/cards/:cardId", dashboard.UpdateCard)
+	protected.DELETE("/dashboard/cards/:cardId", dashboard.DeleteCard)
 	return r
 }
