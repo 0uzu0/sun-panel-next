@@ -17,6 +17,7 @@ import (
 func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	if cfg.AppEnv == "production" { gin.SetMode(gin.ReleaseMode) }
 	r := gin.New()
+	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil { panic(err) }
 	r.Use(gin.Logger(), gin.Recovery(), SecurityHeaders(cfg.CookieSecure))
 	publicDashboard:=&PublicDashboardHandler{DB:db}
 	r.GET("/api/v1/public/dashboard",publicDashboard.Get)

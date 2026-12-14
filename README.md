@@ -17,7 +17,7 @@ cp .env.example .env
 openssl rand -hex 32
 ```
 
-编辑 .env，至少修改 BOOTSTRAP_TOKEN 和 APP_BASE_URL。HTTPS 反向代理场景设置 COOKIE_SECURE=true。建议 PUBLISH_ADDRESS=127.0.0.1，仅由 Caddy/Nginx 提供 HTTPS。
+编辑 .env，至少修改 BOOTSTRAP_TOKEN 和 APP_BASE_URL。HTTPS 反向代理场景设置 COOKIE_SECURE=true。建议 PUBLISH_ADDRESS=127.0.0.1，仅由 Caddy/Nginx 提供 HTTPS。若需要获取真实客户端 IP，在 TRUSTED_PROXIES 中只填写反向代理的固定 IP/CIDR，不要填写 0.0.0.0/0。
 
 ```bash
 docker compose up -d

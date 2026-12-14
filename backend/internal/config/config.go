@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"net/url"
 	"os"
 	"strconv"
@@ -27,6 +28,7 @@ type Config struct {
 	CookieSameSite  string
 	DockerSocketPath string
 	MicroAppStorageDir string
+	TrustedProxies []string
 }
 
 func Load() (Config, error) {
@@ -48,6 +50,8 @@ func Load() (Config, error) {
 		CookieSameSite: strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
 		DockerSocketPath: env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
 		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
+		TrustedProxies: []string{},
+
 	}
 	port, portErr := strconv.Atoi(cfg.AppPort)
 	if portErr != nil || port < 1 || port > 65535 { return Config{}, fmt.Errorf("APP_PORT must be between 1 and 65535") }
@@ -64,6 +68,17 @@ func Load() (Config, error) {
 	}
 	if cfg.BootstrapToken == "" && cfg.AppEnv != "test" {
 		return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN is required")
+	}
+	proxyValues := strings.Split(env("TRUSTED_PROXIES", ""), ",")
+	for _, raw := range proxyValues {
+		value := strings.TrimSpace(raw)
+		if value == "" { continue }
+		if _, _, err := net.ParseCIDR(value); err == nil { cfg.TrustedProxies = append(cfg.TrustedProxies, value); continue }
+		if ip := net.ParseIP(value); ip != nil {
+			if ip.To4() != nil { cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/32") } else { cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/128") }
+			continue
+		}
+		return Config{}, fmt.Errorf("TRUSTED_PROXIES must contain IP addresses or CIDRs")
 	}
 	baseURL, baseErr := url.Parse(cfg.AppBaseURL)
 	if baseErr != nil || (baseURL.Scheme != "http" && baseURL.Scheme != "https") || baseURL.Host == "" || baseURL.User != nil || (baseURL.Path != "" && baseURL.Path != "/") || baseURL.RawQuery != "" || baseURL.Fragment != "" {

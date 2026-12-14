@@ -1,8 +1,13 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/0uzu0/sun-panel-next/backend/internal/config"
@@ -12,26 +17,39 @@ import (
 
 func main() {
 	cfg, err := config.Load()
-	if err != nil {
-		log.Fatal(err)
-	}
+	if err != nil { log.Fatal(err) }
 	db, err := database.Open(cfg)
-	if err != nil {
-		log.Fatal(err)
-	}
-	if err := database.Migrate(db); err != nil {
-		log.Fatal(err)
-	}
+	if err != nil { log.Fatal(err) }
+	sqlDB, err := db.DB()
+	if err != nil { log.Fatal(err) }
+	defer sqlDB.Close()
+	if err := database.Migrate(db); err != nil { log.Fatal(err) }
+
 	server := &http.Server{
-		Addr:              ":" + cfg.AppPort,
-		Handler:           httpapi.NewRouter(db, cfg),
+		Addr: ":" + cfg.AppPort,
+		Handler: httpapi.NewRouter(db, cfg),
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		ReadTimeout: 15 * time.Second,
+		WriteTimeout: 30 * time.Second,
+		IdleTimeout: 60 * time.Second,
 	}
-	log.Printf("%s API listening on %s", cfg.AppName, server.Addr)
-	if err := server.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		log.Fatal(err)
+	serverErrors := make(chan error, 1)
+	go func() { serverErrors <- server.ListenAndServe() }()
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	select {
+	case err := <-serverErrors:
+		if err != nil && !errors.Is(err, http.ErrServerClosed) { log.Fatal(err) }
+	case <-ctx.Done():
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := server.Shutdown(shutdownCtx); err != nil {
+			log.Printf("graceful shutdown failed: %v", err)
+			_ = server.Close()
+		}
+		if err := <-serverErrors; err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Printf("HTTP server stopped with error: %v", err)
+		}
 	}
 }
