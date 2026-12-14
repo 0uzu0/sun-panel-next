@@ -8,6 +8,10 @@ umask 077
 TMP="$(mktemp -d)"
 cleanup(){ rm -rf "$TMP"; }
 trap cleanup EXIT
+if tar -tvzf "$ARCHIVE" | awk '{kind=substr($0,1,1); if (kind!="-" && kind!="d") exit 1}'; then :; else
+  echo "Backup contains unsupported links or special files." >&2
+  exit 1
+fi
 while IFS= read -r item; do
   case "$item" in /*|../*|*/../*|*/..) echo "Unsafe path in backup: $item" >&2; exit 1;; esac
 done < <(tar -tzf "$ARCHIVE")
@@ -19,14 +23,15 @@ if [[ "${SUN_PANEL_SKIP_PREBACKUP:-0}" != "1" ]]; then
 fi
 rollback(){
   local code=$?
+  trap - EXIT
   if [[ "$code" -ne 0 && -n "$PRE_BACKUP" && -f "$PRE_BACKUP" ]]; then
     echo "Restore failed; attempting rollback from $PRE_BACKUP" >&2
-    trap - ERR
     SUN_PANEL_SKIP_PREBACKUP=1 scripts/restore.sh "$PRE_BACKUP" || echo "Automatic rollback failed; preserve $PRE_BACKUP for manual recovery." >&2
   fi
+  rm -rf "$TMP"
   exit "$code"
 }
-trap rollback ERR
+trap rollback EXIT
 docker compose stop sun-panel || true
 rm -rf "$ROOT/data"
 cp -a "$TMP/data" "$ROOT/data"
@@ -41,5 +46,6 @@ if [[ "$DRIVER" == "mysql" ]]; then
 else
   docker compose up -d sun-panel
 fi
-trap - ERR
+trap - EXIT
+rm -rf "$TMP"
 echo "Restore completed. Previous-state backup: ${PRE_BACKUP:-not-created}"

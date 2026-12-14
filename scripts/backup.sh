@@ -9,6 +9,7 @@ mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 STAMP="$(date -u +%Y%m%d-%H%M%S)"
 OUTPUT="${1:-$BACKUP_DIR/sun-panel-backup-$STAMP.tar.gz}"
+mkdir -p "$(dirname "$OUTPUT")"
 TMP="$(mktemp -d)"
 STOPPED=0
 cleanup(){ if [[ "$STOPPED" == "1" ]]; then docker compose start sun-panel >/dev/null; fi; rm -rf "$TMP"; }
