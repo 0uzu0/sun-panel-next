@@ -39,15 +39,15 @@ func Migrate(db *gorm.DB) error {
 		if count > 0 {
 			continue
 		}
-		if err := db.Transaction(func(tx *gorm.DB) error {
-			if err := migration.apply(tx); err != nil {
-				return err
-			}
-			return tx.Create(&SchemaMigration{
-				Version: migration.version, Name: migration.name, AppliedAt: time.Now().UTC(),
-			}).Error
-		}); err != nil {
+		// MySQL implicitly commits most DDL statements. Keep each migration
+		// idempotent and record its version only after the migration succeeds.
+		if err := migration.apply(db); err != nil {
 			return fmt.Errorf("apply schema migration %d (%s): %w", migration.version, migration.name, err)
+		}
+		if err := db.Create(&SchemaMigration{
+			Version: migration.version, Name: migration.name, AppliedAt: time.Now().UTC(),
+		}).Error; err != nil {
+			return fmt.Errorf("record schema migration %d (%s): %w", migration.version, migration.name, err)
 		}
 	}
 	return nil
