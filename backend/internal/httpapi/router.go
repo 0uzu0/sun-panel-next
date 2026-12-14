@@ -18,6 +18,8 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	if cfg.AppEnv == "production" { gin.SetMode(gin.ReleaseMode) }
 	r := gin.New()
 	r.Use(gin.Logger(), gin.Recovery(), SecurityHeaders(cfg.CookieSecure))
+	publicDashboard:=&PublicDashboardHandler{DB:db}
+	r.GET("/api/v1/public/dashboard",publicDashboard.Get)
 	r.GET("/api/v1/health", func(c *gin.Context) {
 		sqlDB, err := db.DB()
 		if err != nil || sqlDB.Ping() != nil { c.JSON(http.StatusServiceUnavailable, gin.H{"status":"unhealthy"}); return }

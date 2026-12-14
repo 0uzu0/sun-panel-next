@@ -17,6 +17,7 @@ type cardInput struct{
  Icon string `json:"icon" binding:"omitempty,max=32"`
  Kind string `json:"kind" binding:"omitempty,oneof=link note"`
  Size string `json:"size" binding:"omitempty,oneof=1x1 2x1 1x2 2x2 2x4 full"`
+ IsPublic bool `json:"is_public"`
 }
 func (h *DashboardHandler) Get(c *gin.Context){
  uid:=c.GetUint("user_id");var d database.Dashboard
@@ -33,7 +34,7 @@ func(h *DashboardHandler)CreateGroup(c *gin.Context){
  var in groupInput;if c.ShouldBindJSON(&in)!=nil{c.JSON(400,gin.H{"error":"invalid_request"});return}
  uid:=c.GetUint("user_id");var d database.Dashboard;if h.DB.Where("user_id = ?",uid).First(&d).Error!=nil{c.JSON(404,gin.H{"error":"dashboard_not_found"});return}
  var n int64;h.DB.Model(&database.DashboardGroup{}).Where("dashboard_id = ? AND user_id = ?",d.ID,uid).Count(&n)
- g:=database.DashboardGroup{DashboardID:d.ID,UserID:uid,Title:strings.TrimSpace(in.Title),SortOrder:int(n)}
+ g:=database.DashboardGroup{DashboardID:d.ID,UserID:uid,Title:strings.TrimSpace(in.Title),SortOrder:int(n),IsPublic:in.IsPublic}
  if e:=h.DB.Create(&g).Error;e!=nil{c.JSON(500,gin.H{"error":"group_create_failed"});return};c.JSON(201,gin.H{"data":g})
 }
 func(h *DashboardHandler)UpdateGroup(c *gin.Context){
@@ -55,7 +56,7 @@ func(h *DashboardHandler)CreateCard(c *gin.Context){
 }
 func(h *DashboardHandler)UpdateCard(c *gin.Context){
  var in cardInput;if c.ShouldBindJSON(&in)!=nil{c.JSON(400,gin.H{"error":"invalid_request"});return};if in.Kind==""{in.Kind="link"};if !validCardURL(in.Kind,in.URL){c.JSON(400,gin.H{"error":"invalid_url"});return}
- u:=map[string]any{"title":strings.TrimSpace(in.Title),"url":strings.TrimSpace(in.URL),"description":strings.TrimSpace(in.Description),"icon":in.Icon};if in.Kind!=""{u["kind"]=in.Kind};if in.Size!=""{u["size"]=in.Size}
+ u:=map[string]any{"title":strings.TrimSpace(in.Title),"url":strings.TrimSpace(in.URL),"description":strings.TrimSpace(in.Description),"icon":in.Icon,"is_public":in.IsPublic};if in.Kind!=""{u["kind"]=in.Kind};if in.Size!=""{u["size"]=in.Size}
  r:=h.DB.Model(&database.DashboardCard{}).Where("id = ? AND user_id = ?",c.Param("cardId"),c.GetUint("user_id")).Updates(u)
  if r.Error!=nil{c.JSON(500,gin.H{"error":"card_update_failed"});return};if r.RowsAffected==0{c.JSON(404,gin.H{"error":"card_not_found"});return};c.Status(204)
 }
