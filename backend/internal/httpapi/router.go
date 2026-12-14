@@ -46,7 +46,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.POST("/apps/:key/install", apps.Install)
 	protected.DELETE("/apps/:key", apps.Uninstall)
 	protected.PATCH("/apps/:key", apps.Update)
-	protected.GET("/system/status", RequirePermission(db, "system.admin"), apps.SystemStatus)
+	protected.GET("/system/status", RequirePermission(db, "system.read"), apps.SystemStatus)
 
 	admin := r.Group("/api/v1/admin", RequireSession(db), RequirePermission(db, "system.admin"))
 	admin.GET("/settings", apps.Settings)
