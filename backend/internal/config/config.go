@@ -53,6 +53,15 @@ func Load() (Config, error) {
 	if cfg.BootstrapToken == "" && cfg.AppEnv != "test" {
 		return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN is required")
 	}
+	switch cfg.CookieSameSite {
+	case "strict", "lax":
+	case "none":
+		if !cfg.CookieSecure {
+			return Config{}, fmt.Errorf("COOKIE_SECURE must be true when COOKIE_SAME_SITE=none")
+		}
+	default:
+		return Config{}, fmt.Errorf("COOKIE_SAME_SITE must be strict, lax, or none")
+	}
 	return cfg, nil
 }
 

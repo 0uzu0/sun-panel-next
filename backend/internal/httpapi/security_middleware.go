@@ -38,10 +38,15 @@ func LoginRateLimit(limit int, window time.Duration) gin.HandlerFunc {
 		attempts[ip] = entry
 		// Keep the in-memory limiter bounded under changing source addresses.
 		if len(attempts) > 4096 {
+			var oldestIP string
+			var oldest time.Time
 			for key, value := range attempts {
-				if now.Sub(value.started) >= window {
-					delete(attempts, key)
+				if oldestIP == "" || value.started.Before(oldest) {
+					oldestIP, oldest = key, value.started
 				}
+			}
+			if oldestIP != "" {
+				delete(attempts, oldestIP)
 			}
 		}
 		mu.Unlock()
