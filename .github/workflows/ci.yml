@@ -74,3 +74,5 @@ jobs:
         run: bash -n scripts/backup.sh scripts/restore.sh
       - name: Build container image
         run: docker build --tag sun-panel-next:ci .
+      - name: Run container smoke test
+        run: scripts/smoke-test.sh sun-panel-next:ci
