@@ -204,3 +204,16 @@ func (h *MicroAppHandler) ServeContent(c *gin.Context) {
 	http.ServeContent(c.Writer,c.Request,filepath.Base(target),info.ModTime(),file)
 }
 func parsePositiveID(value string)(uint,bool){id,err:=strconv.ParseUint(value,10,64);return uint(id),err==nil&&id>0}
+
+type microAppPackageInput struct { Enabled *bool `json:"enabled"` }
+func (h *MicroAppHandler) UpdatePackage(c *gin.Context) {
+	id,ok:=parsePositiveID(c.Param("id"));if !ok{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_micro_app_id"});return}
+	var input microAppPackageInput
+	if err:=c.ShouldBindJSON(&input);err!=nil||input.Enabled==nil{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_request"});return}
+	result:=h.DB.Model(&database.MicroAppPackage{}).Where("id=?",id).Update("enabled",*input.Enabled)
+	if result.Error!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"micro_app_update_failed"});return}
+	if result.RowsAffected==0{c.JSON(http.StatusNotFound,gin.H{"error":"micro_app_not_found"});return}
+	state:="disabled";if *input.Enabled{state="enabled"}
+	RecordAudit(h.DB,c,"micro_app.status.update",strconv.FormatUint(uint64(id),10)+":"+state)
+	c.Status(http.StatusNoContent)
+}

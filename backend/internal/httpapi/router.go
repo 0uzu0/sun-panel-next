@@ -27,7 +27,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	})
 	auth := &AuthHandler{DB:db,Cfg:cfg}
 	group := r.Group("/api/v1/auth")
-	group.POST("/bootstrap",auth.Bootstrap)
+	group.POST("/bootstrap",LoginRateLimit(5,15*time.Minute),auth.Bootstrap)
 	group.POST("/login",LoginRateLimit(10,15*time.Minute),auth.Login)
 	group.POST("/logout",auth.Logout)
 	group.GET("/me",RequireSession(db),auth.Me)
@@ -79,6 +79,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	admin.DELETE("/micro-app-sources/:id",sources.Delete)
 	protected.GET("/micro-app-sources",sources.List)
 	admin.POST("/micro-apps",microApps.Upload)
+	admin.PATCH("/micro-apps/:id",microApps.UpdatePackage)
 	admin.DELETE("/micro-apps/:id",microApps.Delete)
 	protected.GET("/micro-apps",microApps.List)
 	protected.POST("/micro-apps/:id/install",microApps.Install)

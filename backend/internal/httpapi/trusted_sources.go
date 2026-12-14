@@ -21,7 +21,7 @@ func validateTrustedSource(raw string) (string,error) {
 	if err!=nil||u.Scheme!="https"||u.Host==""||u.User!=nil||u.RawQuery!=""||u.Fragment!=""{return "",fmt.Errorf("source must be a clean HTTPS URL")}
 	host:=strings.ToLower(u.Hostname())
 	if host=="localhost"||strings.HasSuffix(host,".localhost")||strings.HasSuffix(host,".local")||strings.HasSuffix(host,".internal"){return "",fmt.Errorf("local hosts are not trusted sources")}
-	if ip:=net.ParseIP(host);ip!=nil&&(ip.IsPrivate()||ip.IsLoopback()||ip.IsLinkLocalUnicast()||ip.IsUnspecified()||ip.IsMulticast()){return "",fmt.Errorf("private network hosts are not trusted sources")}
+	if net.ParseIP(host)!=nil{return "",fmt.Errorf("IP literal hosts are not trusted sources")}
 	if port:=u.Port();port!=""&&port!="443"{return "",fmt.Errorf("trusted source must use HTTPS port 443")}
 	u.Host=host
 	return u.String(),nil
