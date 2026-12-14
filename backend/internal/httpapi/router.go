@@ -104,8 +104,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 		if err!=nil{requestPath="index.html";file,err=staticFiles.Open(requestPath)}
 		if err!=nil{c.Status(http.StatusNotFound);return}
 		file.Close()
-		c.Request.URL.Path="/"+requestPath
-		http.FileServer(http.FS(staticFiles)).ServeHTTP(c.Writer,c.Request)
+		c.FileFromFS(requestPath,http.FS(staticFiles))
 	})
 	return r
 }
