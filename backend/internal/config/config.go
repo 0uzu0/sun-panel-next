@@ -34,6 +34,7 @@ func Load() (Config, error) {
 		AppEnv:         env("APP_ENV", "development"),
 		AppName:        env("APP_NAME", "Sun-Panel Next"),
 		AppPort:        env("APP_PORT", "3002"),
+		AppBaseURL:     env("APP_BASE_URL", "http://localhost:3002"),
 		BootstrapToken: strings.TrimSpace(os.Getenv("BOOTSTRAP_TOKEN")),
 		DBDriver:       strings.ToLower(env("DB_DRIVER", "sqlite")),
 		SQLitePath:     env("DB_SQLITE_PATH", "./data/sun-panel-next.db"),
