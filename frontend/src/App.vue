@@ -1,12 +1,12 @@
 
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue'
-import {api,notesApi,systemApi,microAppsApi,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp} from './api'
+import {api,notesApi,systemApi,microAppsApi,trustedSourcesApi,type TrustedSource,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp} from './api'
 import AdminPanel from './AdminPanel.vue'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[]}|null>(null)
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref('')
-const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),appsLoading=ref(false)
+const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),searchText=ref('')
 const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
 let clockTimer:number|undefined
@@ -16,7 +16,7 @@ const cardSize=ref<CardInput['size']>('1x1'),cardPublic=ref(false),target=ref<nu
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
 const greeting=computed(()=>{const h=new Date().getHours();return h<11?'早上好':h<14?'中午好':h<18?'下午好':'晚上好'})
 async function load(){loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){publicMode.value=true;publicData.value=await api.publicDashboard();return}publicMode.value=false;user.value=await api.me();dashboard.value=await api.dashboard()}catch(e){error.value=e instanceof Error?e.message:'加载失败'}finally{loading.value=false}}
-async function loadApps(){appsLoading.value=true;try{apps.value=await api.apps();microApps.value=await microAppsApi.list();if(apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(apps.value.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){error.value=e instanceof Error?e.message:'应用列表加载失败'}finally{appsLoading.value=false}}
+async function loadApps(){appsLoading.value=true;try{apps.value=await api.apps();microApps.value=await microAppsApi.list();trustedSources.value=await trustedSourcesApi.list();if(apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(apps.value.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){error.value=e instanceof Error?e.message:'应用列表加载失败'}finally{appsLoading.value=false}}
 async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){error.value=e instanceof Error?e.message:'便签加载失败'}}
 async function addNote(){if(!noteTitle.value.trim()||!noteContent.value.trim())return;notesBusy.value=true;try{await notesApi.create(noteTitle.value,noteContent.value);noteTitle.value='';noteContent.value='';await loadNotes()}catch(e){error.value=e instanceof Error?e.message:'便签保存失败'}finally{notesBusy.value=false}}
 async function deleteNote(id:number){try{await notesApi.remove(id);await loadNotes()}catch(e){error.value=e instanceof Error?e.message:'便签删除失败'}}
@@ -61,6 +61,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 <div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installApp(item.app.key)">安装</button><template v-else><button :disabled="busy" @click="toggleApp(item)">{{item.enabled?'停用':'启用'}}</button><button class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">卸载</button></template></div>
 </article>
 </div>
+<div v-if="trustedSources.length" class="trusted-sources"><p class="overline">TRUSTED SOURCES</p><a v-for="source in trustedSources" :key="source.id" :href="source.url" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">从可信发布页下载 ZIP 后，由管理员上传到本平台。</p></div>
 <div v-if="microApps.length" class="micro-app-grid"><article v-for="item in microApps" :key="item.id" class="app-tile"><div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">微应用 · {{item.version}}</span></div><h3>{{item.name}}</h3><p>{{item.description}}</p><div class="app-tile-actions"><button v-if="!item.installed" @click="installMicroApp(item)">安装</button><template v-else><button @click="toggleMicroApp(item)">{{item.installation_enabled?'停用':'启用'}}</button><button class="subtle-action" @click="uninstallMicroApp(item)">卸载</button></template></div></article></div>
 <div v-if="apps.some(x=>x.app.key==='clock'&&x.installed&&x.enabled)" class="widget-grid">
 <article class="widget-card clock-widget"><p class="overline">LOCAL TIME</p><div class="clock-time">{{now.toLocaleTimeString('zh-CN',{hour12:false})}}</div><p>{{now.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}}</p></article>

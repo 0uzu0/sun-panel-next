@@ -60,6 +60,12 @@ export const adminApi = {
  createRole:(data:{code:string;name:string;description:string;permissions:string[]})=>request('/admin/roles',json('POST',data)),
  setRolePermissions:(id:number,permissions:string[])=>request<void>('/admin/roles/'+id+'/permissions',json('PUT',{permissions})),
  microApps:()=>request<MicroApp[]>('/admin/micro-apps'),
+ sources:()=>request<TrustedSource[]>('/admin/micro-app-sources'),
+ createSource:(name:string,url:string)=>request<TrustedSource>('/admin/micro-app-sources',json('POST',{name,url})),
+ deleteSource:(id:number)=>request<void>('/admin/micro-app-sources/'+id,{method:'DELETE'}),
+ userSessions:(id:number)=>request<Array<{id:number;created_at:string;expires_at:string;revoked_at:string|null}>>('/admin/users/'+id+'/sessions'),
+ revokeSession:(id:number)=>request<void>('/admin/sessions/'+id,{method:'DELETE'}),
+ deleteRole:(id:number)=>request<void>('/admin/roles/'+id,{method:'DELETE'}),
  deleteMicroApp:(id:number)=>request<void>('/admin/micro-apps/'+id,{method:'DELETE'}),
  uploadMicroApp:async(file:File)=>{const data=new FormData();data.append('package',file);const r=await fetch('/api/v1/admin/micro-apps',{method:'POST',credentials:'include',body:data});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'上传失败')}return (await r.json()).data as MicroApp},
  dockerContainers:()=>request<DockerContainer[]>('/admin/docker/containers'),
@@ -67,4 +73,9 @@ export const adminApi = {
  dockerAction:(id:string,action:'start'|'stop'|'restart')=>request<void>('/admin/docker/containers/'+id+'/'+action,{method:'POST'}),
  dockerLogs:(id:string)=>request<string>('/admin/docker/containers/'+id+'/logs'),
  dockerStats:(id:string)=>request<Record<string,unknown>>('/admin/docker/containers/'+id+'/stats')
+}
+
+export interface TrustedSource {id:number;name:string;url:string;enabled:boolean;created_at:string}
+export const trustedSourcesApi = {
+ list:()=>request<TrustedSource[]>('/micro-app-sources')
 }
