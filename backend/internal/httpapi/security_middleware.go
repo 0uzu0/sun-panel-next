@@ -93,3 +93,10 @@ func setSessionCookie(c *gin.Context, cfg config.Config, value string, maxAge in
 		HttpOnly: true, Secure: cfg.CookieSecure, SameSite: sameSite,
 	})
 }
+
+func RequestBodyLimit(limit int64) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+		c.Next()
+	}
+}
