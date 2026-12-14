@@ -4,7 +4,7 @@
 
 ## 技术栈
 - 前端：Vue 3、TypeScript、Vite、Pinia
-- 后端：Go 1.23、Gin、GORM
+- 后端：Go 1.27.5、Gin、GORM
 - 数据库：SQLite / MySQL 8.4
 - 部署：Docker Compose、GitHub Actions、GHCR
 
@@ -97,8 +97,8 @@ SQLite 备份会短暂停止应用以确保数据库文件一致；MySQL 使用 
 ## 更新
 
 ```bash
-docker compose pull
-docker compose up -d
+docker compose pull sun-panel
+docker compose up -d --no-build
 docker compose logs --tail=200 sun-panel
 ```
 
@@ -128,4 +128,4 @@ npm run dev
 - 微应用仅以 sandbox iframe 运行。
 - 建议始终通过 HTTPS 反向代理访问，并限制管理端网络范围。
 
-公开工作台通过 /public 访问，默认关闭；管理员开启后，只展示用户明确勾选为公开的导航卡片。系统状态小组件显示 Linux 主机 CPU 核数/负载、内存、根分区、运行时间和累计网络流量，以及 Go 服务进程指标。当前项目仍在 M3 完整验收阶段。只有 Actions、容器构建、数据库兼容、备份恢复和安全测试全部通过后，才合并 PR 并发布正式版本。
+公开工作台通过 /public 访问，默认关闭；管理员开启后，只展示用户明确勾选为公开的导航卡片。系统状态小组件显示容器可见的运行环境指标（Linux `/proc`、容器根文件系统和容器网络累计流量）以及 Go 服务进程指标，不等同于宿主机完整监控。
