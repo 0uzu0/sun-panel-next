@@ -10,7 +10,57 @@ permissions:
   packages: write
 
 jobs:
+  verify:
+    name: Verify release candidate
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-password
+          MYSQL_DATABASE: sun_panel_next_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci-root-password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    env:
+      TEST_MYSQL_DSN: root:ci-root-password@tcp(127.0.0.1:3306)/sun_panel_next_test?parseTime=true&loc=UTC
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+      - name: Backend tests and build
+        working-directory: backend
+        run: |
+          go mod tidy
+          go test ./...
+          go build ./cmd/server
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Frontend typecheck and build
+        working-directory: frontend
+        run: |
+          npm install
+          npm run build
+      - name: Validate deployment files
+        run: |
+          cp .env.example .env
+          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config --quiet
+          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.mysql.yml config --quiet
+          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.docker.yml config --quiet
+          bash -n scripts/backup.sh scripts/restore.sh scripts/smoke-test.sh
+      - name: Build and smoke-test image
+        run: |
+          docker build --tag sun-panel-next:release-candidate .
+          scripts/smoke-test.sh sun-panel-next:release-candidate
+
   image:
+    needs: verify
     name: Build and publish multi-architecture image
     runs-on: ubuntu-latest
     steps:
