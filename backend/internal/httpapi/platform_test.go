@@ -61,3 +61,15 @@ func TestRequirePermission(t *testing.T) {
 	r2.ServeHTTP(w, httptest.NewRequest("GET", "/protected", nil))
 	if w.Code != 403 { t.Fatalf("user without permission should be denied, got %d", w.Code) }
 }
+
+func TestStandardUserRoleHasDashboardPermissions(t *testing.T) {
+	db := platformTestDB(t)
+	var role database.Role
+	if err := db.Where("code = ?", "user").First(&role).Error; err != nil { t.Fatal(err) }
+	for _, code := range []string{"dashboard.read", "dashboard.write"} {
+		var count int64
+		if err := db.Table("role_permissions").Joins("JOIN permissions ON permissions.id = role_permissions.permission_id").
+			Where("role_permissions.role_id = ? AND permissions.code = ?", role.ID, code).Count(&count).Error; err != nil { t.Fatal(err) }
+		if count != 1 { t.Fatalf("standard user role must include %s", code) }
+	}
+}
