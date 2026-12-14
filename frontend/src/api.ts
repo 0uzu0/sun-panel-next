@@ -7,7 +7,9 @@ async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=aw
 const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringify(body)})
 export const api={
  me:()=>request<{id:number;email:string;display_name:string;roles:string[]}>('/auth/me'),
+ bootstrap:(token:string,email:string,display_name:string,password:string)=>request('/auth/bootstrap',json('POST',{token,email,display_name,password})),
  login:(email:string,password:string)=>request('/auth/login',json('POST',{email,password})),
+ changePassword:(current_password:string,new_password:string)=>request<void>('/auth/password',json('POST',{current_password,new_password})),
  logout:()=>request<void>('/auth/logout',{method:'POST'}),
  dashboard:()=>request<Dashboard>('/dashboard'),
  publicDashboard:()=>request<{groups:Array<{title:string;cards:Array<{title:string;url:string;description:string;icon:string;size:string}>}>}>('/public/dashboard'),

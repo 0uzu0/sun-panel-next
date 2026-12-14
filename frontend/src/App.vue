@@ -3,6 +3,7 @@
 import {computed,onMounted,onUnmounted,ref} from 'vue'
 import {api,notesApi,systemApi,microAppsApi,trustedSourcesApi,type TrustedSource,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp} from './api'
 import AdminPanel from './AdminPanel.vue'
+import PasswordPanel from './PasswordPanel.vue'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[]}|null>(null)
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref('')
@@ -10,7 +11,7 @@ const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApp
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),searchText=ref('')
 const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
 let clockTimer:number|undefined
-const email=ref(''),password=ref(''),loginMode=ref(false),showGroup=ref(false),showCard=ref(false)
+const email=ref(''),password=ref(''),bootstrapToken=ref(''),bootstrapName=ref(''),loginMode=ref(false),bootstrapMode=ref(false),showPassword=ref(false),showGroup=ref(false),showCard=ref(false)
 const groupTitle=ref(''),cardTitle=ref(''),cardURL=ref(''),cardDescription=ref(''),cardIcon=ref('↗')
 const cardSize=ref<CardInput['size']>('1x1'),cardPublic=ref(false),target=ref<number|null>(null),editingCard=ref<number|null>(null)
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
@@ -30,7 +31,8 @@ async function installMicroApp(item:MicroApp){try{await microAppsApi.install(ite
 async function uninstallMicroApp(item:MicroApp){try{await microAppsApi.uninstall(item.id);await loadApps()}catch(e){error.value=String(e)}}
 async function toggleMicroApp(item:MicroApp){try{await microAppsApi.toggle(item.id,!item.installation_enabled);await loadApps()}catch(e){error.value=String(e)}}
 
-async function login(){busy.value=true;try{await api.login(email.value,password.value);loginMode.value=false;await load()}catch(e){error.value=String(e)}finally{busy.value=false}}
+async function login(){busy.value=true;try{await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;await load()}catch(e){error.value=String(e)}finally{busy.value=false}}
+async function bootstrap(){busy.value=true;try{await api.bootstrap(bootstrapToken.value,email.value,bootstrapName.value,password.value);await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;bootstrapToken.value='';await load()}catch(e){error.value=String(e)}finally{busy.value=false}}
 async function logout(){await api.logout();user.value=null;dashboard.value=null}
 async function addGroup(){if(!groupTitle.value.trim())return;await api.createGroup(groupTitle.value.trim());showGroup.value=false;groupTitle.value='';dashboard.value=await api.dashboard()}
 function resetCard(){editingCard.value=null;cardTitle.value='';cardURL.value='';cardDescription.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
@@ -48,7 +50,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 </script>
 <template>
 <div class="app-shell">
-<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><button v-if="user.roles?.includes('admin')" @click="showAdmin=true">系统管理</button><span>{{user.display_name||user.email}}</span><button @click="logout">退出</button></div></header>
+<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><button v-if="user.roles?.includes('admin')" @click="showAdmin=true">系统管理</button><span>{{user.display_name||user.email}}</span><button @click="showPassword=true">修改密码</button><button @click="logout">退出</button></div></header>
 <main class="content">
 <section v-if="!publicMode" class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">，{{user.display_name||'欢迎回来'}}</span></h1><p class="subheading">把常用服务与工具，收纳在一个清爽的工作台。</p></div><div class="welcome-mark">✦</div></section>
 <section v-if="showApps && user" class="apps-panel">
@@ -86,17 +88,18 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 </div></section>
 <button class="add-group" @click="showGroup=true">＋ 新建分组</button>
 </template>
-<div v-else-if="!publicMode" class="empty-state"><h2>登录以使用你的工作台</h2><p>首次使用请先通过管理员初始化接口创建账户。</p><button class="primary-button" @click="loginMode=true">管理员登录</button></div>
+<div v-else-if="!publicMode" class="empty-state"><h2>登录以使用你的工作台</h2><p>首次部署请使用 Bootstrap Token 创建第一个管理员账户。</p><button class="primary-button" @click="loginMode=true;bootstrapMode=true">首次初始化管理员</button><button class="secondary-button" @click="loginMode=true;bootstrapMode=false">已有账户，立即登录</button></div>
 <footer class="footer">SUN-PANEL NEXT · PERSONAL WORKSPACE</footer>
 <AdminPanel v-if="showAdmin" @close="showAdmin=false" />
+<PasswordPanel v-if="showPassword" @close="showPassword=false" />
 </main>
 <div v-if="showGroup||showCard||loginMode" class="modal-backdrop" @click.self="showGroup=false;showCard=false;loginMode=false">
-<form class="dialog" @submit.prevent="loginMode?login():showGroup?addGroup():saveCard()">
+<form class="dialog" @submit.prevent="loginMode?(bootstrapMode?bootstrap():login()):showGroup?addGroup():saveCard()">
 <button type="button" class="dialog-close" @click="showGroup=false;showCard=false;loginMode=false">×</button>
-<p class="overline">{{loginMode?'ACCOUNT':showGroup?'ORGANIZE':'QUICK LINK'}}</p><h2>{{loginMode?'登录工作台':showGroup?'新建分组':editingCard?'编辑快捷卡片':'添加快捷卡片'}}</h2>
-<template v-if="loginMode"><label>邮箱<input v-model="email" type="email" required></label><label>密码<input v-model="password" type="password" required></label></template>
+<p class="overline">{{loginMode?'ACCOUNT':showGroup?'ORGANIZE':'QUICK LINK'}}</p><h2>{{loginMode?(bootstrapMode?'初始化管理员':'登录工作台'):showGroup?'新建分组':editingCard?'编辑快捷卡片':'添加快捷卡片'}}</h2>
+<template v-if="loginMode"><label>邮箱<input v-model="email" type="email" required></label><label v-if="bootstrapMode">显示名称<input v-model="bootstrapName" maxlength="100" required></label><label v-if="bootstrapMode">Bootstrap Token<input v-model="bootstrapToken" type="password" required autocomplete="off"></label><label>密码<input v-model="password" type="password" :minlength="bootstrapMode?12:1" required></label><p v-if="bootstrapMode" class="widget-muted">密码至少 12 位。Bootstrap Token 来自服务器环境变量，初始化成功后将自动关闭。</p></template>
 <template v-else-if="showGroup"><label>分组名称<input v-model="groupTitle" required maxlength="100" placeholder="例如：开发工具"></label></template>
 <template v-else><label>卡片名称<input v-model="cardTitle" required maxlength="120" placeholder="例如：GitHub"></label><label>网址<input v-model="cardURL" type="url" placeholder="https://github.com"></label><label>说明<input v-model="cardDescription" maxlength="500" placeholder="可选说明"></label><label>图标<input v-model="cardIcon" maxlength="32" placeholder="↗"></label><label class="public-card-toggle"><input v-model="cardPublic" type="checkbox"> 允许在公开工作台展示此卡片</label><label>卡片尺寸<select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">全宽</option></select></label></template>
-<button class="primary-button" :disabled="busy">{{busy?'处理中…':loginMode?'登录':showGroup?'创建分组':editingCard?'保存修改':'添加卡片'}}</button>
+<button class="primary-button" :disabled="busy">{{busy?'处理中…':loginMode?(bootstrapMode?'创建管理员并登录':'登录'):showGroup?'创建分组':editingCard?'保存修改':'添加卡片'}}</button>
 </form></div></div>
 </template>

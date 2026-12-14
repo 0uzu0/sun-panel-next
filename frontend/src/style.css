@@ -27,3 +27,5 @@
 @media(max-width:480px){.micro-app-grid{grid-template-columns:1fr}.micro-app-frame iframe{height:300px}}
 
 .trusted-sources{margin-top:18px;padding:14px;border-radius:14px;background:#0b1728aa;border:1px solid #9eb4d81b;display:flex;align-items:center;gap:14px;flex-wrap:wrap}.trusted-sources .overline{margin:0}.trusted-sources a{font-size:12px;color:#9db8f0;text-decoration:none}.trusted-sources a:hover{text-decoration:underline}.trusted-sources .widget-muted{flex-basis:100%;margin:0}
+
+.secondary-button{display:block;margin:12px auto 0;border:1px solid #9eb4d833;border-radius:12px;padding:11px 16px;background:#ffffff08;color:#a9bee5;cursor:pointer}
