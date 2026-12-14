@@ -5,7 +5,7 @@ RUN npm install --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM golang:1.23-bookworm AS backend-build
+FROM golang:1.27.5-bookworm AS backend-build
 WORKDIR /src/backend
 COPY backend/go.mod ./
 RUN go mod download

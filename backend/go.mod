@@ -1,6 +1,6 @@
 module github.com/0uzu0/sun-panel-next/backend
 
-go 1.23
+go 1.27.0
 
 require (
 	github.com/gin-gonic/gin v1.10.0
