@@ -1,0 +1,11 @@
+# Hardening override: remove the Docker socket mount from the default deployment.
+#
+#   docker compose -f docker-compose.yml -f docker-compose.no-docker.yml up -d
+#
+# `!override` replaces the merged list instead of appending to it and needs Docker Compose
+# v2.24.4 or newer. The container then has no access to the Docker API at all, and Docker
+# Integration stays unusable even if an administrator enables it in the settings.
+services:
+  sun-panel:
+    volumes: !override ["./data:/app/data"]
+    group_add: !reset []

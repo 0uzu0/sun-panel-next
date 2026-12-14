@@ -49,6 +49,17 @@ docker compose up -d --no-build
 
 首次管理员初始化：打开首页点击“首次初始化管理员”，填写 .env 中的 BOOTSTRAP_TOKEN、邮箱、显示名称和至少 12 位密码。初始化成功后自动登录，bootstrap 随即关闭。也可使用 POST /api/v1/auth/bootstrap。不要将 token 提交到代码仓库。
 
+### 单文件 SQLite 部署
+
+不想维护 .env 和覆盖文件、也不需要从源码构建时，使用仓库根目录的整合式部署文件。它已包含 SQLite、持久化目录和 /var/run/docker.sock 挂载，可以直接粘贴到 NAS 的 Compose 项目里：
+
+```bash
+mkdir -p data && sudo chown -R 10001:10001 data
+BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" docker compose -f docker-compose.sqlite.yml up -d
+```
+
+可选变量：`SUN_PANEL_IMAGE`、`SUN_PANEL_DATA_DIR`（默认 `./data`）、`PUBLISH_ADDRESS`、`PUBLISH_PORT`、`APP_BASE_URL`、`COOKIE_SECURE`、`TRUSTED_PROXIES`、`DOCKER_GID`、`DOCKER_SOCKET_PATH`。未设置 `BOOTSTRAP_TOKEN` 时 compose 会直接报错，避免启动一个无法初始化的实例。
+
 ## MySQL 部署
 
 在 .env 设置 DB_MYSQL_USER、DB_MYSQL_PASSWORD、DB_MYSQL_ROOT_PASSWORD 和 DB_MYSQL_DATABASE，然后执行：
@@ -59,17 +70,23 @@ docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 
 SQLite 和 MySQL 使用统一 GORM 模型和版本化 migration。首次部署自动建表。不支持旧版 Sun-Panel 数据库或配置导入。
 
-## Docker 集成（高权限，可选）
+## Docker 集成（高权限，默认已挂载、默认关闭）
 
-默认不挂载 Docker Socket，Docker Integration 默认关闭。Docker Socket 的访问权限通常等同于宿主机 root。只有理解风险后才启用：
+`/var/run/docker.sock` 现在由 `docker-compose.yml` 和 `docker-compose.sqlite.yml` 直接挂进容器，启用 Docker 集成不再需要额外的部署文件；旧的 `docker-compose.docker.yml` 保留为空操作兼容层，原有命令仍然可用。
 
-1. 使用 getent group docker 获取宿主机 Docker 组 GID。
-2. 在 .env 设置 DOCKER_GID。
-3. 执行 docker compose -f docker-compose.yml -f docker-compose.docker.yml up -d。
-4. 管理员在系统设置中主动开启 Docker Integration。
-5. 仅管理带 Docker label sunpanel.managed=true 的容器和镜像。
+Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管理员于系统设置中开启 Docker Integration 之前，对所有 Docker 接口一律返回 403；开启后也只管理带 Docker label `sunpanel.managed=true` 的容器和镜像。启用步骤：
 
-只读挂载 Socket 不会限制 Docker API 写操作；请只在可信的管理环境启用。
+1. 在宿主机执行 `stat -c '%g' /var/run/docker.sock` 取得 socket 的组 GID（socket 为 0666 时可跳过）。
+2. 在 .env 设置 `DOCKER_GID=<该 GID>`，然后 `docker compose up -d`。
+3. 管理员在系统设置中主动开启 Docker Integration。
+
+不需要 Docker 集成时，用硬化覆盖文件移除挂载（需要 Docker Compose v2.24.4+ 的 `!override` / `!reset` 支持）：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.no-docker.yml up -d
+```
+
+也可以直接注释掉 compose 文件中的 socket 挂载行。只读挂载 Socket 不会限制 Docker API 写操作；请只在可信的管理环境启用。
 
 ## 微应用包
 
