@@ -27,7 +27,7 @@ for _ in $(seq 1 60); do
 done
 if [[ "$ready" != "1" ]]; then docker logs "$NAME"; echo "container did not become healthy" >&2; exit 1; fi
 curl -fsS "$BASE/" > "$WORK/index.html"
-grep -qi "<!doctype html" "$WORK/index.html"
+if ! grep -qi "Sun-Panel Next" "$WORK/index.html"; then echo "Unexpected frontend response:" >&2; head -c 300 "$WORK/index.html" >&2; exit 1; fi
 public_status="$(curl -s -o /dev/null -w '%{http_code}' "$BASE/api/v1/public/dashboard")"
 [[ "$public_status" == "404" ]]
 bootstrap_payload="$(jq -n --arg token "$TOKEN" --arg email "smoke@example.test" --arg name "Smoke Admin" --arg password "smoke-password-123" '{token:$token,email:$email,display_name:$name,password:$password}')"
