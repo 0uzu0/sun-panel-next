@@ -30,7 +30,7 @@ type appDefinition struct {
 
 var builtInApps = []appDefinition{
 	{Key: "clock", Name: "时钟", Description: "显示本地时间与日期", Icon: "clock", Version: "1.0.0", Category: "工具", Permissions: []string{}, BuiltIn: true},
-	{Key: "system-status", Name: "系统状态", Description: "查看服务与 Linux 主机资源状态", Icon: "activity", Version: "1.0.0", Category: "系统", Permissions: []string{"system.read"}, BuiltIn: true},
+	{Key: "system-status", Name: "系统状态", Description: "查看服务与当前运行环境资源状态", Icon: "activity", Version: "1.0.0", Category: "系统", Permissions: []string{"system.read"}, BuiltIn: true},
 	{Key: "quick-notes", Name: "便签", Description: "记录临时文本内容", Icon: "notebook-pen", Version: "1.0.0", Category: "效率", Permissions: []string{}, BuiltIn: true},
 	{Key: "search", Name: "网页搜索", Description: "配置常用搜索引擎", Icon: "search", Version: "1.0.0", Category: "工具", Permissions: []string{}, BuiltIn: true},
 }
