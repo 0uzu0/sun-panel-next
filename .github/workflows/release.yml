@@ -2,6 +2,7 @@ name: Publish container and GitHub release
 
 on:
   push:
+    branches: [main]
     tags: ["v*"]
   workflow_dispatch:
 
@@ -82,6 +83,7 @@ jobs:
             type=ref,event=branch
             type=ref,event=tag
             type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
             type=raw,value=latest,enable={{is_tag}}
       - name: Build and push
         uses: docker/build-push-action@v6

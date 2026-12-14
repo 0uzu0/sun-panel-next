@@ -102,7 +102,7 @@ docker compose up -d --no-build
 docker compose logs --tail=200 sun-panel
 ```
 
-GitHub Actions 在 PR 和 main 上执行测试、构建与容器验证；只有推送正式版本 `vX.Y.Z` tag 才会发布 GHCR amd64/arm64 镜像与 GitHub Release，避免 main 分支合并时在验收前覆盖正式镜像。
+GitHub Actions 在 PR 上执行验证；推送到 main 或 `vX.Y.Z` tag 时，会先执行后端测试、前端构建、Compose 校验和容器 smoke test，全部通过后才发布 GHCR amd64/arm64 镜像。main 更新发布 `main`、SHA 和 `latest`；版本 tag 额外创建 GitHub Release。
 
 ## 开发
 
