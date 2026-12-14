@@ -38,3 +38,9 @@ func TestMicroAppPackageRejectsTraversal(t *testing.T) {
 	_,_,_,err:=handler.extractPackage(file,&multipart.FileHeader{Size:size})
 	if err==nil{t.Fatal("path traversal archive must be rejected")}
 }
+
+func TestMicroAppRequestLimitIncludesBoundedMultipartOverhead(t *testing.T) {
+	if microAppRequestLimit != (11 << 20) {
+		t.Fatalf("request body limit = %d, want 11 MiB", microAppRequestLimit)
+	}
+}

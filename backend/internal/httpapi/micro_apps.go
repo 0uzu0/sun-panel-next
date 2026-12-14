@@ -26,6 +26,7 @@ import (
 
 const (
 	microAppUploadLimit = int64(10 << 20)
+	microAppRequestLimit = microAppUploadLimit + (1 << 20)
 	microAppExpandedLimit = int64(20 << 20)
 	microAppFileLimit = int64(2 << 20)
 	microAppFileCount = 100
@@ -100,7 +101,7 @@ func (h *MicroAppHandler) UpdateInstallation(c *gin.Context) {
 }
 func (h *MicroAppHandler) Upload(c *gin.Context) {
 	if !h.uploadEnabled(){c.JSON(http.StatusForbidden,gin.H{"error":"micro_app_upload_disabled"});return}
-	c.Request.Body=http.MaxBytesReader(c.Writer,c.Request.Body,microAppUploadLimit+1<<20)
+	c.Request.Body=http.MaxBytesReader(c.Writer,c.Request.Body,microAppRequestLimit)
 	fileHeader,err:=c.FormFile("package")
 	if err!=nil||fileHeader.Size<=0||fileHeader.Size>microAppUploadLimit{c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_package_upload"});return}
 	if strings.ToLower(filepath.Ext(fileHeader.Filename))!=".zip"{c.JSON(http.StatusBadRequest,gin.H{"error":"package_must_be_zip"});return}
