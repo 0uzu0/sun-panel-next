@@ -64,7 +64,7 @@ type dockerImageSummary struct {
 
 func (h *DockerHandler) enabled(c *gin.Context) bool {
 	var setting struct{ Value string }
-	if err := h.DB.Table("system_settings").Select("value").Where("key = ?", "docker_integration_enabled").Take(&setting).Error; err != nil || !strings.EqualFold(setting.Value, "true") {
+	if err := h.DB.Table("system_settings").Select("value").Where("`key` = ?", "docker_integration_enabled").Take(&setting).Error; err != nil || !strings.EqualFold(setting.Value, "true") {
 		c.JSON(http.StatusForbidden, gin.H{"error": "docker_integration_disabled"})
 		return false
 	}

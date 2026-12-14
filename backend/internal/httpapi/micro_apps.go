@@ -56,7 +56,7 @@ type microAppOutput struct {
 
 func (h *MicroAppHandler) uploadEnabled() bool {
 	var setting database.SystemSetting
-	return h.DB.Where("key = ?", "micro_app_upload_enabled").First(&setting).Error == nil && strings.EqualFold(setting.Value, "true")
+	return h.DB.Where("`key` = ?", "micro_app_upload_enabled").First(&setting).Error == nil && strings.EqualFold(setting.Value, "true")
 }
 func (h *MicroAppHandler) AdminList(c *gin.Context) {
 	var packages []database.MicroAppPackage
@@ -117,7 +117,7 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusBadRequest,gin.H{"error":"invalid_micro_app_manifest"});return
 	}
 	var existing int64
-	if err:=h.DB.Model(&database.MicroAppPackage{}).Where("key = ? AND version = ?",manifest.Key,manifest.Version).Count(&existing).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"micro_app_check_failed"});return}
+	if err:=h.DB.Model(&database.MicroAppPackage{}).Where("`key` = ? AND version = ?",manifest.Key,manifest.Version).Count(&existing).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"micro_app_check_failed"});return}
 	if existing>0{c.JSON(http.StatusConflict,gin.H{"error":"micro_app_version_exists"});return}
 	random:=make([]byte,16);if _,err:=rand.Read(random);err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"storage_initialization_failed"});return}
 	target:=filepath.Join(h.StorageDir,hex.EncodeToString(random))

@@ -187,7 +187,7 @@ func (h *AppHandler) UpdateSetting(c *gin.Context) {
 		value = "true"
 	}
 	setting := database.SystemSetting{Key: key, Value: value}
-	if err := h.DB.Model(&database.SystemSetting{}).Where("key = ?", key).Updates(map[string]any{"value": value, "updated_at": time.Now().UTC()}).Error; err != nil {
+	if err := h.DB.Model(&database.SystemSetting{}).Where("`key` = ?", key).Updates(map[string]any{"value": value, "updated_at": time.Now().UTC()}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "setting_update_failed"})
 		return
 	}

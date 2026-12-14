@@ -53,7 +53,7 @@ func migratePlatform(db *gorm.DB) error {
 		{Key: "micro_app_upload_enabled", Value: "true"},
 	}
 	for _, setting := range defaults {
-		if err := db.Where("key = ?", setting.Key).FirstOrCreate(&setting).Error; err != nil {
+		if err := db.Where("`key` = ?", setting.Key).FirstOrCreate(&setting).Error; err != nil {
 			return err
 		}
 	}
