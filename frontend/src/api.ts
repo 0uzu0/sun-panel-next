@@ -69,6 +69,7 @@ export const adminApi = {
  revokeSession:(id:number)=>request<void>('/admin/sessions/'+id,{method:'DELETE'}),
  deleteRole:(id:number)=>request<void>('/admin/roles/'+id,{method:'DELETE'}),
  deleteMicroApp:(id:number)=>request<void>('/admin/micro-apps/'+id,{method:'DELETE'}),
+ updateMicroApp:(id:number,enabled:boolean)=>request<void>('/admin/micro-apps/'+id,json('PATCH',{enabled})),
  uploadMicroApp:async(file:File)=>{const data=new FormData();data.append('package',file);const r=await fetch('/api/v1/admin/micro-apps',{method:'POST',credentials:'include',body:data});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'上传失败')}return (await r.json()).data as MicroApp},
  dockerContainers:()=>request<DockerContainer[]>('/admin/docker/containers'),
  dockerImages:()=>request<Array<{id:string;repo_tags:string[];size:number;created:number}>>('/admin/docker/images'),
