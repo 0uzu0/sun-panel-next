@@ -23,6 +23,7 @@ type Config struct {
 	SessionTTLHours int
 	CookieSecure    bool
 	CookieSameSite  string
+	DockerSocketPath string
 }
 
 func Load() (Config, error) {
@@ -41,6 +42,7 @@ func Load() (Config, error) {
 		MySQLParams:    env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
 		CookieSecure:   env("COOKIE_SECURE", "false") == "true",
 		CookieSameSite: strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
+		DockerSocketPath: env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
 	}
 	ttl, err := strconv.Atoi(env("SESSION_TTL_HOURS", "168"))
 	if err != nil || ttl < 1 || ttl > 8760 {

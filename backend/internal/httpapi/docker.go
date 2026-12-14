@@ -1,0 +1,232 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"gorm.io/gorm"
+)
+
+const managedDockerLabel = "sunpanel.managed"
+
+var dockerIDPattern = regexp.MustCompile(`^[a-fA-F0-9]{12,64}$`)
+
+type dockerDoer interface {
+	Do(*http.Request) (*http.Response, error)
+}
+
+type DockerHandler struct {
+	DB         *gorm.DB
+	SocketPath string
+	Client     dockerDoer
+}
+
+type dockerContainerSummary struct {
+	ID      string            `json:"id"`
+	Names   []string          `json:"names"`
+	Image   string            `json:"image"`
+	State   string            `json:"state"`
+	Status  string            `json:"status"`
+	Labels  map[string]string `json:"labels"`
+}
+
+type dockerImageSummary struct {
+	ID       string            `json:"id"`
+	RepoTags []string          `json:"repo_tags"`
+	Size     int64             `json:"size"`
+	Created  int64             `json:"created"`
+	Labels   map[string]string `json:"labels"`
+}
+
+func (h *DockerHandler) enabled(c *gin.Context) bool {
+	var setting struct{ Value string }
+	if err := h.DB.Table("system_settings").Select("value").Where("key = ?", "docker_integration_enabled").Take(&setting).Error; err != nil || !strings.EqualFold(setting.Value, "true") {
+		c.JSON(http.StatusForbidden, gin.H{"error": "docker_integration_disabled"})
+		return false
+	}
+	return true
+}
+
+func (h *DockerHandler) client() (dockerDoer, error) {
+	if h.Client != nil {
+		return h.Client, nil
+	}
+	if strings.TrimSpace(h.SocketPath) == "" || !strings.HasPrefix(h.SocketPath, "/") {
+		return nil, fmt.Errorf("docker socket path is not configured")
+	}
+	transport := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 3 * time.Second}).DialContext(ctx, "unix", h.SocketPath)
+		},
+	}
+	return &http.Client{Transport: transport, Timeout: 12 * time.Second}, nil
+}
+
+func (h *DockerHandler) request(method, path string) ([]byte, int, error) {
+	client, err := h.client()
+	if err != nil {
+		return nil, 0, err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	req, err := http.NewRequestWithContext(ctx, method, "http://docker"+path, nil)
+	if err != nil {
+		return nil, 0, err
+	}
+	response, err := client.Do(req)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer response.Body.Close()
+	body, err := io.ReadAll(io.LimitReader(response.Body, 2<<20))
+	if err != nil {
+		return nil, response.StatusCode, err
+	}
+	if response.StatusCode < 200 || response.StatusCode >= 300 {
+		return body, response.StatusCode, fmt.Errorf("docker engine returned status %d", response.StatusCode)
+	}
+	return body, response.StatusCode, nil
+}
+
+func (h *DockerHandler) ListContainers(c *gin.Context) {
+	if !h.enabled(c) { return }
+	raw, _, err := h.request(http.MethodGet, "/containers/json?all=1")
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_engine_unavailable"})
+		return
+	}
+	var all []dockerContainerSummary
+	if err := json.Unmarshal(raw, &all); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_engine_invalid_response"})
+		return
+	}
+	managed := make([]dockerContainerSummary, 0, len(all))
+	for _, item := range all {
+		if item.Labels[managedDockerLabel] == "true" {
+			managed = append(managed, item)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"data": managed})
+}
+
+func (h *DockerHandler) inspectManaged(id string) (map[string]any, error) {
+	if !dockerIDPattern.MatchString(id) {
+		return nil, fmt.Errorf("invalid container id")
+	}
+	raw, _, err := h.request(http.MethodGet, "/containers/"+url.PathEscape(id)+"/json")
+	if err != nil { return nil, err }
+	var inspect map[string]any
+	if err := json.Unmarshal(raw, &inspect); err != nil { return nil, err }
+	config, _ := inspect["Config"].(map[string]any)
+	labels, _ := config["Labels"].(map[string]any)
+	if labels[managedDockerLabel] != "true" {
+		return nil, fmt.Errorf("container is not managed by this application")
+	}
+	return inspect, nil
+}
+
+func (h *DockerHandler) ContainerDetails(c *gin.Context) {
+	if !h.enabled(c) { return }
+	item, err := h.inspectManaged(c.Param("id"))
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": item})
+}
+
+func (h *DockerHandler) ContainerAction(c *gin.Context) {
+	if !h.enabled(c) { return }
+	id := c.Param("id")
+	if _, err := h.inspectManaged(id); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
+		return
+	}
+	action := c.Param("action")
+	if action != "start" && action != "stop" && action != "restart" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_container_action"})
+		return
+	}
+	_, status, err := h.request(http.MethodPost, "/containers/"+url.PathEscape(id)+"/"+action+"?t=10")
+	if err != nil {
+		if status == http.StatusNotModified {
+			c.Status(http.StatusNoContent)
+			return
+		}
+		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_action_failed"})
+		return
+	}
+	c.Status(http.StatusNoContent)
+}
+
+func (h *DockerHandler) ContainerLogs(c *gin.Context) {
+	if !h.enabled(c) { return }
+	id := c.Param("id")
+	if _, err := h.inspectManaged(id); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
+		return
+	}
+	tail := c.DefaultQuery("tail", "100")
+	n, err := strconv.Atoi(tail)
+	if err != nil || n < 1 || n > 200 {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_log_tail"})
+		return
+	}
+	raw, _, err := h.request(http.MethodGet, "/containers/"+url.PathEscape(id)+"/logs?stdout=1&stderr=1&timestamps=1&tail="+strconv.Itoa(n))
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_logs_unavailable"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": string(raw)})
+}
+
+func (h *DockerHandler) ContainerStats(c *gin.Context) {
+	if !h.enabled(c) { return }
+	id := c.Param("id")
+	if _, err := h.inspectManaged(id); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
+		return
+	}
+	raw, _, err := h.request(http.MethodGet, "/containers/"+url.PathEscape(id)+"/stats?stream=false")
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_stats_unavailable"})
+		return
+	}
+	var stats map[string]any
+	if err := json.Unmarshal(raw, &stats); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_stats_invalid_response"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": stats})
+}
+
+func (h *DockerHandler) ListImages(c *gin.Context) {
+	if !h.enabled(c) { return }
+	raw, _, err := h.request(http.MethodGet, "/images/json")
+	if err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_images_unavailable"})
+		return
+	}
+	var all []dockerImageSummary
+	if err := json.Unmarshal(raw, &all); err != nil {
+		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_images_invalid_response"})
+		return
+	}
+	images := make([]dockerImageSummary, 0, len(all))
+	for _, item := range all {
+		if item.Labels[managedDockerLabel] == "true" {
+			images = append(images, item)
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"data": images})
+}

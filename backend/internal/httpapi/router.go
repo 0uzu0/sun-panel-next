@@ -55,5 +55,12 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	admin := r.Group("/api/v1/admin", RequireSession(db), RequirePermission(db, "system.admin"))
 	admin.GET("/settings", apps.Settings)
 	admin.PUT("/settings/:key", apps.UpdateSetting)
+	docker := &DockerHandler{DB: db, SocketPath: cfg.DockerSocketPath}
+	admin.GET("/docker/containers", docker.ListContainers)
+	admin.GET("/docker/containers/:id", docker.ContainerDetails)
+	admin.POST("/docker/containers/:id/:action", docker.ContainerAction)
+	admin.GET("/docker/containers/:id/logs", docker.ContainerLogs)
+	admin.GET("/docker/containers/:id/stats", docker.ContainerStats)
+	admin.GET("/docker/images", docker.ListImages)
 	return r
 }
