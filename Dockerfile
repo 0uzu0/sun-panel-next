@@ -11,7 +11,7 @@ COPY backend/go.mod ./
 RUN go mod download
 COPY backend/ ./
 COPY --from=frontend-build /src/frontend/dist ./internal/httpapi/public
-RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/sun-panel ./cmd/server
+RUN go mod tidy && CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/sun-panel ./cmd/server
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget \
