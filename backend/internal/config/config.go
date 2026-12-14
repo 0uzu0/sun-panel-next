@@ -2,6 +2,7 @@ package config
 
 import (
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ type Config struct {
 	AppEnv          string
 	AppName         string
 	AppPort         string
+	AppBaseURL      string
 	BootstrapToken  string
 	DBDriver        string
 	SQLitePath      string
@@ -56,6 +58,10 @@ func Load() (Config, error) {
 	}
 	if cfg.BootstrapToken == "" && cfg.AppEnv != "test" {
 		return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN is required")
+	}
+	baseURL, baseErr := url.Parse(cfg.AppBaseURL)
+	if baseErr != nil || (baseURL.Scheme != "http" && baseURL.Scheme != "https") || baseURL.Host == "" || baseURL.User != nil || (baseURL.Path != "" && baseURL.Path != "/") || baseURL.RawQuery != "" || baseURL.Fragment != "" {
+		return Config{}, fmt.Errorf("APP_BASE_URL must be an absolute http(s) origin without credentials, query, or fragment")
 	}
 	switch cfg.CookieSameSite {
 	case "strict", "lax":

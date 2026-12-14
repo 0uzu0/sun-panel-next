@@ -32,7 +32,7 @@ const (
 var microAppKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,79}$`)
 var microAppVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([+-][a-zA-Z0-9.-]+)?$`)
 
-type MicroAppHandler struct { DB *gorm.DB; StorageDir string }
+type MicroAppHandler struct { DB *gorm.DB; StorageDir string; AssetOrigin string }
 type microAppManifest struct {
 	Key string `json:"key"`
 	Name string `json:"name"`
@@ -191,7 +191,9 @@ func (h *MicroAppHandler) ServeContent(c *gin.Context) {
 	info,err:=file.Stat();if err!=nil||!info.Mode().IsRegular(){c.Status(http.StatusNotFound);return}
 	c.Header("X-Content-Type-Options","nosniff")
 	c.Header("Referrer-Policy","no-referrer")
-	c.Header("Content-Security-Policy","sandbox allow-scripts; default-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-ancestors 'self'")
+	origin := strings.TrimRight(h.AssetOrigin, "/")
+	if origin == "" { origin = "http://localhost:3002" }
+	c.Header("Content-Security-Policy","sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' "+origin+"; style-src 'unsafe-inline' "+origin+"; img-src data: "+origin+"; font-src data: "+origin+"; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'; frame-src 'none'; frame-ancestors 'self'")
 	c.Header("Cache-Control","private, no-store")
 	http.ServeContent(c.Writer,c.Request,filepath.Base(target),info.ModTime(),file)
 }
