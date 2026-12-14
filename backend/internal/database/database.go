@@ -11,6 +11,7 @@ import (
 
 	"github.com/0uzu0/sun-panel-next/backend/internal/config"
 	mysqlDriver "gorm.io/driver/mysql"
+	mysqlConfigDriver "github.com/go-sql-driver/mysql"
 	sqliteDriver "gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
@@ -30,7 +31,7 @@ func Open(cfg config.Config) (*gorm.DB, error) {
 	case "mysql":
 		values, err := url.ParseQuery(cfg.MySQLParams)
 		if err != nil { return nil, fmt.Errorf("parse DB_MYSQL_PARAMS: %w", err) }
-		mysqlConfig := mysqlDriver.Config{
+		mysqlConfig := mysqlConfigDriver.Config{
 			User: cfg.MySQLUser, Passwd: cfg.MySQLPassword, Net: "tcp",
 			Addr: net.JoinHostPort(cfg.MySQLHost, cfg.MySQLPort), DBName: cfg.MySQLDatabase,
 			ParseTime: true, Loc: time.Local, AllowNativePasswords: true,
