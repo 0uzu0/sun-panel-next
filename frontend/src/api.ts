@@ -16,5 +16,14 @@ export const api={
  reorderGroups:(ids:number[])=>request<void>('/dashboard/groups/order',json('PATCH',{ordered_ids:ids})),
  saveCard:(groupId:number,input:CardInput,id?:number)=>request<void|Card>(id?'/dashboard/cards/'+id:'/dashboard/groups/'+groupId+'/cards',json(id?'PATCH':'POST',input)),
  deleteCard:(id:number)=>request<void>('/dashboard/cards/'+id,{method:'DELETE'}),
- reorderCards:(groupId:number,ids:number[])=>request<void>('/dashboard/groups/'+groupId+'/cards/order',json('PATCH',{ordered_ids:ids}))
+ reorderCards:(groupId:number,ids:number[])=>request<void>('/dashboard/groups/'+groupId+'/cards/order',json('PATCH',{ordered_ids:ids})),
+ apps:()=>request<AppEntry[]>('/apps'),
+ installApp:(key:string)=>request('/apps/'+key+'/install',json('POST',{})),
+ uninstallApp:(key:string)=>request<void>('/apps/'+key,{method:'DELETE'}),
+ updateApp:(key:string,enabled:boolean)=>request<void>('/apps/'+key,json('PATCH',{enabled}))
+}
+
+export interface AppEntry {
+  app: { key:string; name:string; description:string; icon:string; version:string; category:string; permissions:string[]; built_in:boolean };
+  installed:boolean; enabled:boolean; config:Record<string,unknown>;
 }

@@ -4,12 +4,19 @@ import {computed,onMounted,ref} from 'vue'
 import {api,type Dashboard,type Group,type Card,type CardInput} from './api'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string}|null>(null)
 const loading=ref(true),busy=ref(false),error=ref('')
+const showApps=ref(false),apps=ref<import('./api').AppEntry[]>([]),appsLoading=ref(false)
 const email=ref(''),password=ref(''),loginMode=ref(false),showGroup=ref(false),showCard=ref(false)
 const groupTitle=ref(''),cardTitle=ref(''),cardURL=ref(''),cardDescription=ref(''),cardIcon=ref('↗')
 const cardSize=ref<CardInput['size']>('1x1'),target=ref<number|null>(null),editingCard=ref<number|null>(null)
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
 const greeting=computed(()=>{const h=new Date().getHours();return h<11?'早上好':h<14?'中午好':h<18?'下午好':'晚上好'})
 async function load(){loading.value=true;error.value='';try{user.value=await api.me();dashboard.value=await api.dashboard()}catch(e){error.value=e instanceof Error?e.message:'加载失败'}finally{loading.value=false}}
+async function loadApps(){appsLoading.value=true;try{apps.value=await api.apps()}catch(e){error.value=e instanceof Error?e.message:'应用列表加载失败'}finally{appsLoading.value=false}}
+async function toggleApps(){showApps.value=!showApps.value;if(showApps.value)await loadApps()}
+async function installApp(key:string){busy.value=true;try{await api.installApp(key);await loadApps()}catch(e){error.value=String(e)}finally{busy.value=false}}
+async function uninstallApp(key:string){if(!confirm('确定卸载此应用？'))return;busy.value=true;try{await api.uninstallApp(key);await loadApps()}catch(e){error.value=String(e)}finally{busy.value=false}}
+async function toggleApp(item:import('./api').AppEntry){busy.value=true;try{await api.updateApp(item.app.key,!item.enabled);await loadApps()}catch(e){error.value=String(e)}finally{busy.value=false}}
+
 async function login(){busy.value=true;try{await api.login(email.value,password.value);loginMode.value=false;await load()}catch(e){error.value=String(e)}finally{busy.value=false}}
 async function logout(){await api.logout();user.value=null;dashboard.value=null}
 async function addGroup(){if(!groupTitle.value.trim())return;await api.createGroup(groupTitle.value.trim());showGroup.value=false;groupTitle.value='';dashboard.value=await api.dashboard()}
@@ -27,9 +34,20 @@ onMounted(load)
 </script>
 <template>
 <div class="app-shell">
-<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><span>{{user.display_name||user.email}}</span><button @click="logout">退出</button></div></header>
+<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><span>{{user.display_name||user.email}}</span><button @click="logout">退出</button></div></header>
 <main class="content">
 <section class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">，{{user.display_name||'欢迎回来'}}</span></h1><p class="subheading">把常用服务与工具，收纳在一个清爽的工作台。</p></div><div class="welcome-mark">✦</div></section>
+<section v-if="showApps && user" class="apps-panel">
+<div class="apps-heading"><div><p class="overline">APP CENTER</p><h2>应用中心</h2><p class="subheading">安装、启用或停用工作台内置工具。</p></div><button class="panel-close" @click="showApps=false">收起 ×</button></div>
+<div v-if="appsLoading" class="empty-state">正在加载应用…</div>
+<div v-else class="apps-grid">
+<article v-for="item in apps" :key="item.app.key" class="app-tile">
+<div class="app-tile-top"><span class="app-icon">{{item.app.icon==='clock'?'◷':item.app.icon==='activity'?'⌁':item.app.icon==='search'?'⌕':'✎'}}</span><span class="app-category">{{item.app.category}}</span></div>
+<h3>{{item.app.name}}</h3><p>{{item.app.description}}</p>
+<div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installApp(item.app.key)">安装</button><template v-else><button :disabled="busy" @click="toggleApp(item)">{{item.enabled?'停用':'启用'}}</button><button class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">卸载</button></template></div>
+</article>
+</div><p class="apps-footnote">内置应用安装状态按当前用户隔离。系统状态、便签和搜索的完整交互将在后续 M3 工作中继续完善。</p>
+</section>
 <div v-if="error" class="notice">{{error}} <button @click="loginMode=true">登录</button><button @click="load">重试</button></div>
 <div v-if="loading" class="empty-state">正在加载工作台…</div>
 <template v-else-if="dashboard">
