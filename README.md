@@ -57,15 +57,14 @@ SQLite 和 MySQL 使用统一 GORM 模型和版本化 migration。首次部署�
 
 ## 备份与恢复
 
-SQLite 数据库和微应用文件位于 ./data。建议停机后一起备份：
+SQLite 数据库和微应用文件位于 ./data。容器以 UID/GID 10001 运行，手动备份与恢复建议使用 root 权限调用维护脚本：
 
 ```bash
-docker compose stop
-tar -czf sun-panel-backup-$(date +%F).tar.gz data .env
-docker compose start
+sudo ./scripts/backup.sh
+sudo ./scripts/restore.sh ./backups/sun-panel-backup-YYYYMMDD-HHMMSS.tar.gz
 ```
 
-恢复前停止服务，将备份中的 data/ 和 .env 恢复到部署目录，再启动。MySQL 模式使用 mysqldump 备份数据库，并同时备份 ./data 中的微应用文件。备份文件不要放在 Web 根目录。
+备份脚本会在 SQLite 模式短暂停止应用，MySQL 模式使用 mysqldump；恢复脚本会先生成当前状态备份，并在恢复失败时尝试回滚。MySQL 模式同时备份数据库和 ./data 中的微应用文件。备份文件不要放在 Web 根目录。
 
 自动定时备份可使用宿主机 cron（以下示例每天凌晨 2:30 执行，备份保留 14 天；请将目录替换为实际部署路径，并确保备份目录仅管理员可读）：
 
