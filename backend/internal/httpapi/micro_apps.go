@@ -60,7 +60,7 @@ func (h *MicroAppHandler) uploadEnabled() bool {
 }
 func (h *MicroAppHandler) AdminList(c *gin.Context) {
 	var packages []database.MicroAppPackage
-	if err:=h.DB.Order("key asc, version desc").Find(&packages).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"micro_apps_load_failed"});return}
+	if err:=h.DB.Order("`key` asc, version desc").Find(&packages).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"micro_apps_load_failed"});return}
 	c.JSON(http.StatusOK,gin.H{"data":packages})
 }
 func (h *MicroAppHandler) List(c *gin.Context) {

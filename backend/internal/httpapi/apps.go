@@ -156,7 +156,7 @@ func (h *AppHandler) SystemStatus(c *gin.Context) {
 
 func (h *AppHandler) Settings(c *gin.Context) {
 	var settings []database.SystemSetting
-	if err := h.DB.Order("key asc").Find(&settings).Error; err != nil {
+	if err := h.DB.Order("`key` asc").Find(&settings).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "settings_load_failed"})
 		return
 	}
