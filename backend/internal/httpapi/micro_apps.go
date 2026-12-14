@@ -65,7 +65,7 @@ func (h *MicroAppHandler) AdminList(c *gin.Context) {
 }
 func (h *MicroAppHandler) List(c *gin.Context) {
 	var packages []database.MicroAppPackage
-	if err:=h.DB.Where("enabled = ?",true).Order("key asc, version desc").Find(&packages).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"micro_apps_load_failed"});return}
+	if err:=h.DB.Where("enabled = ?",true).Order("`key` asc, version desc").Find(&packages).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"micro_apps_load_failed"});return}
 	out:=make([]microAppOutput,0,len(packages))
 	for _,pkg:=range packages{
 		var installation database.MicroAppInstallation
