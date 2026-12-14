@@ -19,7 +19,7 @@ if [[ "$DRIVER" == "mysql" ]]; then
   docker compose -f docker-compose.yml -f docker-compose.mysql.yml exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump --single-transaction --routines --triggers --events --user="$MYSQL_USER" "$MYSQL_DATABASE"' > "$TMP/db.sql"
   tar -czf "$OUTPUT" -C "$ROOT" data .env -C "$TMP" db.sql
 else
-  docker compose stop sun-panel
+  docker compose stop sun-panel >/dev/null
   STOPPED=1
   tar -czf "$OUTPUT" -C "$ROOT" data .env
 fi
