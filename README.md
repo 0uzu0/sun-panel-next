@@ -17,13 +17,33 @@ cp .env.example .env
 openssl rand -hex 32
 ```
 
-编辑 .env，至少将 BOOTSTRAP_TOKEN 设置为刚生成的随机值，并按实际访问域名修改 APP_BASE_URL。正式部署默认保持 COOKIE_SECURE=true 并使用 HTTPS 反向代理；只有本地临时 HTTP 测试时才设为 false。首次启动前创建并授权持久化目录（容器以 UID/GID 10001 非 root 用户运行）：\n\n```bash\nmkdir -p data\nsudo chown -R 10001:10001 data\n```\n\n建议 PUBLISH_ADDRESS=127.0.0.1，仅由 Caddy/Nginx 提供 HTTPS。若需要获取真实客户端 IP，在 TRUSTED_PROXIES 中只填写反向代理的固定 IP/CIDR，不要填写 0.0.0.0/0。
+编辑 .env，至少将 BOOTSTRAP_TOKEN 设置为刚生成的随机值，并按实际访问域名修改 APP_BASE_URL。正式部署默认保持 COOKIE_SECURE=true 并使用 HTTPS 反向代理；只有本地临时 HTTP 测试时才设为 false。首次启动前创建并授权持久化目录（容器以 UID/GID 10001 非 root 用户运行）：
+
+```bash
+mkdir -p data
+sudo chown -R 10001:10001 data
+```
+
+建议 PUBLISH_ADDRESS=127.0.0.1，仅由 Caddy/Nginx 提供 HTTPS。若需要获取真实客户端 IP，在 TRUSTED_PROXIES 中只填写反向代理的固定 IP/CIDR，不要填写 0.0.0.0/0。
 
 ```bash
 docker compose up -d
 docker compose ps
 docker compose logs -f sun-panel
 ```
+
+
+### 使用 GHCR 预构建镜像
+
+如果不想在服务器本地编译，可使用 GitHub Container Registry 已发布的镜像。在 `.env` 中设置 `SUN_PANEL_IMAGE=ghcr.io/0uzu0/sun-panel-next:latest`。私有镜像需要先用具有 `read:packages` 权限的 GitHub Personal Access Token 登录：
+
+```bash
+docker login ghcr.io -u YOUR_GITHUB_USERNAME
+docker compose pull sun-panel
+docker compose up -d --no-build
+```
+
+若希望从当前源码构建，则执行 `docker compose up -d --build`。发布 tag 后，GHCR 会同时提供版本 tag、SHA tag 和 `latest`。
 
 默认本机地址 http://127.0.0.1:3002，健康检查 GET /api/v1/health。
 
