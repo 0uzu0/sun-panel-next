@@ -6,7 +6,7 @@ export interface CardInput { title:string; url:string; description:string; icon:
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await fetch('/api/v1'+path,{...init,credentials:'include',headers:{'Content-Type':'application/json',...(init.headers||{})}});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'请求失败')}if(r.status===204)return undefined as T;return (await r.json()).data as T}
 const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringify(body)})
 export const api={
- me:()=>request<{id:number;email:string;display_name:string}>('/auth/me'),
+ me:()=>request<{id:number;email:string;display_name:string;roles:string[]}>('/auth/me'),
  login:(email:string,password:string)=>request('/auth/login',json('POST',{email,password})),
  logout:()=>request<void>('/auth/logout',{method:'POST'}),
  dashboard:()=>request<Dashboard>('/dashboard'),
@@ -36,4 +36,34 @@ export const notesApi = {
 }
 export const systemApi = {
   status:()=>request<{service:string;status:string;uptime:string;go_version:string;goroutines:number;memory_alloc_bytes:number;memory_sys_bytes:number;timestamp:string}>('/system/status')
+}
+
+export interface MicroApp {id:number;key:string;name:string;version:string;description:string;sha256:string;enabled:boolean;installed:boolean;installation_enabled:boolean;created_at:string}
+export const microAppsApi = {
+ list:()=>request<MicroApp[]>('/micro-apps'),
+ install:(id:number)=>request('/micro-apps/'+id+'/install',json('POST',{})),
+ uninstall:(id:number)=>request<void>('/micro-apps/'+id,{method:'DELETE'}),
+ toggle:(id:number,enabled:boolean)=>request<void>('/micro-apps/'+id,json('PATCH',{enabled}))
+}
+export interface AdminUser {id:number;email:string;display_name:string;status:string;roles:string[];created_at:string}
+export interface AdminRole {id:number;code:string;name:string;description:string;permissions:string[]}
+export interface DockerContainer {id:string;names:string[];image:string;state:string;status:string}
+export const adminApi = {
+ settings:()=>request<Record<string,boolean>>('/admin/settings'),
+ updateSetting:(key:string,value:boolean)=>request('/admin/settings/'+key,json('PUT',{value})),
+ users:()=>request<AdminUser[]>('/admin/users'),
+ createUser:(data:{email:string;display_name:string;password:string;role_code:string})=>request('/admin/users',json('POST',data)),
+ setUserStatus:(id:number,status:string)=>request<void>('/admin/users/'+id+'/status',json('PATCH',{status})),
+ assignRole:(id:number,role_code:string)=>request<void>('/admin/users/'+id+'/role',json('PATCH',{role_code})),
+ roles:()=>request<AdminRole[]>('/admin/roles'),
+ createRole:(data:{code:string;name:string;description:string;permissions:string[]})=>request('/admin/roles',json('POST',data)),
+ setRolePermissions:(id:number,permissions:string[])=>request<void>('/admin/roles/'+id+'/permissions',json('PUT',{permissions})),
+ microApps:()=>request<MicroApp[]>('/admin/micro-apps'),
+ deleteMicroApp:(id:number)=>request<void>('/admin/micro-apps/'+id,{method:'DELETE'}),
+ uploadMicroApp:async(file:File)=>{const data=new FormData();data.append('package',file);const r=await fetch('/api/v1/admin/micro-apps',{method:'POST',credentials:'include',body:data});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'上传失败')}return (await r.json()).data as MicroApp},
+ dockerContainers:()=>request<DockerContainer[]>('/admin/docker/containers'),
+ dockerImages:()=>request<Array<{id:string;repo_tags:string[];size:number;created:number}>>('/admin/docker/images'),
+ dockerAction:(id:string,action:'start'|'stop'|'restart')=>request<void>('/admin/docker/containers/'+id+'/'+action,{method:'POST'}),
+ dockerLogs:(id:string)=>request<string>('/admin/docker/containers/'+id+'/logs'),
+ dockerStats:(id:string)=>request<Record<string,unknown>>('/admin/docker/containers/'+id+'/stats')
 }

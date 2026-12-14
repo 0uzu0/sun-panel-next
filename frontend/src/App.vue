@@ -1,20 +1,21 @@
 
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue'
-import {api,notesApi,systemApi,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote} from './api'
-const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string}|null>(null)
+import {api,notesApi,systemApi,microAppsApi,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp} from './api'
+import AdminPanel from './AdminPanel.vue'
+const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[]}|null>(null)
 const loading=ref(true),busy=ref(false),error=ref('')
-const showApps=ref(false),apps=ref<AppEntry[]>([]),appsLoading=ref(false)
+const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),appsLoading=ref(false)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),searchText=ref('')
 const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
 let clockTimer:number|undefined
 const email=ref(''),password=ref(''),loginMode=ref(false),showGroup=ref(false),showCard=ref(false)
 const groupTitle=ref(''),cardTitle=ref(''),cardURL=ref(''),cardDescription=ref(''),cardIcon=ref('↗')
-const cardSize=ref<CardInput['size']>('1x1'),target=ref<number|null>(null),editingCard=ref<number|null>(null)
+const cardSize=ref<CardInput['size']>('1x1'),cardPublic=ref(false),target=ref<number|null>(null),editingCard=ref<number|null>(null)
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
 const greeting=computed(()=>{const h=new Date().getHours();return h<11?'早上好':h<14?'中午好':h<18?'下午好':'晚上好'})
 async function load(){loading.value=true;error.value='';try{user.value=await api.me();dashboard.value=await api.dashboard()}catch(e){error.value=e instanceof Error?e.message:'加载失败'}finally{loading.value=false}}
-async function loadApps(){appsLoading.value=true;try{apps.value=await api.apps();if(apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(apps.value.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){error.value=e instanceof Error?e.message:'应用列表加载失败'}finally{appsLoading.value=false}}
+async function loadApps(){appsLoading.value=true;try{apps.value=await api.apps();microApps.value=await microAppsApi.list();if(apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(apps.value.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){error.value=e instanceof Error?e.message:'应用列表加载失败'}finally{appsLoading.value=false}}
 async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){error.value=e instanceof Error?e.message:'便签加载失败'}}
 async function addNote(){if(!noteTitle.value.trim()||!noteContent.value.trim())return;notesBusy.value=true;try{await notesApi.create(noteTitle.value,noteContent.value);noteTitle.value='';noteContent.value='';await loadNotes()}catch(e){error.value=e instanceof Error?e.message:'便签保存失败'}finally{notesBusy.value=false}}
 async function deleteNote(id:number){try{await notesApi.remove(id);await loadNotes()}catch(e){error.value=e instanceof Error?e.message:'便签删除失败'}}
@@ -24,14 +25,17 @@ async function toggleApps(){showApps.value=!showApps.value;if(showApps.value)awa
 async function installApp(key:string){busy.value=true;try{await api.installApp(key);await loadApps()}catch(e){error.value=String(e)}finally{busy.value=false}}
 async function uninstallApp(key:string){if(!confirm('确定卸载此应用？'))return;busy.value=true;try{await api.uninstallApp(key);await loadApps()}catch(e){error.value=String(e)}finally{busy.value=false}}
 async function toggleApp(item:import('./api').AppEntry){busy.value=true;try{await api.updateApp(item.app.key,!item.enabled);await loadApps()}catch(e){error.value=String(e)}finally{busy.value=false}}
+async function installMicroApp(item:MicroApp){try{await microAppsApi.install(item.id);await loadApps()}catch(e){error.value=String(e)}}
+async function uninstallMicroApp(item:MicroApp){try{await microAppsApi.uninstall(item.id);await loadApps()}catch(e){error.value=String(e)}}
+async function toggleMicroApp(item:MicroApp){try{await microAppsApi.toggle(item.id,!item.installation_enabled);await loadApps()}catch(e){error.value=String(e)}}
 
 async function login(){busy.value=true;try{await api.login(email.value,password.value);loginMode.value=false;await load()}catch(e){error.value=String(e)}finally{busy.value=false}}
 async function logout(){await api.logout();user.value=null;dashboard.value=null}
 async function addGroup(){if(!groupTitle.value.trim())return;await api.createGroup(groupTitle.value.trim());showGroup.value=false;groupTitle.value='';dashboard.value=await api.dashboard()}
-function resetCard(){editingCard.value=null;cardTitle.value='';cardURL.value='';cardDescription.value='';cardIcon.value='↗';cardSize.value='1x1'}
+function resetCard(){editingCard.value=null;cardTitle.value='';cardURL.value='';cardDescription.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
 function openAddCard(groupId:number){target.value=groupId;resetCard();showCard.value=true}
-function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardURL.value=c.url;cardDescription.value=c.description;cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];showCard.value=true}
-async function saveCard(){if(!target.value||!cardTitle.value.trim())return;busy.value=true;try{const input:CardInput={title:cardTitle.value.trim(),url:cardURL.value.trim(),description:cardDescription.value.trim(),icon:cardIcon.value.trim(),kind:'link',size:cardSize.value};await api.saveCard(target.value,input,editingCard.value||undefined);showCard.value=false;resetCard();dashboard.value=await api.dashboard()}catch(e){error.value=String(e)}finally{busy.value=false}}
+function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardURL.value=c.url;cardDescription.value=c.description;cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];cardPublic.value=c.is_public;showCard.value=true}
+async function saveCard(){if(!target.value||!cardTitle.value.trim())return;busy.value=true;try{const input:CardInput={title:cardTitle.value.trim(),url:cardURL.value.trim(),description:cardDescription.value.trim(),icon:cardIcon.value.trim(),kind:'link',size:cardSize.value,is_public:cardPublic.value};await api.saveCard(target.value,input,editingCard.value||undefined);showCard.value=false;resetCard();dashboard.value=await api.dashboard()}catch(e){error.value=String(e)}finally{busy.value=false}}
 function openCard(c:Card){if(c.url)window.open(c.url,'_blank','noopener,noreferrer')}
 async function delCard(c:Card){if(confirm('删除快捷卡片“'+c.title+'”？')){await api.deleteCard(c.id);dashboard.value=await api.dashboard()}}
 async function delGroup(g:Group){if(confirm('删除分组“'+g.title+'”及其卡片？')){await api.deleteGroup(g.id);dashboard.value=await api.dashboard()}}
@@ -43,7 +47,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 </script>
 <template>
 <div class="app-shell">
-<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><span>{{user.display_name||user.email}}</span><button @click="logout">退出</button></div></header>
+<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><button v-if="user.roles?.includes('admin')" @click="showAdmin=true">系统管理</button><span>{{user.display_name||user.email}}</span><button @click="logout">退出</button></div></header>
 <main class="content">
 <section class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">，{{user.display_name||'欢迎回来'}}</span></h1><p class="subheading">把常用服务与工具，收纳在一个清爽的工作台。</p></div><div class="welcome-mark">✦</div></section>
 <section v-if="showApps && user" class="apps-panel">
@@ -56,12 +60,14 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 <div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installApp(item.app.key)">安装</button><template v-else><button :disabled="busy" @click="toggleApp(item)">{{item.enabled?'停用':'启用'}}</button><button class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">卸载</button></template></div>
 </article>
 </div>
+<div v-if="microApps.length" class="micro-app-grid"><article v-for="item in microApps" :key="item.id" class="app-tile"><div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">微应用 · {{item.version}}</span></div><h3>{{item.name}}</h3><p>{{item.description}}</p><div class="app-tile-actions"><button v-if="!item.installed" @click="installMicroApp(item)">安装</button><template v-else><button @click="toggleMicroApp(item)">{{item.installation_enabled?'停用':'启用'}}</button><button class="subtle-action" @click="uninstallMicroApp(item)">卸载</button></template></div></article></div>
 <div v-if="apps.some(x=>x.app.key==='clock'&&x.installed&&x.enabled)" class="widget-grid">
 <article class="widget-card clock-widget"><p class="overline">LOCAL TIME</p><div class="clock-time">{{now.toLocaleTimeString('zh-CN',{hour12:false})}}</div><p>{{now.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}}</p></article>
 </div>
 <div v-if="apps.some(x=>x.app.key==='search'&&x.installed&&x.enabled)" class="widget-card search-widget"><p class="overline">WEB SEARCH</p><form class="search-form" @submit.prevent="runSearch"><input v-model="searchText" placeholder="输入关键词，使用 Google 搜索"><button class="primary-button">搜索</button></form></div>
 <div v-if="apps.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled)" class="widget-card system-widget"><div class="widget-title"><div><p class="overline">RUNTIME STATUS</p><h3>服务运行状态</h3></div><button class="panel-close" @click="loadSystemStatus">刷新</button></div><p v-if="systemStatusError" class="widget-muted">{{systemStatusError}}</p><div v-else-if="systemStatus" class="status-grid"><div><small>服务状态</small><b>{{systemStatus.status}}</b></div><div><small>运行时间</small><b>{{systemStatus.uptime}}</b></div><div><small>Go 版本</small><b>{{systemStatus.go_version}}</b></div><div><small>Goroutines</small><b>{{systemStatus.goroutines}}</b></div><div><small>进程内存</small><b>{{(systemStatus.memory_alloc_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>系统分配</small><b>{{(systemStatus.memory_sys_bytes/1024/1024).toFixed(1)}} MB</b></div></div><p class="widget-muted">以上为 Sun-Panel 后端 Go 进程指标，不代表宿主机 CPU、磁盘或网络监控。</p></div>
 <div v-if="apps.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled)" class="widget-card notes-widget"><div class="widget-title"><div><p class="overline">QUICK NOTES</p><h3>我的便签</h3></div><span class="widget-muted">{{notes.length}} 条</span></div><form class="note-form" @submit.prevent="addNote"><input v-model="noteTitle" maxlength="120" required placeholder="便签标题"><textarea v-model="noteContent" maxlength="4000" required placeholder="记录需要记住的内容…"></textarea><button class="primary-button" :disabled="notesBusy">{{notesBusy?'保存中…':'保存便签'}}</button></form><div v-if="notes.length" class="notes-list"><article v-for="note in notes" :key="note.id" class="note-item"><div><strong>{{note.title}}</strong><p>{{note.content}}</p><small>{{new Date(note.updated_at).toLocaleString('zh-CN')}}</small></div><button @click="deleteNote(note.id)" title="删除便签">×</button></article></div><p v-else class="widget-muted">还没有便签，添加一条试试。</p></div>
+<div v-for="item in microApps.filter(x=>x.installed&&x.installation_enabled)" :key="'frame-'+item.id" class="widget-card micro-app-frame"><div class="widget-title"><h3>{{item.name}}</h3><span class="widget-muted">隔离运行</span></div><iframe :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name"></iframe></div>
 <p class="apps-footnote">时钟显示当前浏览器本地时间；搜索默认使用 Google；便签保存在当前账户下。系统状态仅显示后端进程指标，不包含宿主机完整监控。</p>
 </section>
 <div v-if="error" class="notice">{{error}} <button @click="loginMode=true">登录</button><button @click="load">重试</button></div>
@@ -79,6 +85,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 </template>
 <div v-else class="empty-state"><h2>登录以使用你的工作台</h2><p>首次使用请先通过管理员初始化接口创建账户。</p><button class="primary-button" @click="loginMode=true">管理员登录</button></div>
 <footer class="footer">SUN-PANEL NEXT · PERSONAL WORKSPACE</footer>
+<AdminPanel v-if="showAdmin" @close="showAdmin=false" />
 </main>
 <div v-if="showGroup||showCard||loginMode" class="modal-backdrop" @click.self="showGroup=false;showCard=false;loginMode=false">
 <form class="dialog" @submit.prevent="loginMode?login():showGroup?addGroup():saveCard()">
@@ -86,7 +93,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 <p class="overline">{{loginMode?'ACCOUNT':showGroup?'ORGANIZE':'QUICK LINK'}}</p><h2>{{loginMode?'登录工作台':showGroup?'新建分组':editingCard?'编辑快捷卡片':'添加快捷卡片'}}</h2>
 <template v-if="loginMode"><label>邮箱<input v-model="email" type="email" required></label><label>密码<input v-model="password" type="password" required></label></template>
 <template v-else-if="showGroup"><label>分组名称<input v-model="groupTitle" required maxlength="100" placeholder="例如：开发工具"></label></template>
-<template v-else><label>卡片名称<input v-model="cardTitle" required maxlength="120" placeholder="例如：GitHub"></label><label>网址<input v-model="cardURL" type="url" placeholder="https://github.com"></label><label>说明<input v-model="cardDescription" maxlength="500" placeholder="可选说明"></label><label>图标<input v-model="cardIcon" maxlength="32" placeholder="↗"></label><label>卡片尺寸<select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">全宽</option></select></label></template>
+<template v-else><label>卡片名称<input v-model="cardTitle" required maxlength="120" placeholder="例如：GitHub"></label><label>网址<input v-model="cardURL" type="url" placeholder="https://github.com"></label><label>说明<input v-model="cardDescription" maxlength="500" placeholder="可选说明"></label><label>图标<input v-model="cardIcon" maxlength="32" placeholder="↗"></label><label class="public-card-toggle"><input v-model="cardPublic" type="checkbox"> 允许在公开工作台展示此卡片</label><label>卡片尺寸<select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">全宽</option></select></label></template>
 <button class="primary-button" :disabled="busy">{{busy?'处理中…':loginMode?'登录':showGroup?'创建分组':editingCard?'保存修改':'添加卡片'}}</button>
 </form></div></div>
 </template>
