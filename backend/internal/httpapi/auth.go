@@ -95,7 +95,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "session_creation_failed"})
 		return
 	}
-	c.SetCookie("sunpanel_session", token, h.Cfg.SessionTTLHours*3600, "/", "", h.Cfg.CookieSecure, true)
+	setSessionCookie(c, h.Cfg, token, h.Cfg.SessionTTLHours*3600)
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"id": user.ID, "email": user.Email, "display_name": user.DisplayName}})
 }
 
@@ -105,7 +105,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		now := time.Now().UTC()
 		_ = h.DB.Model(&database.UserSession{}).Where("token_hash = ? AND revoked_at IS NULL", security.HashToken(token)).Update("revoked_at", &now).Error
 	}
-	c.SetCookie("sunpanel_session", "", -1, "/", "", h.Cfg.CookieSecure, true)
+	setSessionCookie(c, h.Cfg, "", -1)
 	c.Status(http.StatusNoContent)
 }
 

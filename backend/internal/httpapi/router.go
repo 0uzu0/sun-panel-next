@@ -26,14 +26,14 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	auth := &AuthHandler{DB: db, Cfg: cfg}
 	group := r.Group("/api/v1/auth")
 	group.POST("/bootstrap", auth.Bootstrap)
-	group.POST("/login", auth.Login)
+	group.POST("/login", LoginRateLimit(10, 15*time.Minute), auth.Login)
 	group.POST("/logout", auth.Logout)
 	group.GET("/me", RequireSession(db), auth.Me)
 
 	dashboard := &DashboardHandler{DB: db}
 	apps := &AppHandler{DB: db, started: time.Now()}
 	notes := &QuickNotesHandler{DB: db}
-	protected := r.Group("/api/v1", RequireSession(db))
+	protected := r.Group("/api/v1", RequireSession(db), SameOriginGuard())
 	protected.GET("/dashboard", dashboard.Get)
 	protected.POST("/dashboard/groups", dashboard.CreateGroup)
 	protected.PATCH("/dashboard/groups/:id", dashboard.UpdateGroup)
