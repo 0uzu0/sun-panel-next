@@ -104,3 +104,21 @@ func migrateIdentity(db *gorm.DB) error {
 	}
 	return nil
 }
+
+func migrateDefaultUserPermissions(db *gorm.DB) error {
+	var standard Role
+	if err := db.Where("code = ?", "user").First(&standard).Error; err != nil {
+		return err
+	}
+	for _, code := range []string{"dashboard.read", "dashboard.write"} {
+		var permission Permission
+		if err := db.Where("code = ?", code).First(&permission).Error; err != nil {
+			return err
+		}
+		link := RolePermission{RoleID: standard.ID, PermissionID: permission.ID}
+		if err := db.FirstOrCreate(&link, link).Error; err != nil {
+			return err
+		}
+	}
+	return nil
+}
