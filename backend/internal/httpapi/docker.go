@@ -1,7 +1,9 @@
 package httpapi
 
 import (
+	"bytes"
 	"context"
+	"encoding/binary"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -186,6 +188,7 @@ func (h *DockerHandler) ContainerAction(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_action_failed"})
 		return
 	}
+	RecordAudit(h.DB,c,"docker.container."+action,id)
 	c.Status(http.StatusNoContent)
 }
 
@@ -207,7 +210,7 @@ func (h *DockerHandler) ContainerLogs(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_logs_unavailable"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": string(raw)})
+	c.JSON(http.StatusOK, gin.H{"data": decodeDockerLogs(raw)})
 }
 
 func (h *DockerHandler) ContainerStats(c *gin.Context) {
@@ -270,4 +273,20 @@ func nestedBool(value map[string]any, keys ...string) bool {
 	}
 	result, _ := current.(bool)
 	return result
+}
+
+func decodeDockerLogs(raw []byte) string {
+	if len(raw) < 8 { return string(raw) }
+	var output bytes.Buffer
+	for len(raw) >= 8 {
+		if (raw[0] != 1 && raw[0] != 2) || raw[1] != 0 || raw[2] != 0 || raw[3] != 0 {
+			return string(raw)
+		}
+		size := binary.BigEndian.Uint32(raw[4:8])
+		if uint64(size) > uint64(len(raw)-8) { return string(raw) }
+		output.Write(raw[8 : 8+int(size)])
+		raw = raw[8+int(size):]
+	}
+	if len(raw) > 0 { output.Write(raw) }
+	return output.String()
 }
