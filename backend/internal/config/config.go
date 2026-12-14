@@ -1,0 +1,64 @@
+package config
+
+import (
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+)
+
+type Config struct {
+	AppEnv          string
+	AppName         string
+	AppPort         string
+	BootstrapToken  string
+	DBDriver        string
+	SQLitePath      string
+	MySQLHost       string
+	MySQLPort       string
+	MySQLUser       string
+	MySQLPassword   string
+	MySQLDatabase   string
+	MySQLParams     string
+	SessionTTLHours int
+	CookieSecure    bool
+	CookieSameSite  string
+}
+
+func Load() (Config, error) {
+	cfg := Config{
+		AppEnv:         env("APP_ENV", "development"),
+		AppName:        env("APP_NAME", "Sun-Panel Next"),
+		AppPort:        env("APP_PORT", "3002"),
+		BootstrapToken: strings.TrimSpace(os.Getenv("BOOTSTRAP_TOKEN")),
+		DBDriver:       strings.ToLower(env("DB_DRIVER", "sqlite")),
+		SQLitePath:     env("DB_SQLITE_PATH", "./data/sun-panel-next.db"),
+		MySQLHost:      env("DB_MYSQL_HOST", "127.0.0.1"),
+		MySQLPort:      env("DB_MYSQL_PORT", "3306"),
+		MySQLUser:      env("DB_MYSQL_USER", "sunpanel"),
+		MySQLPassword:  os.Getenv("DB_MYSQL_PASSWORD"),
+		MySQLDatabase:  env("DB_MYSQL_DATABASE", "sun_panel_next"),
+		MySQLParams:    env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
+		CookieSecure:   env("COOKIE_SECURE", "false") == "true",
+		CookieSameSite: strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
+	}
+	ttl, err := strconv.Atoi(env("SESSION_TTL_HOURS", "168"))
+	if err != nil || ttl < 1 || ttl > 8760 {
+		return Config{}, fmt.Errorf("SESSION_TTL_HOURS must be between 1 and 8760")
+	}
+	cfg.SessionTTLHours = ttl
+	if cfg.DBDriver != "sqlite" && cfg.DBDriver != "mysql" {
+		return Config{}, fmt.Errorf("unsupported DB_DRIVER %q: use sqlite or mysql", cfg.DBDriver)
+	}
+	if cfg.BootstrapToken == "" && cfg.AppEnv != "test" {
+		return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN is required")
+	}
+	return cfg, nil
+}
+
+func env(key, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(key)); value != "" {
+		return value
+	}
+	return fallback
+}
