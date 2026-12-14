@@ -62,7 +62,7 @@ func (h *UserManagementHandler) UpdateUserStatus(c *gin.Context) {
 	if uint(id)==c.GetUint("user_id")&&input.Status!="active"{c.JSON(http.StatusConflict,gin.H{"error":"cannot_disable_current_admin"});return}
 	var user database.User
 	if err:=h.DB.First(&user,id).Error;err!=nil{c.JSON(http.StatusNotFound,gin.H{"error":"user_not_found"});return}
-	if input.Status=="disabled"{
+	if input.Status=="disabled" && user.Status=="active"{
 		var isAdmin int64
 		h.DB.Table("user_roles").Joins("JOIN role_permissions ON role_permissions.role_id=user_roles.role_id").Joins("JOIN permissions ON permissions.id=role_permissions.permission_id").Where("user_roles.user_id=? AND permissions.code='system.admin'",id).Distinct("user_roles.user_id").Count(&isAdmin)
 		if isAdmin>0{
@@ -87,9 +87,9 @@ func (h *UserManagementHandler) AssignUserRole(c *gin.Context) {
 	h.DB.Table("user_roles").Joins("JOIN role_permissions ON role_permissions.role_id=user_roles.role_id").Joins("JOIN permissions ON permissions.id=role_permissions.permission_id").Where("user_roles.user_id=? AND permissions.code='system.admin'",id).Distinct("user_roles.user_id").Count(&oldAdmin)
 	var newRoleAdmin int64
 	h.DB.Table("role_permissions").Joins("JOIN permissions ON permissions.id=role_permissions.permission_id").Where("role_permissions.role_id=? AND permissions.code='system.admin'",role.ID).Count(&newRoleAdmin)
-	if oldAdmin>0&&newRoleAdmin==0{
+	if oldAdmin>0&&newRoleAdmin==0&&user.Status=="active"{
 		var activeAdmins int64
-		h.DB.Table("users").Joins("JOIN user_roles ON user_roles.user_id=users.id").Joins("JOIN roles ON roles.id=user_roles.role_id").Where("users.status='active' AND roles.code='admin'").Count(&activeAdmins)
+		h.DB.Table("users").Joins("JOIN user_roles ON user_roles.user_id=users.id").Joins("JOIN role_permissions ON role_permissions.role_id=user_roles.role_id").Joins("JOIN permissions ON permissions.id=role_permissions.permission_id").Where("users.status='active' AND permissions.code='system.admin'").Distinct("users.id").Count(&activeAdmins)
 		if activeAdmins<=1{c.JSON(http.StatusConflict,gin.H{"error":"cannot_remove_last_admin"});return}
 	}
 	if err:=h.DB.Transaction(func(tx *gorm.DB)error{
