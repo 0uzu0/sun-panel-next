@@ -24,6 +24,7 @@ type Config struct {
 	CookieSecure    bool
 	CookieSameSite  string
 	DockerSocketPath string
+	MicroAppStorageDir string
 }
 
 func Load() (Config, error) {
@@ -43,6 +44,7 @@ func Load() (Config, error) {
 		CookieSecure:   env("COOKIE_SECURE", "false") == "true",
 		CookieSameSite: strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
 		DockerSocketPath: env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
+		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
 	}
 	ttl, err := strconv.Atoi(env("SESSION_TTL_HOURS", "168"))
 	if err != nil || ttl < 1 || ttl > 8760 {

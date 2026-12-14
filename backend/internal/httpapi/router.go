@@ -64,6 +64,15 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	admin.GET("/roles", users.ListRoles)
 	admin.POST("/roles", users.CreateRole)
 	admin.PUT("/roles/:id/permissions", users.UpdateRolePermissions)
+	microApps := &MicroAppHandler{DB: db, StorageDir: cfg.MicroAppStorageDir}
+	admin.GET("/micro-apps", microApps.AdminList)
+	admin.POST("/micro-apps", microApps.Upload)
+	admin.DELETE("/micro-apps/:id", microApps.Delete)
+	protected.GET("/micro-apps", microApps.List)
+	protected.POST("/micro-apps/:id/install", microApps.Install)
+	protected.DELETE("/micro-apps/:id", microApps.Uninstall)
+	protected.PATCH("/micro-apps/:id", microApps.UpdateInstallation)
+	protected.GET("/micro-apps/:id/content/*filepath", microApps.ServeContent)
 	docker := &DockerHandler{DB: db, SocketPath: cfg.DockerSocketPath}
 	admin.GET("/docker/containers", docker.ListContainers)
 	admin.GET("/docker/containers/:id", docker.ContainerDetails)
