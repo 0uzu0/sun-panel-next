@@ -11,6 +11,7 @@ COPY backend/go.mod ./
 RUN go mod download
 COPY backend/ ./
 COPY --from=frontend-build /src/frontend/dist ./internal/httpapi/public
+RUN test -s ./internal/httpapi/public/index.html
 RUN go mod tidy && CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/sun-panel ./cmd/server
 
 FROM debian:bookworm-slim AS runtime
