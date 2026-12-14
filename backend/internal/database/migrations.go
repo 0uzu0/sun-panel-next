@@ -1,0 +1,49 @@
+package database
+
+import (
+	"fmt"
+	"time"
+
+	"gorm.io/gorm"
+)
+
+type SchemaMigration struct {
+	Version   uint      `gorm:"primaryKey;autoIncrement:false"`
+	Name      string    `gorm:"size:160;not null"`
+	AppliedAt time.Time `gorm:"not null"`
+}
+
+// Migrate applies ordered, application-owned schema versions. It deliberately
+// does not import or infer any legacy Sun-Panel schema.
+func Migrate(db *gorm.DB) error {
+	if err := db.AutoMigrate(&SchemaMigration{}); err != nil {
+		return fmt.Errorf("create schema migration ledger: %w", err)
+	}
+	migrations := []struct {
+		version uint
+		name    string
+		apply   func(*gorm.DB) error
+	}{
+		{1, "identity_and_sessions", migrateIdentity},
+	}
+	for _, migration := range migrations {
+		var count int64
+		if err := db.Model(&SchemaMigration{}).Where("version = ?", migration.version).Count(&count).Error; err != nil {
+			return err
+		}
+		if count > 0 {
+			continue
+		}
+		if err := db.Transaction(func(tx *gorm.DB) error {
+			if err := migration.apply(tx); err != nil {
+				return err
+			}
+			return tx.Create(&SchemaMigration{
+				Version: migration.version, Name: migration.name, AppliedAt: time.Now().UTC(),
+			}).Error
+		}); err != nil {
+			return fmt.Errorf("apply schema migration %d (%s): %w", migration.version, migration.name, err)
+		}
+	}
+	return nil
+}
