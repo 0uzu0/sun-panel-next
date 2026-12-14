@@ -1,17 +1,16 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-const apiStatus = ref<'checking' | 'online' | 'offline'>('checking')
-fetch('/api/v1/health').then((r) => { if (!r.ok) throw new Error(); apiStatus.value = 'online' }).catch(() => { apiStatus.value = 'offline' })
+import{computed,onMounted,ref}from'vue'
+import{api,type Dashboard,type Group,type Card}from'./api'
+const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string}|null>(null),loading=ref(true),busy=ref(false),error=ref('')
+const email=ref(''),password=ref(''),loginMode=ref(false),showGroup=ref(false),showCard=ref(false),groupTitle=ref(''),cardTitle=ref(''),cardURL=ref(''),target=ref<number|null>(null)
+const greeting=computed(()=>{const h=new Date().getHours();return h<11?'早上好':h<14?'中午好':h<18?'下午好':'晚上好'})
+async function load(){loading.value=true;error.value='';try{user.value=await api.me();dashboard.value=await api.dashboard()}catch(e){error.value=e instanceof Error?e.message:'加载失败'}finally{loading.value=false}}
+async function login(){busy.value=true;try{await api.login(email.value,password.value);loginMode.value=false;await load()}catch(e){error.value=String(e)}finally{busy.value=false}}
+async function logout(){await api.logout();user.value=null;dashboard.value=null}
+async function addGroup(){if(!groupTitle.value.trim())return;await api.createGroup(groupTitle.value.trim());showGroup.value=false;groupTitle.value='';dashboard.value=await api.dashboard()}
+async function addCard(){if(!target.value||!cardTitle.value.trim())return;await api.createCard(target.value,cardTitle.value.trim(),cardURL.value.trim());showCard.value=false;cardTitle.value='';cardURL.value='';dashboard.value=await api.dashboard()}
+async function delCard(c:Card){if(confirm('删除快捷卡片“'+c.title+'”？')){await api.deleteCard(c.id);dashboard.value=await api.dashboard()}}
+async function delGroup(g:Group){if(confirm('删除分组“'+g.title+'”及其卡片？')){await api.deleteGroup(g.id);dashboard.value=await api.dashboard()}}
+onMounted(load)
 </script>
-<template>
-  <main class="shell">
-    <section class="hero">
-      <div class="brand-mark">S</div>
-      <p class="eyebrow">SELF-HOSTED DASHBOARD</p>
-      <h1>Sun-Panel <span>Next</span></h1>
-      <p class="intro">为你的自托管工作空间，构建一个清晰、统一的入口。</p>
-      <div class="status"><span class="status-dot" :class="apiStatus"></span><span v-if="apiStatus === 'checking'">正在连接后端服务…</span><span v-else-if="apiStatus === 'online'">后端 API 已连接</span><span v-else>后端暂不可用，请启动 Go API 服务</span></div>
-    </section>
-    <footer>M1 · Project foundation</footer>
-  </main>
-</template>
+<template><div class="app-shell"><header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><span>{{user.display_name||user.email}}</span><button @click="logout">退出</button></div></header><main class="content"><section class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">，{{user.display_name||'欢迎回来'}}</span></h1><p class="subheading">把常用服务与工具，收纳在一个清爽的工作台。</p></div><div class="welcome-mark">✦</div></section><div v-if="error" class="notice">{{error}} <button @click="loginMode=true">登录</button><button @click="load">重试</button></div><div v-if="loading" class="empty-state">正在加载工作台…</div><template v-else-if="dashboard"><section v-for="g in dashboard.groups" :key="g.id" class="group-section"><div class="section-heading"><div><h2>{{g.title}}</h2><span class="count">{{g.cards?.length||0}} 个快捷入口</span></div><div class="group-tools"><button @click="target=g.id;showCard=true">＋ 添加卡片</button><button title="删除分组" @click="delGroup(g)">···</button></div></div><div class="card-grid"><article v-for="c in g.cards" :key="c.id" class="link-card" :class="'size-'+c.size" tabindex="0" @click="c.url&&window.open(c.url,'_blank','noopener,noreferrer')"><div class="card-top"><span class="app-icon">{{c.icon||'↗'}}</span><button class="card-remove" @click.stop="delCard(c)">×</button></div><div><strong>{{c.title}}</strong><p>{{c.description||c.url||'点击打开'}}</p></div></article><button v-if="!g.cards?.length" class="add-tile" @click="target=g.id;showCard=true">＋ 添加第一个快捷入口</button></div></section><button class="add-group" @click="showGroup=true">＋ 新建分组</button></template><div v-else class="empty-state"><h2>登录以使用你的工作台</h2><p>首次使用请先通过管理员初始化接口创建账户。</p><button class="primary-button" @click="loginMode=true">管理员登录</button></div><footer class="footer">SUN-PANEL NEXT · M2 DASHBOARD</footer></main><div v-if="showGroup||showCard||loginMode" class="modal-backdrop" @click.self="showGroup=false;showCard=false;loginMode=false"><form class="dialog" @submit.prevent="loginMode?login():showGroup?addGroup():addCard()"><button type="button" class="dialog-close" @click="showGroup=false;showCard=false;loginMode=false">×</button><p class="overline">{{loginMode?'ACCOUNT':showGroup?'ORGANIZE':'QUICK LINK'}}</p><h2>{{loginMode?'登录工作台':showGroup?'新建分组':'添加快捷卡片'}}</h2><template v-if="loginMode"><label>邮箱<input v-model="email" type="email" required></label><label>密码<input v-model="password" type="password" required></label></template><template v-else-if="showGroup"><label>分组名称<input v-model="groupTitle" required maxlength="100" placeholder="例如：开发工具"></label></template><template v-else><label>卡片名称<input v-model="cardTitle" required maxlength="120" placeholder="例如：GitHub"></label><label>网址<input v-model="cardURL" type="url" placeholder="https://github.com"></label></template><button class="primary-button" :disabled="busy">{{busy?'处理中…':loginMode?'登录':showGroup?'创建分组':'添加卡片'}}</button></form></div></div></template>
