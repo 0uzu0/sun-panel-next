@@ -4,7 +4,7 @@ import {computed,onMounted,onUnmounted,ref} from 'vue'
 import {api,notesApi,systemApi,microAppsApi,trustedSourcesApi,type TrustedSource,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp} from './api'
 import AdminPanel from './AdminPanel.vue'
 import PasswordPanel from './PasswordPanel.vue'
-const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[]}|null>(null)
+const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[];permissions:string[]}|null>(null)
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref('')
 const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
@@ -50,7 +50,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 </script>
 <template>
 <div class="app-shell">
-<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><button v-if="user.roles?.includes('admin')" @click="showAdmin=true">系统管理</button><span>{{user.display_name||user.email}}</span><button @click="showPassword=true">修改密码</button><button @click="logout">退出</button></div></header>
+<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><button v-if="user.permissions?.includes('system.admin')" @click="showAdmin=true">系统管理</button><span>{{user.display_name||user.email}}</span><button @click="showPassword=true">修改密码</button><button @click="logout">退出</button></div></header>
 <main class="content">
 <section v-if="!publicMode" class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">，{{user.display_name||'欢迎回来'}}</span></h1><p class="subheading">把常用服务与工具，收纳在一个清爽的工作台。</p></div><div class="welcome-mark">✦</div></section>
 <section v-if="showApps && user" class="apps-panel">

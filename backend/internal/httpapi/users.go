@@ -64,10 +64,10 @@ func (h *UserManagementHandler) UpdateUserStatus(c *gin.Context) {
 	if err:=h.DB.First(&user,id).Error;err!=nil{c.JSON(http.StatusNotFound,gin.H{"error":"user_not_found"});return}
 	if input.Status=="disabled"{
 		var isAdmin int64
-		h.DB.Table("user_roles").Joins("JOIN roles ON roles.id=user_roles.role_id").Where("user_roles.user_id=? AND roles.code='admin'",id).Count(&isAdmin)
+		h.DB.Table("user_roles").Joins("JOIN role_permissions ON role_permissions.role_id=user_roles.role_id").Joins("JOIN permissions ON permissions.id=role_permissions.permission_id").Where("user_roles.user_id=? AND permissions.code='system.admin'",id).Distinct("user_roles.user_id").Count(&isAdmin)
 		if isAdmin>0{
 			var activeAdmins int64
-			h.DB.Table("users").Joins("JOIN user_roles ON user_roles.user_id=users.id").Joins("JOIN roles ON roles.id=user_roles.role_id").Where("users.status='active' AND roles.code='admin'").Count(&activeAdmins)
+			h.DB.Table("users").Joins("JOIN user_roles ON user_roles.user_id=users.id").Joins("JOIN role_permissions ON role_permissions.role_id=user_roles.role_id").Joins("JOIN permissions ON permissions.id=role_permissions.permission_id").Where("users.status='active' AND permissions.code='system.admin'").Distinct("users.id").Count(&activeAdmins)
 			if activeAdmins<=1{c.JSON(http.StatusConflict,gin.H{"error":"cannot_disable_last_admin"});return}
 		}
 	}
@@ -84,8 +84,10 @@ func (h *UserManagementHandler) AssignUserRole(c *gin.Context) {
 	if err:=h.DB.First(&user,id).Error;err!=nil{c.JSON(http.StatusNotFound,gin.H{"error":"user_not_found"});return}
 	if err:=h.DB.Where("code=?",input.RoleCode).First(&role).Error;err!=nil{c.JSON(http.StatusNotFound,gin.H{"error":"role_not_found"});return}
 	var oldAdmin int64
-	h.DB.Table("user_roles").Joins("JOIN roles ON roles.id=user_roles.role_id").Where("user_roles.user_id=? AND roles.code='admin'",id).Count(&oldAdmin)
-	if oldAdmin>0&&input.RoleCode!="admin"{
+	h.DB.Table("user_roles").Joins("JOIN role_permissions ON role_permissions.role_id=user_roles.role_id").Joins("JOIN permissions ON permissions.id=role_permissions.permission_id").Where("user_roles.user_id=? AND permissions.code='system.admin'",id).Distinct("user_roles.user_id").Count(&oldAdmin)
+	var newRoleAdmin int64
+	h.DB.Table("role_permissions").Joins("JOIN permissions ON permissions.id=role_permissions.permission_id").Where("role_permissions.role_id=? AND permissions.code='system.admin'",role.ID).Count(&newRoleAdmin)
+	if oldAdmin>0&&newRoleAdmin==0{
 		var activeAdmins int64
 		h.DB.Table("users").Joins("JOIN user_roles ON user_roles.user_id=users.id").Joins("JOIN roles ON roles.id=user_roles.role_id").Where("users.status='active' AND roles.code='admin'").Count(&activeAdmins)
 		if activeAdmins<=1{c.JSON(http.StatusConflict,gin.H{"error":"cannot_remove_last_admin"});return}
