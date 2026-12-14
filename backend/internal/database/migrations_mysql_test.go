@@ -18,7 +18,7 @@ func TestMySQLVersionedMigrations(t *testing.T) {
 	if err:=Migrate(db);err!=nil{t.Fatalf("idempotent migration rerun: %v",err)}
 	var count int64
 	if err:=db.Model(&SchemaMigration{}).Count(&count).Error;err!=nil{t.Fatal(err)}
-	if count!=6{t.Fatalf("migration ledger has %d entries, want 6",count)}
+	if count!=7{t.Fatalf("migration ledger has %d entries, want 7",count)}
 	if !db.Migrator().HasColumn(&DashboardCard{},"IsPublic"){t.Fatal("public card column was not created")}
 	if !db.Migrator().HasTable(&MicroAppPackage{})||!db.Migrator().HasTable(&QuickNote{}){t.Fatal("micro-app or notes table missing")}
 }
