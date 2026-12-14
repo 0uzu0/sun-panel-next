@@ -1,0 +1,59 @@
+services:
+  backend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.backend
+    environment:
+      APP_ENV: production
+      APP_PORT: "3002"
+      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN in deploy/.env}
+      DB_DRIVER: ${DB_DRIVER:-sqlite}
+      DB_SQLITE_PATH: /app/data/sun-panel-next.db
+      DB_MYSQL_HOST: ${DB_MYSQL_HOST:-mysql}
+      DB_MYSQL_PORT: ${DB_MYSQL_PORT:-3306}
+      DB_MYSQL_USER: ${DB_MYSQL_USER:-sunpanel}
+      DB_MYSQL_PASSWORD: ${DB_MYSQL_PASSWORD:-change-me}
+      DB_MYSQL_DATABASE: ${DB_MYSQL_DATABASE:-sun_panel_next}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+    volumes:
+      - sun_panel_data:/app/data
+    expose:
+      - "3002"
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "-", "http://127.0.0.1:3002/api/v1/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  frontend:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.frontend
+    ports:
+      - "${HTTP_PORT:-8080}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.4
+    profiles: ["mysql"]
+    environment:
+      MYSQL_DATABASE: ${DB_MYSQL_DATABASE:-sun_panel_next}
+      MYSQL_USER: ${DB_MYSQL_USER:-sunpanel}
+      MYSQL_PASSWORD: ${DB_MYSQL_PASSWORD:?Set DB_MYSQL_PASSWORD when using MySQL}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD when using MySQL}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p${MYSQL_ROOT_PASSWORD}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  sun_panel_data:
+  mysql_data:
