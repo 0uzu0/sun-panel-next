@@ -17,6 +17,7 @@ function resetCard(){editingCard.value=null;cardTitle.value='';cardURL.value='';
 function openAddCard(groupId:number){target.value=groupId;resetCard();showCard.value=true}
 function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardURL.value=c.url;cardDescription.value=c.description;cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];showCard.value=true}
 async function saveCard(){if(!target.value||!cardTitle.value.trim())return;busy.value=true;try{const input:CardInput={title:cardTitle.value.trim(),url:cardURL.value.trim(),description:cardDescription.value.trim(),icon:cardIcon.value.trim(),kind:'link',size:cardSize.value};await api.saveCard(target.value,input,editingCard.value||undefined);showCard.value=false;resetCard();dashboard.value=await api.dashboard()}catch(e){error.value=String(e)}finally{busy.value=false}}
+function openCard(c:Card){if(c.url)window.open(c.url,'_blank','noopener,noreferrer')}
 async function delCard(c:Card){if(confirm('删除快捷卡片“'+c.title+'”？')){await api.deleteCard(c.id);dashboard.value=await api.dashboard()}}
 async function delGroup(g:Group){if(confirm('删除分组“'+g.title+'”及其卡片？')){await api.deleteGroup(g.id);dashboard.value=await api.dashboard()}}
 async function renameGroup(g:Group){const value=prompt('修改分组名称',g.title);if(value?.trim()){await api.updateGroup(g.id,value.trim());dashboard.value=await api.dashboard()}}
