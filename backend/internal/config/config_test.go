@@ -30,3 +30,15 @@ func TestTrustedProxyParsing(t *testing.T) {
 	t.Setenv("TRUSTED_PROXIES","all")
 	if _,err:=Load();err==nil{t.Fatal("invalid trusted proxy input must fail")}
 }
+
+func TestLoadRejectsWeakBootstrapTokenOutsideTest(t *testing.T) {
+	t.Setenv("APP_ENV", "production")
+	t.Setenv("BOOTSTRAP_TOKEN", "short")
+	if _, err := Load(); err == nil {
+		t.Fatal("production must reject a short bootstrap token")
+	}
+	t.Setenv("BOOTSTRAP_TOKEN", "0123456789abcdef0123456789abcdef")
+	if _, err := Load(); err != nil {
+		t.Fatalf("32-byte bootstrap token should be accepted: %v", err)
+	}
+}

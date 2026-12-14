@@ -66,8 +66,13 @@ func Load() (Config, error) {
 	if cfg.DBDriver != "sqlite" && cfg.DBDriver != "mysql" {
 		return Config{}, fmt.Errorf("unsupported DB_DRIVER %q: use sqlite or mysql", cfg.DBDriver)
 	}
-	if cfg.BootstrapToken == "" && cfg.AppEnv != "test" {
-		return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN is required")
+	if cfg.AppEnv != "test" {
+		if cfg.BootstrapToken == "" {
+			return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN is required")
+		}
+		if len([]byte(cfg.BootstrapToken)) < 32 {
+			return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN must contain at least 32 bytes; generate it with openssl rand -hex 32")
+		}
 	}
 	proxyValues := strings.Split(env("TRUSTED_PROXIES", ""), ",")
 	for _, raw := range proxyValues {
