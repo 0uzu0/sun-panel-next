@@ -6,7 +6,7 @@ export interface CardInput { title:string; url:string; description:string; icon:
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await fetch('/api/v1'+path,{...init,credentials:'include',headers:{'Content-Type':'application/json',...(init.headers||{})}});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'请求失败')}if(r.status===204)return undefined as T;return (await r.json()).data as T}
 const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringify(body)})
 export const api={
- me:()=>request<{id:number;email:string;display_name:string;roles:string[]}>('/auth/me'),
+ me:()=>request<{id:number;email:string;display_name:string;roles:string[];permissions:string[]}>('/auth/me'),
  bootstrap:(token:string,email:string,display_name:string,password:string)=>request('/auth/bootstrap',json('POST',{token,email,display_name,password})),
  login:(email:string,password:string)=>request('/auth/login',json('POST',{email,password})),
  changePassword:(current_password:string,new_password:string)=>request<void>('/auth/password',json('POST',{current_password,new_password})),
