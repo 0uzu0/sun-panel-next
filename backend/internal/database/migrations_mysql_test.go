@@ -1,0 +1,24 @@
+package database
+
+import (
+	"os"
+	"testing"
+
+	mysqlDriver "gorm.io/driver/mysql"
+	"gorm.io/gorm"
+)
+
+func TestMySQLVersionedMigrations(t *testing.T) {
+	dsn:=os.Getenv("TEST_MYSQL_DSN")
+	if dsn=="" { t.Skip("TEST_MYSQL_DSN is not configured") }
+	db,err:=gorm.Open(mysqlDriver.Open(dsn),&gorm.Config{})
+	if err!=nil{t.Fatalf("open test MySQL: %v",err)}
+	sqlDB,err:=db.DB();if err!=nil{t.Fatal(err)};defer sqlDB.Close()
+	if err:=Migrate(db);err!=nil{t.Fatalf("first migration: %v",err)}
+	if err:=Migrate(db);err!=nil{t.Fatalf("idempotent migration rerun: %v",err)}
+	var count int64
+	if err:=db.Model(&SchemaMigration{}).Count(&count).Error;err!=nil{t.Fatal(err)}
+	if count!=8{t.Fatalf("migration ledger has %d entries, want 8",count)}
+	if !db.Migrator().HasColumn(&DashboardCard{},"IsPublic"){t.Fatal("public card column was not created")}
+	if !db.Migrator().HasTable(&MicroAppPackage{})||!db.Migrator().HasTable(&QuickNote{}){t.Fatal("micro-app or notes table missing")}
+}

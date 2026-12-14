@@ -95,8 +95,44 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "session_creation_failed"})
 		return
 	}
-	c.SetCookie("sunpanel_session", token, h.Cfg.SessionTTLHours*3600, "/", "", h.Cfg.CookieSecure, true)
+	setSessionCookie(c, h.Cfg, token, h.Cfg.SessionTTLHours*3600)
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{"id": user.ID, "email": user.Email, "display_name": user.DisplayName}})
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required,min=1,max=128"`
+	NewPassword string `json:"new_password" binding:"required,min=12,max=128"`
+}
+
+func (h *AuthHandler) ChangePassword(c *gin.Context) {
+	var input changePasswordRequest
+	if err := c.ShouldBindJSON(&input); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_request"})
+		return
+	}
+	var user database.User
+	if err := h.DB.First(&user, c.GetUint("user_id")).Error; err != nil || !security.VerifyPassword(user.PasswordHash, input.CurrentPassword) {
+		c.JSON(http.StatusUnauthorized, gin.H{"error":"current_password_invalid"})
+		return
+	}
+	hash, err := security.HashPassword(input.NewPassword)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error":"invalid_password"})
+		return
+	}
+	token, _ := c.Cookie("sunpanel_session")
+	currentHash := security.HashToken(token)
+	err = h.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Model(&database.User{}).Where("id = ?", user.ID).Update("password_hash", hash).Error; err != nil { return err }
+		now := time.Now().UTC()
+		return tx.Model(&database.UserSession{}).Where("user_id = ? AND token_hash <> ? AND revoked_at IS NULL", user.ID, currentHash).Update("revoked_at", &now).Error
+	})
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error":"password_change_failed"})
+		return
+	}
+	RecordAudit(h.DB, c, "auth.password.change", "user")
+	c.Status(http.StatusNoContent)
 }
 
 func (h *AuthHandler) Logout(c *gin.Context) {
@@ -105,7 +141,7 @@ func (h *AuthHandler) Logout(c *gin.Context) {
 		now := time.Now().UTC()
 		_ = h.DB.Model(&database.UserSession{}).Where("token_hash = ? AND revoked_at IS NULL", security.HashToken(token)).Update("revoked_at", &now).Error
 	}
-	c.SetCookie("sunpanel_session", "", -1, "/", "", h.Cfg.CookieSecure, true)
+	setSessionCookie(c, h.Cfg, "", -1)
 	c.Status(http.StatusNoContent)
 }
 
@@ -120,7 +156,17 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": user})
+	var roles []string
+	if err := h.DB.Table("user_roles").Joins("JOIN roles ON roles.id = user_roles.role_id").Where("user_roles.user_id = ?", userID).Order("roles.code asc").Pluck("roles.code", &roles).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error":"user_roles_load_failed"})
+		return
+	}
+	var permissions []string
+	if err := h.DB.Table("user_roles").Joins("JOIN role_permissions ON role_permissions.role_id = user_roles.role_id").Joins("JOIN permissions ON permissions.id = role_permissions.permission_id").Where("user_roles.user_id = ?", userID).Distinct("permissions.code").Order("permissions.code asc").Pluck("permissions.code", &permissions).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error":"user_permissions_load_failed"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"id":user.ID,"email":user.Email,"display_name":user.DisplayName,"created_at":user.CreatedAt,"roles":roles,"permissions":permissions}})
 }
 
 var errBootstrapClosed = &bootstrapClosedError{}

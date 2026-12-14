@@ -2,6 +2,8 @@ package config
 
 import (
 	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -11,6 +13,7 @@ type Config struct {
 	AppEnv          string
 	AppName         string
 	AppPort         string
+	AppBaseURL      string
 	BootstrapToken  string
 	DBDriver        string
 	SQLitePath      string
@@ -23,6 +26,9 @@ type Config struct {
 	SessionTTLHours int
 	CookieSecure    bool
 	CookieSameSite  string
+	DockerSocketPath string
+	MicroAppStorageDir string
+	TrustedProxies []string
 }
 
 func Load() (Config, error) {
@@ -30,6 +36,7 @@ func Load() (Config, error) {
 		AppEnv:         env("APP_ENV", "development"),
 		AppName:        env("APP_NAME", "Sun-Panel Next"),
 		AppPort:        env("APP_PORT", "3002"),
+		AppBaseURL:     env("APP_BASE_URL", "http://localhost:3002"),
 		BootstrapToken: strings.TrimSpace(os.Getenv("BOOTSTRAP_TOKEN")),
 		DBDriver:       strings.ToLower(env("DB_DRIVER", "sqlite")),
 		SQLitePath:     env("DB_SQLITE_PATH", "./data/sun-panel-next.db"),
@@ -41,7 +48,16 @@ func Load() (Config, error) {
 		MySQLParams:    env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
 		CookieSecure:   env("COOKIE_SECURE", "false") == "true",
 		CookieSameSite: strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
+		DockerSocketPath: env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
+		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
+		TrustedProxies: []string{},
+
 	}
+	port, portErr := strconv.Atoi(cfg.AppPort)
+	if portErr != nil || port < 1 || port > 65535 { return Config{}, fmt.Errorf("APP_PORT must be between 1 and 65535") }
+	secure, secureErr := strconv.ParseBool(env("COOKIE_SECURE", "false"))
+	if secureErr != nil { return Config{}, fmt.Errorf("COOKIE_SECURE must be true or false") }
+	cfg.CookieSecure = secure
 	ttl, err := strconv.Atoi(env("SESSION_TTL_HOURS", "168"))
 	if err != nil || ttl < 1 || ttl > 8760 {
 		return Config{}, fmt.Errorf("SESSION_TTL_HOURS must be between 1 and 8760")
@@ -50,8 +66,37 @@ func Load() (Config, error) {
 	if cfg.DBDriver != "sqlite" && cfg.DBDriver != "mysql" {
 		return Config{}, fmt.Errorf("unsupported DB_DRIVER %q: use sqlite or mysql", cfg.DBDriver)
 	}
-	if cfg.BootstrapToken == "" && cfg.AppEnv != "test" {
-		return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN is required")
+	if cfg.AppEnv != "test" {
+		if cfg.BootstrapToken == "" {
+			return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN is required")
+		}
+		if len([]byte(cfg.BootstrapToken)) < 32 {
+			return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN must contain at least 32 bytes; generate it with openssl rand -hex 32")
+		}
+	}
+	proxyValues := strings.Split(env("TRUSTED_PROXIES", ""), ",")
+	for _, raw := range proxyValues {
+		value := strings.TrimSpace(raw)
+		if value == "" { continue }
+		if _, _, err := net.ParseCIDR(value); err == nil { cfg.TrustedProxies = append(cfg.TrustedProxies, value); continue }
+		if ip := net.ParseIP(value); ip != nil {
+			if ip.To4() != nil { cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/32") } else { cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/128") }
+			continue
+		}
+		return Config{}, fmt.Errorf("TRUSTED_PROXIES must contain IP addresses or CIDRs")
+	}
+	baseURL, baseErr := url.Parse(cfg.AppBaseURL)
+	if baseErr != nil || (baseURL.Scheme != "http" && baseURL.Scheme != "https") || baseURL.Host == "" || baseURL.User != nil || (baseURL.Path != "" && baseURL.Path != "/") || baseURL.RawQuery != "" || baseURL.Fragment != "" {
+		return Config{}, fmt.Errorf("APP_BASE_URL must be an absolute http(s) origin without credentials, query, or fragment")
+	}
+	switch cfg.CookieSameSite {
+	case "strict", "lax":
+	case "none":
+		if !cfg.CookieSecure {
+			return Config{}, fmt.Errorf("COOKIE_SECURE must be true when COOKIE_SAME_SITE=none")
+		}
+	default:
+		return Config{}, fmt.Errorf("COOKIE_SAME_SITE must be strict, lax, or none")
 	}
 	return cfg, nil
 }

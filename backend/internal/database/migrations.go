@@ -26,6 +26,12 @@ func Migrate(db *gorm.DB) error {
 	}{
 		{1, "identity_and_sessions", migrateIdentity},
 		{2, "dashboard_engine", migrateDashboard},
+		{3, "platform_app_center_settings_audit", migratePlatform},
+		{4, "user_scoped_quick_notes", migrateQuickNotes},
+		{5, "isolated_micro_app_packages", migrateMicroApps},
+		{6, "public_dashboard_cards", migratePublicCards},
+		{7, "trusted_micro_app_sources", migrateTrustedAppSources},
+		{8, "default_user_dashboard_permissions", migrateDefaultUserPermissions},
 	}
 	for _, migration := range migrations {
 		var count int64
@@ -35,15 +41,15 @@ func Migrate(db *gorm.DB) error {
 		if count > 0 {
 			continue
 		}
-		if err := db.Transaction(func(tx *gorm.DB) error {
-			if err := migration.apply(tx); err != nil {
-				return err
-			}
-			return tx.Create(&SchemaMigration{
-				Version: migration.version, Name: migration.name, AppliedAt: time.Now().UTC(),
-			}).Error
-		}); err != nil {
+		// MySQL implicitly commits most DDL statements. Keep each migration
+		// idempotent and record its version only after the migration succeeds.
+		if err := migration.apply(db); err != nil {
 			return fmt.Errorf("apply schema migration %d (%s): %w", migration.version, migration.name, err)
+		}
+		if err := db.Create(&SchemaMigration{
+			Version: migration.version, Name: migration.name, AppliedAt: time.Now().UTC(),
+		}).Error; err != nil {
+			return fmt.Errorf("record schema migration %d (%s): %w", migration.version, migration.name, err)
 		}
 	}
 	return nil
