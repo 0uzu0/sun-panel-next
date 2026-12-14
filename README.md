@@ -1,25 +1,104 @@
 # Sun-Panel Next
 
-Independent, self-hosted dashboard and application portal.
+独立增强版个人导航与应用管理平台。统一工作台模式，支持桌面与移动端、SQLite/MySQL、用户与角色权限、内置工具、隔离微应用和受控 Docker 管理。
 
-## Project status
-- M1 foundation: complete (Go/Vue toolchain, SQLite/MySQL foundation, authentication bootstrap, CI and container deployment files).
-- M2 dashboard engine: unified dashboard UI, owned groups/cards, editing, mixed card sizes and persisted ordering are implemented on `m2-dashboard-engine`; CI validation is required before merge.
+## 技术栈
+- 前端：Vue 3、TypeScript、Vite、Pinia
+- 后端：Go 1.23、Gin、GORM
+- 数据库：SQLite / MySQL 8.4
+- 部署：Docker Compose、GitHub Actions、GHCR
 
-## Stack
-Vue 3, TypeScript, Vite, Pinia; Go, Gin, GORM; SQLite/MySQL; Docker Compose.
+## SQLite 快速部署
 
-## Development
-Backend (Go 1.23+): `cd backend && go mod download && BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" go run ./cmd/server`.
-Frontend (Node.js 22+): `cd frontend && npm install && npm run dev`.
+```bash
+git clone https://github.com/0uzu0/sun-panel-next.git
+cd sun-panel-next
+cp .env.example .env
+openssl rand -hex 32
+```
 
-## First administrator
-Set a strong `BOOTSTRAP_TOKEN`. While the database has no users, call `POST /api/v1/auth/bootstrap` with token, email, display_name and a password of at least 12 characters. Bootstrap closes after the first user is created.
+编辑 .env，至少修改 BOOTSTRAP_TOKEN 和 APP_BASE_URL。HTTPS 反向代理场景设置 COOKIE_SECURE=true。建议 PUBLISH_ADDRESS=127.0.0.1，仅由 Caddy/Nginx 提供 HTTPS。
 
-## Dashboard API
-- `GET /api/v1/dashboard`: current user's dashboard, groups and cards (creates a default dashboard on first access).
-- `POST /api/v1/dashboard/groups`, `PATCH/DELETE /api/v1/dashboard/groups/:id`, `PATCH /api/v1/dashboard/groups/order`.
-- `POST /api/v1/dashboard/groups/:id/cards`, `PATCH/DELETE /api/v1/dashboard/cards/:cardId`, `PATCH /api/v1/dashboard/groups/:id/cards/order`.
-All dashboard routes require an authenticated session and enforce ownership in database queries.
+```bash
+docker compose up -d
+docker compose ps
+docker compose logs -f sun-panel
+```
 
-Public access and Docker integration remain disabled by default. No legacy database/config import is provided.
+默认本机地址 http://127.0.0.1:3002，健康检查 GET /api/v1/health。
+
+首次管理员初始化：数据库尚无用户时调用 POST /api/v1/auth/bootstrap，提交 token、email、display_name 和至少 12 位密码。成功后 bootstrap 自动关闭。不要将 token 提交到代码仓库。
+
+## MySQL 部署
+
+在 .env 设置 DB_MYSQL_USER、DB_MYSQL_PASSWORD、DB_MYSQL_ROOT_PASSWORD 和 DB_MYSQL_DATABASE，然后执行：
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
+```
+
+SQLite 和 MySQL 使用统一 GORM 模型和版本化 migration。首次部署自动建表。不支持旧版 Sun-Panel 数据库或配置导入。
+
+## Docker 集成（高权限，可选）
+
+默认不挂载 Docker Socket，Docker Integration 默认关闭。Docker Socket 的访问权限通常等同于宿主机 root。只有理解风险后才启用：
+
+1. 使用 getent group docker 获取宿主机 Docker 组 GID。
+2. 在 .env 设置 DOCKER_GID。
+3. 执行 docker compose -f docker-compose.yml -f docker-compose.docker.yml up -d。
+4. 管理员在系统设置中主动开启 Docker Integration。
+5. 仅管理带 Docker label sunpanel.managed=true 的容器和镜像。
+
+只读挂载 Socket 不会限制 Docker API 写操作；请只在可信的管理环境启用。
+
+## 微应用包
+
+管理员可上传 ZIP 静态微应用包。必须包含 manifest.json 和 index.html。Manifest 字段包括 key、name、version、description、permissions；目前 permissions 必须为空数组。仅允许 HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传检查压缩包路径、符号链接、文件类型、文件数量和展开大小。包使用随机目录存储，并通过 sandbox iframe 和严格 CSP 隔离；禁止任意 API 连接、表单提交和弹窗。仅上传可信代码包。
+
+## 备份与恢复
+
+SQLite 数据库和微应用文件位于 ./data。建议停机后一起备份：
+
+```bash
+docker compose stop
+tar -czf sun-panel-backup-$(date +%F).tar.gz data .env
+docker compose start
+```
+
+恢复前停止服务，将备份中的 data/ 和 .env 恢复到部署目录，再启动。MySQL 模式使用 mysqldump 备份数据库，并同时备份 ./data 中的微应用文件。备份文件不要放在 Web 根目录。
+
+## 更新
+
+```bash
+docker compose pull
+docker compose up -d
+docker compose logs --tail=200 sun-panel
+```
+
+GitHub Actions 在 main 或版本 tag 上自动构建 GHCR 镜像；正式版本使用 vX.Y.Z tag，镜像发布 amd64/arm64。
+
+## 开发
+
+```bash
+cd backend
+BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" go run ./cmd/server
+```
+
+另开终端：
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+## 安全说明
+- 首次管理员 bootstrap，不提供固定默认密码。
+- Session 使用随机 opaque token，数据库只存 hash；密码采用安全哈希。
+- 登录限速、跨来源写请求拦截、HttpOnly/Secure/SameSite Cookie。
+- 后端强制 RBAC；用户、便签和导航数据按所有者隔离。
+- 公开访问默认关闭；Docker 集成默认关闭。
+- 微应用仅以 sandbox iframe 运行。
+- 建议始终通过 HTTPS 反向代理访问，并限制管理端网络范围。
+
+当前项目仍在 M3 完整验收阶段。只有 Actions、容器构建、数据库兼容、备份恢复和安全测试全部通过后，才合并 PR 并发布正式版本。
