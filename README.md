@@ -11,10 +11,14 @@
 
 ## 功能特性
 
-- **工作台布局**：分组导航卡片、搜索、便签、系统状态小组件，桌面与移动端自适应，深浅色主题。
+- **工作台布局**：分组导航卡片、搜索、便签、系统状态小组件，桌面与移动端自适应；深色/浅色主题一键切换，界面支持中文/英文切换。
+- **卡片能力**：同一张卡片可分别填写内网地址、外网地址与通用地址，并可写备注；「自动」模式按访客所在网络选择地址，也可手动锁定内网或外网。右键菜单支持新标签页打开、当前页打开、复制链接、分享、编辑、删除；卡片支持同组排序与跨分组拖拽。
+- **分享链接**：为分组或单张卡片生成只读分享链接 `/share/<token>`，可选访问密码与有效期（24 小时 / 7 天 / 30 天 / 永久），访客无需登录。
+- **图标**：内置表情与 Iconify 图标检索，也可上传自定义图标（PNG/JPEG/WebP/GIF，≤512KB，拒绝 SVG）。
 - **账户与权限**：首个管理员通过 bootstrap token 初始化，之后关闭初始化入口；Session 使用随机 opaque token，数据库仅存哈希；后端强制 RBAC，普通用户的数据按所有者隔离。
 - **公开工作台**：`/public` 默认关闭，管理员开启后只展示被明确勾选为公开的卡片，无需登录即可访问。
-- **微应用**：管理员上传 ZIP 静态包（manifest.json + index.html），校验路径、符号链接、文件类型、数量与展开大小，运行时以 sandbox iframe + 严格 CSP 隔离。
+- **微应用**：管理员上传 ZIP 静态包（manifest.json + index.html），校验路径、符号链接、文件类型、数量与展开大小，运行时以 sandbox iframe + 严格 CSP 隔离；manifest 可声明卡片尺寸、入口文件、图标与能力清单。
+- **数据导入**：导入浏览器书签 HTML（Chrome/Edge/Firefox 导出）或 Sun-Panel V1 JSON，自动创建分组与卡片并跳过重复链接。
 - **Docker 集成**（默认关闭）：挂载 socket 后在系统设置中主动开启，只管理带 `sunpanel.managed=true` 标签的容器与镜像。
 - **持久化**：SQLite 单文件或 MySQL 8.4，统一 GORM 模型与版本化 migration，首次启动自动建表。
 - **运维**：健康检查 `/api/v1/health`、备份/恢复脚本、CI 校验与 GHCR amd64/arm64 镜像。
@@ -23,7 +27,7 @@
 
 | 层 | 选型 |
 | --- | --- |
-| 前端 | Vue 3、TypeScript、Vite、Pinia |
+| 前端 | Vue 3、TypeScript、Vite（无状态库，组件内 `ref` 管理状态） |
 | 后端 | Go 1.27.5、Gin、GORM |
 | 数据库 | SQLite（默认）/ MySQL 8.4 |
 | 部署 | Docker Compose、GitHub Actions、GHCR |
@@ -105,9 +109,37 @@ Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管�
 
 ## 微应用包
 
-管理员可上传 ZIP 静态微应用包，必须包含 `manifest.json` 与 `index.html`。manifest 字段为 `key`、`name`、`version`、`description`、`permissions`，目前 `permissions` 必须为空数组。允许的文件类型：HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传时会检查压缩包路径、符号链接、文件类型、文件数量与展开大小。包以随机目录存储，运行时通过 sandbox iframe 与严格 CSP 隔离，禁止任意 API 连接、表单提交和弹窗。仅上传可信代码包。
+管理员可上传 ZIP 静态微应用包，必须包含 `manifest.json` 与入口文件（默认 `index.html`）。manifest 字段：
+
+| 字段 | 必填 | 说明 |
+| --- | --- | --- |
+| `key` | 是 | 小写字母/数字/短横线，≤80 字符，与版本共同唯一 |
+| `name` | 是 | 展示名称，≤120 字符 |
+| `version` | 是 | 版本号，如 `1.0.0` |
+| `description` | 否 | ≤500 字符 |
+| `entry` | 否 | 包内入口 HTML 相对路径，缺省 `index.html`；必须是包内真实存在的文件 |
+| `size` | 否 | 工作台卡片尺寸：`1x1`（默认）、`2x1`、`1x2`、`2x2`、`2x4`、`full` |
+| `icon` | 否 | ≤64 字符，可用 emoji 或文本 |
+| `author` / `homepage` | 否 | 作者 ≤120 字符；主页需为 http/https URL |
+| `permissions` | 否 | 能力声明白名单：`dashboard.read`、`notes.read`、`notes.write`、`micro_app.storage`，最多 8 项；目前仅作展示与审核提示，平台 API 仍不向微应用开放 |
+| `min_platform_version` | 否 | 例如 `1.2.0`，高于当前平台版本时拒绝上传 |
+
+允许的文件类型：HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传时会检查压缩包路径、符号链接、文件类型、文件数量与展开大小。包以随机目录存储，运行时通过 sandbox iframe 与严格 CSP 隔离，禁止任意 API 连接、表单提交和弹窗。仅上传可信代码包。
 
 管理员也可登记 HTTPS 可信发布页，来源目录只提供外部下载入口；平台不会自动抓取第三方 URL，以避免 SSRF。
+
+## 数据导入
+
+管理员在「系统管理 → 数据导入」中：
+
+- **浏览器书签**：上传 Chrome/Edge/Firefox 导出的 HTML 书签文件。文件夹会转成分组（嵌套文件夹归到最外层非空文件夹，根级链接归入「书签栏」），书签转成快捷卡片；`javascript:` 等非 http/https 链接与重复链接会被跳过。单次最多新建 500 个分组、5000 张卡片。
+- **Sun-Panel V1 数据**：粘贴 V1 的 JSON（`{"items":[...]}`、`{"data":[...]}` 或裸数组均可），每项识别 `name|title`、`url|href`、`desc|description`、`icon|logo`；带 `items` 子数组的对象按分组处理。
+
+导入是增量操作：同名分组会复用，重复链接（同分组同 URL）自动跳过，不会删除已有数据。
+
+## 主题与语言
+
+顶栏提供主题与语言开关，选择保存在浏览器 `localStorage`（`sunpanel.theme`、`sunpanel.lang`），不同设备可各自设置。主题通过 `<html data-theme="light">` 切换，样式全部由 CSS 变量驱动；语言默认中文，可切换英文。管理员面板目前保持中文。
 
 ## 备份与恢复
 
@@ -184,8 +216,9 @@ docker compose logs --tail=200 sun-panel
 
 ## 已知限制
 
-- 不支持导入旧版 Sun-Panel 的数据库或配置，两者不能共用数据目录。
-- 微应用仅支持静态包，没有后端运行时；`permissions` 目前必须为空。
+- 不支持导入旧版 Sun-Panel 的数据库或配置，两者不能共用数据目录；V1 仅支持通过 JSON 导入导航数据。
+- 微应用仅支持静态包，没有后端运行时；`permissions` 是声明式能力清单，平台 API 尚未向微应用开放。
+- 界面英文翻译覆盖工作台与分享页，管理面板仍为中文。
 - Docker 集成只覆盖带 `sunpanel.managed=true` 标签的容器与镜像，不提供网络、卷、Compose 项目管理。
 - 系统状态小组件是容器视角（`/proc`、容器根文件系统、容器网络累计流量）加 Go 进程指标，不等同于宿主机完整监控。
 - 面向单实例部署，没有集群与高可用；MySQL 模式下微应用文件仍保存在本地卷，多实例共享存储未做验证。
@@ -197,7 +230,7 @@ docker compose logs --tail=200 sun-panel
 
 ## 开发
 
-后端（需要 Go 1.27 或更高；`CGO_ENABLED=1` 才能运行 SQLite 测试，否则依赖数据库的用例会因 go-sqlite3 stub 失败）：
+后端（需要 Go 1.27 或更高；SQLite 驱动是纯 Go 实现，`CGO_ENABLED=0` 也能编译并跑全部测试，无需 gcc）：
 
 ```bash
 cd backend

@@ -11,6 +11,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -30,10 +31,37 @@ const (
 	microAppExpandedLimit = int64(20 << 20)
 	microAppFileLimit     = int64(2 << 20)
 	microAppFileCount     = 100
+	// Declarative manifest limits. Every value is a rune count so multi-byte
+	// text (emoji icons, CJK author names) is measured the way an author sees it.
+	microAppDefaultSize   = "1x1"
+	microAppDefaultEntry  = "index.html"
+	microAppPermissionMax = 8
+	microAppIconMax       = 64
+	microAppAuthorMax     = 120
+	microAppHomepageMax   = 500
+	// Error codes returned for a manifest that cannot be accepted as declared.
+	microAppErrorManifest      = "invalid_micro_app_manifest"
+	microAppErrorPlatformOlder = "micro_app_requires_newer_platform"
 )
 
 var microAppKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,79}$`)
 var microAppVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([+-][a-zA-Z0-9.-]+)?$`)
+
+// microAppSizes is the closed set of dashboard grid footprints a package may
+// request; anything else would break the front-end layout.
+var microAppSizes = map[string]struct{}{
+	"1x1": {}, "2x1": {}, "1x2": {}, "2x2": {}, "2x4": {}, "full": {},
+}
+
+// microAppPermissionWhitelist is the closed set of platform capabilities a
+// package may declare. A manifest asking for anything else is rejected instead
+// of being silently granted.
+var microAppPermissionWhitelist = map[string]struct{}{
+	"dashboard.read":    {},
+	"notes.read":        {},
+	"notes.write":       {},
+	"micro_app.storage": {},
+}
 
 type MicroAppHandler struct {
 	DB          *gorm.DB
@@ -45,7 +73,14 @@ type microAppManifest struct {
 	Name        string   `json:"name"`
 	Version     string   `json:"version"`
 	Description string   `json:"description"`
+	Size        string   `json:"size"`
+	Entry       string   `json:"entry"`
+	Icon        string   `json:"icon"`
+	Author      string   `json:"author"`
+	Homepage    string   `json:"homepage"`
 	Permissions []string `json:"permissions"`
+	// MinPlatformVersion gates a package on the running platform release.
+	MinPlatformVersion string `json:"min_platform_version"`
 }
 type microAppOutput struct {
 	ID                  uint      `json:"id"`
@@ -58,6 +93,197 @@ type microAppOutput struct {
 	Installed           bool      `json:"installed"`
 	InstallationEnabled bool      `json:"installation_enabled"`
 	CreatedAt           time.Time `json:"created_at"`
+	Size                string    `json:"size"`
+	Entry               string    `json:"entry"`
+	Icon                string    `json:"icon"`
+	Author              string    `json:"author"`
+	Homepage            string    `json:"homepage"`
+	Permissions         []string  `json:"permissions"`
+}
+
+// microAppPackageOutput is the admin-facing row view: the stored package with
+// the permission list decoded back into an array. StoragePath stays json:"-" on
+// the model and is never copied here.
+type microAppPackageOutput struct {
+	ID          uint      `json:"id"`
+	Key         string    `json:"key"`
+	Name        string    `json:"name"`
+	Version     string    `json:"version"`
+	Description string    `json:"description"`
+	SHA256      string    `json:"sha256"`
+	Enabled     bool      `json:"enabled"`
+	UploadedBy  uint      `json:"uploaded_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+	Size        string    `json:"size"`
+	Entry       string    `json:"entry"`
+	Icon        string    `json:"icon"`
+	Author      string    `json:"author"`
+	Homepage    string    `json:"homepage"`
+	Permissions []string  `json:"permissions"`
+}
+
+// decodeMicroAppPermissions turns the stored JSON array string into a slice. A
+// malformed or empty column degrades to an empty array so one bad row cannot
+// break the whole listing.
+func decodeMicroAppPermissions(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return []string{}
+	}
+	var permissions []string
+	if err := json.Unmarshal([]byte(raw), &permissions); err != nil || permissions == nil {
+		return []string{}
+	}
+	return permissions
+}
+func newMicroAppPackageOutput(pkg database.MicroAppPackage) microAppPackageOutput {
+	return microAppPackageOutput{
+		ID: pkg.ID, Key: pkg.Key, Name: pkg.Name, Version: pkg.Version, Description: pkg.Description,
+		SHA256: pkg.SHA256, Enabled: pkg.Enabled, UploadedBy: pkg.UploadedBy,
+		CreatedAt: pkg.CreatedAt, UpdatedAt: pkg.UpdatedAt,
+		Size: pkg.Size, Entry: pkg.Entry, Icon: pkg.Icon, Author: pkg.Author,
+		Homepage: pkg.Homepage, Permissions: decodeMicroAppPermissions(pkg.Permissions),
+	}
+}
+
+// microAppVersion is a parsed x.y.z triple; missing segments are zero.
+type microAppVersion [3]int
+
+// parseMicroAppVersion accepts x.y.z with at most three numeric segments,
+// treating absent segments as 0 and ignoring any pre-release or build suffix
+// ("1.1.0-beta.2" parses as 1.1.0). It reports false for anything else.
+func parseMicroAppVersion(value string) (microAppVersion, bool) {
+	var version microAppVersion
+	value = strings.TrimSpace(value)
+	if cut := strings.IndexAny(value, "-+"); cut >= 0 {
+		value = value[:cut]
+	}
+	if value == "" {
+		return version, false
+	}
+	segments := strings.Split(value, ".")
+	if len(segments) > 3 {
+		return version, false
+	}
+	for index, segment := range segments {
+		if segment == "" {
+			return version, false
+		}
+		for _, char := range segment {
+			if char < '0' || char > '9' {
+				return version, false
+			}
+		}
+		number, err := strconv.Atoi(segment)
+		if err != nil {
+			return version, false
+		}
+		version[index] = number
+	}
+	return version, true
+}
+
+// compareMicroAppVersion returns -1, 0 or 1 when a is older than, equal to or
+// newer than b.
+func compareMicroAppVersion(a, b microAppVersion) int {
+	for index := 0; index < 3; index++ {
+		if a[index] != b[index] {
+			if a[index] < b[index] {
+				return -1
+			}
+			return 1
+		}
+	}
+	return 0
+}
+
+// safeMicroAppEntry reports whether value is a package-relative path that stays
+// inside the extracted tree.
+func safeMicroAppEntry(value string) bool {
+	if value == "" || strings.HasPrefix(value, "/") || strings.Contains(value, "\\") || strings.Contains(value, "..") {
+		return false
+	}
+	clean := path.Clean(value)
+	return clean == value && clean != "." && !strings.HasPrefix(clean, "../")
+}
+
+// validMicroAppHomepage accepts only absolute http/https URLs.
+func validMicroAppHomepage(value string) bool {
+	parsed, err := url.Parse(strings.TrimSpace(value))
+	if err != nil {
+		return false
+	}
+	return (parsed.Scheme == "http" || parsed.Scheme == "https") && parsed.Host != ""
+}
+
+// normalizeMicroAppManifest validates the optional capability declarations,
+// applies the documented defaults and returns the values persisted on the
+// package row. entryExists reports whether the extracted archive really ships
+// the declared entry file. The second return value is the error code to send
+// back, empty when the manifest is acceptable.
+func normalizeMicroAppManifest(manifest microAppManifest, entryExists func(string) bool) (microAppManifest, string) {
+	if !microAppKeyPattern.MatchString(manifest.Key) ||
+		!microAppVersionPattern.MatchString(manifest.Version) ||
+		strings.TrimSpace(manifest.Name) == "" ||
+		len([]rune(manifest.Name)) > 120 ||
+		len([]rune(manifest.Description)) > 500 {
+		return manifest, microAppErrorManifest
+	}
+	size := strings.TrimSpace(manifest.Size)
+	if size == "" {
+		size = microAppDefaultSize
+	}
+	if _, ok := microAppSizes[size]; !ok {
+		return manifest, microAppErrorManifest
+	}
+	manifest.Size = size
+	entry := strings.TrimSpace(manifest.Entry)
+	if entry == "" {
+		entry = microAppDefaultEntry
+	}
+	if !safeMicroAppEntry(entry) || (entryExists != nil && !entryExists(entry)) {
+		return manifest, microAppErrorManifest
+	}
+	manifest.Entry = entry
+	if len([]rune(manifest.Icon)) > microAppIconMax ||
+		len([]rune(manifest.Author)) > microAppAuthorMax ||
+		len([]rune(manifest.Homepage)) > microAppHomepageMax {
+		return manifest, microAppErrorManifest
+	}
+	if manifest.Homepage != "" && !validMicroAppHomepage(manifest.Homepage) {
+		return manifest, microAppErrorManifest
+	}
+	// Deduplicate first, then enforce the cap, so a manifest repeating the same
+	// capability eight times still fits.
+	permissions := make([]string, 0, len(manifest.Permissions))
+	seen := make(map[string]struct{}, len(manifest.Permissions))
+	for _, permission := range manifest.Permissions {
+		name := strings.TrimSpace(permission)
+		if _, ok := microAppPermissionWhitelist[name]; !ok {
+			return manifest, microAppErrorManifest
+		}
+		if _, ok := seen[name]; ok {
+			continue
+		}
+		seen[name] = struct{}{}
+		permissions = append(permissions, name)
+	}
+	if len(permissions) > microAppPermissionMax {
+		return manifest, microAppErrorManifest
+	}
+	manifest.Permissions = permissions
+	if manifest.MinPlatformVersion != "" {
+		required, ok := parseMicroAppVersion(manifest.MinPlatformVersion)
+		if !ok {
+			return manifest, microAppErrorManifest
+		}
+		// Unstamped local builds report "dev": skip the gate instead of blocking
+		// every package on a version that cannot be compared.
+		if current, ok := parseMicroAppVersion(Version); ok && compareMicroAppVersion(required, current) > 0 {
+			return manifest, microAppErrorPlatformOlder
+		}
+	}
+	return manifest, ""
 }
 
 func (h *MicroAppHandler) uploadEnabled() bool {
@@ -70,7 +296,11 @@ func (h *MicroAppHandler) AdminList(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "micro_apps_load_failed"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": packages})
+	out := make([]microAppPackageOutput, 0, len(packages))
+	for _, pkg := range packages {
+		out = append(out, newMicroAppPackageOutput(pkg))
+	}
+	c.JSON(http.StatusOK, gin.H{"data": out})
 }
 func (h *MicroAppHandler) List(c *gin.Context) {
 	var packages []database.MicroAppPackage
@@ -82,7 +312,12 @@ func (h *MicroAppHandler) List(c *gin.Context) {
 	for _, pkg := range packages {
 		var installation database.MicroAppInstallation
 		err := h.DB.Where("user_id = ? AND package_id = ?", c.GetUint("user_id"), pkg.ID).First(&installation).Error
-		out = append(out, microAppOutput{ID: pkg.ID, Key: pkg.Key, Name: pkg.Name, Version: pkg.Version, Description: pkg.Description, SHA256: pkg.SHA256, Enabled: pkg.Enabled, Installed: err == nil, InstallationEnabled: err == nil && installation.Enabled, CreatedAt: pkg.CreatedAt})
+		out = append(out, microAppOutput{
+			ID: pkg.ID, Key: pkg.Key, Name: pkg.Name, Version: pkg.Version, Description: pkg.Description,
+			SHA256: pkg.SHA256, Enabled: pkg.Enabled, Installed: err == nil, InstallationEnabled: err == nil && installation.Enabled,
+			CreatedAt: pkg.CreatedAt, Size: pkg.Size, Entry: pkg.Entry, Icon: pkg.Icon, Author: pkg.Author,
+			Homepage: pkg.Homepage, Permissions: decodeMicroAppPermissions(pkg.Permissions),
+		})
 	}
 	c.JSON(http.StatusOK, gin.H{"data": out})
 }
@@ -189,8 +424,17 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		return
 	}
 	defer os.RemoveAll(stage)
-	if !microAppKeyPattern.MatchString(manifest.Key) || !microAppVersionPattern.MatchString(manifest.Version) || strings.TrimSpace(manifest.Name) == "" || len([]rune(manifest.Name)) > 120 || len([]rune(manifest.Description)) > 500 || len(manifest.Permissions) > 0 {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_micro_app_manifest"})
+	manifest, code := normalizeMicroAppManifest(manifest, func(name string) bool {
+		info, statErr := os.Stat(filepath.Join(stage, filepath.FromSlash(name)))
+		return statErr == nil && info.Mode().IsRegular()
+	})
+	if code != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": code})
+		return
+	}
+	permissions, err := json.Marshal(manifest.Permissions)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": microAppErrorManifest})
 		return
 	}
 	var existing int64
@@ -216,14 +460,19 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "package_storage_failed"})
 		return
 	}
-	pkg := database.MicroAppPackage{Key: manifest.Key, Name: manifest.Name, Version: manifest.Version, Description: manifest.Description, StoragePath: target, SHA256: hash, Enabled: true, UploadedBy: c.GetUint("user_id")}
+	pkg := database.MicroAppPackage{
+		Key: manifest.Key, Name: manifest.Name, Version: manifest.Version, Description: manifest.Description,
+		Size: manifest.Size, Entry: manifest.Entry, Icon: manifest.Icon, Author: manifest.Author,
+		Homepage: manifest.Homepage, Permissions: string(permissions),
+		StoragePath: target, SHA256: hash, Enabled: true, UploadedBy: c.GetUint("user_id"),
+	}
 	if err := h.DB.Create(&pkg).Error; err != nil {
 		_ = os.RemoveAll(target)
 		c.JSON(http.StatusConflict, gin.H{"error": "micro_app_save_failed"})
 		return
 	}
 	RecordAudit(h.DB, c, "micro_app.upload", manifest.Key+"@"+manifest.Version)
-	c.JSON(http.StatusCreated, gin.H{"data": pkg})
+	c.JSON(http.StatusCreated, gin.H{"data": newMicroAppPackageOutput(pkg)})
 }
 func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.FileHeader) (microAppManifest, string, string, error) {
 	var manifest microAppManifest
@@ -259,7 +508,7 @@ func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.
 		return cleanup(err)
 	}
 	var total int64
-	hasIndex, hasManifest := false, false
+	hasManifest := false
 	for _, entry := range zipReader.File {
 		name := entry.Name
 		isDir := entry.FileInfo().IsDir()
@@ -306,9 +555,6 @@ func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.
 		if copyErr != nil || closeErr != nil || written > microAppFileLimit {
 			return cleanup(errors.New("package extraction failed"))
 		}
-		if name == "index.html" {
-			hasIndex = true
-		}
 		if name == "manifest.json" {
 			hasManifest = true
 			data, readErr := os.ReadFile(dest)
@@ -320,8 +566,12 @@ func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.
 			}
 		}
 	}
-	if !hasIndex || !hasManifest {
-		return cleanup(errors.New("index.html and manifest.json are required"))
+	// index.html is no longer hard-coded: the manifest may declare any packaged
+	// entry, and Upload verifies that the declared entry really exists. A
+	// manifest without an explicit entry still has to ship index.html because
+	// that is the default entry.
+	if !hasManifest {
+		return cleanup(errors.New("manifest.json is required"))
 	}
 	return manifest, hex.EncodeToString(archiveHash.Sum(nil)), stage, nil
 }
@@ -371,7 +621,12 @@ func (h *MicroAppHandler) ServeContent(c *gin.Context) {
 	}
 	relative := strings.TrimPrefix(c.Param("filepath"), "/")
 	if relative == "" {
-		relative = "index.html"
+		// Root request: serve whatever the manifest declared as entry. Rows
+		// written before the entry column existed fall back to index.html.
+		relative = pkg.Entry
+		if relative == "" {
+			relative = microAppDefaultEntry
+		}
 	}
 	clean := path.Clean(relative)
 	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") || strings.HasPrefix(clean, "/") {

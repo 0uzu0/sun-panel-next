@@ -26,6 +26,10 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	r.Use(gin.Logger(), gin.Recovery(), SecurityHeaders(cfg.CookieSecure), RequestBodyLimit(12<<20))
 	publicDashboard := &PublicDashboardHandler{DB: db}
 	r.GET("/api/v1/public/dashboard", publicDashboard.Get)
+	shares := NewShareHandler(db)
+	r.GET("/api/v1/share/:token", shares.Public)
+	icons := &IconHandler{DB: db, StorageDir: cfg.IconStorageDir}
+	r.GET("/api/v1/uploads/icons/:name", icons.Serve)
 	r.GET("/api/v1/health", func(c *gin.Context) {
 		sqlDB, err := db.DB()
 		if err != nil || sqlDB.Ping() != nil {
@@ -54,6 +58,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PATCH("/dashboard/groups/order", RequirePermission(db, "dashboard.write"), dashboard.ReorderGroups)
 	protected.PATCH("/dashboard/groups/:id/cards/order", RequirePermission(db, "dashboard.write"), dashboard.ReorderCards)
 	protected.PATCH("/dashboard/cards/:cardId", RequirePermission(db, "dashboard.write"), dashboard.UpdateCard)
+	protected.PATCH("/dashboard/cards/:cardId/move", RequirePermission(db, "dashboard.write"), dashboard.MoveCard)
 	protected.DELETE("/dashboard/cards/:cardId", RequirePermission(db, "dashboard.write"), dashboard.DeleteCard)
 	protected.GET("/quick-notes", RequirePermission(db, "dashboard.read"), notes.List)
 	protected.POST("/quick-notes", RequirePermission(db, "dashboard.write"), notes.Create)
@@ -63,6 +68,15 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.DELETE("/apps/:key", RequirePermission(db, "dashboard.write"), apps.Uninstall)
 	protected.PATCH("/apps/:key", RequirePermission(db, "dashboard.write"), apps.Update)
 	protected.GET("/system/status", RequirePermission(db, "system.read"), apps.SystemStatus)
+	protected.POST("/uploads/icons", icons.Upload)
+	protected.GET("/icons", icons.List)
+	protected.DELETE("/icons", icons.Delete)
+	protected.POST("/shares", RequirePermission(db, "dashboard.write"), shares.Create)
+	protected.GET("/shares", RequirePermission(db, "dashboard.read"), shares.List)
+	protected.DELETE("/shares/:shareId", RequirePermission(db, "dashboard.write"), shares.Delete)
+	importer := NewImportHandler(db)
+	protected.POST("/import/bookmarks", RequirePermission(db, "dashboard.write"), importer.Bookmarks)
+	protected.POST("/import/v1", RequirePermission(db, "dashboard.write"), importer.V1)
 
 	admin := r.Group("/api/v1/admin", RequireSession(db), SameOriginGuard(), RequirePermission(db, "system.admin"))
 	admin.GET("/settings", apps.Settings)

@@ -1,8 +1,8 @@
 
-export interface Card { id:number; group_id:number; title:string; url:string; description:string; icon:string; kind:string; size:string; sort_order:number; is_public:boolean }
+export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:string; sort_order:number; is_public:boolean }
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
 export interface Dashboard { id:number; name:string; groups:Group[] }
-export interface CardInput { title:string; url:string; description:string; icon:string; kind:'link'|'note'; size:'1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'; is_public:boolean }
+export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'; size:'1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'; is_public:boolean }
 const API_BASE='/api/v1'
 const DEFAULT_TIMEOUT_MS=20000
 const UPLOAD_TIMEOUT_MS=120000
@@ -81,7 +81,7 @@ export const api={
  changePassword:(current_password:string,new_password:string)=>request<void>('/auth/password',json('POST',{current_password,new_password})),
  logout:()=>request<void>('/auth/logout',{method:'POST'}),
  dashboard:()=>request<Dashboard>('/dashboard'),
- publicDashboard:()=>request<{groups:Array<{title:string;cards:Array<{title:string;url:string;description:string;icon:string;size:string}>}>}>('/public/dashboard'),
+ publicDashboard:()=>request<{groups:Array<{title:string;cards:Array<{title:string;url:string;description:string;icon:string;size:string;kind?:string}>}>}>('/public/dashboard'),
  createGroup:(title:string)=>request('/dashboard/groups',json('POST',{title})),
  updateGroup:(id:number,title:string)=>request<void>('/dashboard/groups/'+id,json('PATCH',{title})),
  deleteGroup:(id:number)=>request<void>('/dashboard/groups/'+id,{method:'DELETE'}),
@@ -89,6 +89,7 @@ export const api={
  saveCard:(groupId:number,input:CardInput,id?:number)=>request<void|Card>(id?'/dashboard/cards/'+id:'/dashboard/groups/'+groupId+'/cards',json(id?'PATCH':'POST',input)),
  deleteCard:(id:number)=>request<void>('/dashboard/cards/'+id,{method:'DELETE'}),
  reorderCards:(groupId:number,ids:number[])=>request<void>('/dashboard/groups/'+groupId+'/cards/order',json('PATCH',{ordered_ids:ids})),
+ moveCard:(cardId:number,groupId:number,position:number)=>request<void>('/dashboard/cards/'+cardId+'/move',json('PATCH',{group_id:groupId,position})),
  apps:()=>request<AppEntry[]>('/apps'),
  installApp:(key:string)=>request('/apps/'+key+'/install',json('POST',{})),
  uninstallApp:(key:string)=>request<void>('/apps/'+key,{method:'DELETE'}),
@@ -110,7 +111,7 @@ export const systemApi = {
   status:()=>request<{service:string;status:string;uptime:string;go_version:string;goroutines:number;memory_alloc_bytes:number;memory_sys_bytes:number;host_metrics?:{cpu_count:number;load_average:number[];uptime_seconds:number;memory_total_bytes:number;memory_available_bytes:number;disk_total_bytes:number;disk_available_bytes:number;network_rx_bytes:number;network_tx_bytes:number};timestamp:string}>('/system/status')
 }
 
-export interface MicroApp {id:number;key:string;name:string;version:string;description:string;sha256:string;enabled:boolean;installed:boolean;installation_enabled:boolean;created_at:string}
+export interface MicroApp {id:number;key:string;name:string;version:string;description:string;sha256:string;enabled:boolean;installed:boolean;installation_enabled:boolean;created_at:string;size?:string;entry?:string;icon?:string;author?:string;homepage?:string;permissions?:string[]}
 export const microAppsApi = {
  list:()=>request<MicroApp[]>('/micro-apps'),
  install:(id:number)=>request('/micro-apps/'+id+'/install',json('POST',{})),
@@ -162,4 +163,58 @@ export const adminApi = {
 export interface TrustedSource {id:number;name:string;url:string;enabled:boolean;created_at:string}
 export const trustedSourcesApi = {
  list:()=>request<TrustedSource[]>('/micro-app-sources')
+}
+
+export interface IconAsset { id:number; hash:string; url:string; name:string; size:number; mime_type:string; created_at:string }
+export interface IconList { items:IconAsset[]; total:number; page:number; page_size:number }
+/** 图标库：上传/浏览/删除。上传走 multipart，不能复用 JSON 请求封装。 */
+export const iconsApi = {
+  list:(page=1,pageSize=60,q='')=>request<IconList>('/icons?page='+page+'&page_size='+pageSize+(q?'&q='+encodeURIComponent(q):'')),
+  upload:async(file:File)=>{
+    if(file.size>512*1024)throw new ApiError('图标不能超过 512 KB',413,'icon_too_large')
+    const controller=new AbortController()
+    const timer=window.setTimeout(()=>controller.abort(),UPLOAD_TIMEOUT_MS)
+    try{
+      const data=new FormData();data.append('file',file)
+      const r=await fetch(API_BASE+'/uploads/icons',{method:'POST',credentials:'include',body:data,signal:controller.signal})
+      const body=await readJson(r)
+      if(!r.ok)throw errorFrom(r,body)
+      return (body as {data:IconAsset}).data
+    }finally{window.clearTimeout(timer)}
+  },
+  remove:(hashes:string[])=>request<{deleted:number}>('/icons',json('DELETE',{hashes}))
+}
+
+export interface ShareLink { id:number; token:string; url:string; scope:'group'|'card'; target_id:number; has_password:boolean; expires_at:string|null; created_at:string }
+export interface ShareCard { title:string; url:string; url_lan?:string; url_wan?:string; icon:string; size:string; kind?:string }
+export interface SharePayload { scope:string; group?:{title:string}; cards?:ShareCard[]; card?:ShareCard }
+/** 分享链接：创建/列表/删除 + 匿名读取（匿名读取带密码时走查询参数）。 */
+export const sharesApi = {
+  create:(scope:'group'|'card',targetId:number,password:string,expiresInHours:number)=>request<ShareLink>('/shares',json('POST',{scope,target_id:targetId,password,expires_in_hours:expiresInHours})),
+  list:()=>request<{items:ShareLink[]}>('/shares'),
+  remove:(id:number)=>request<void>('/shares/'+id,{method:'DELETE'}),
+  public:(token:string,password?:string)=>request<SharePayload>('/share/'+encodeURIComponent(token)+(password?'?password='+encodeURIComponent(password):''))
+}
+
+export interface ImportResult { groups_created:number; cards_created:number; skipped:number; truncated?:boolean }
+/** 导入接口直接返回统计对象（没有 data 包装），因此不复用 request<T> 的自动解包。 */
+async function importPost(path:string,init:RequestInit):Promise<ImportResult>{
+  const controller=new AbortController()
+  const timer=window.setTimeout(()=>controller.abort(),UPLOAD_TIMEOUT_MS)
+  try{
+    const r=await fetch(API_BASE+path,{credentials:'include',...init,signal:controller.signal})
+    const body=await readJson(r)
+    if(!r.ok)throw errorFrom(r,body)
+    const result=(body??{}) as Partial<ImportResult>
+    return {groups_created:result.groups_created??0,cards_created:result.cards_created??0,skipped:result.skipped??0,truncated:result.truncated??false}
+  }finally{window.clearTimeout(timer)}
+}
+/** 导入：浏览器书签 HTML（multipart 字段 file）与旧版 Sun-Panel V1 数据（原始 JSON）。 */
+export const importApi = {
+  bookmarks:(file:File)=>{
+    if(file.size>MAX_UPLOAD_BYTES)throw new ApiError('书签文件不能超过 12 MB',413,'request_body_too_large')
+    const data=new FormData();data.append('file',file)
+    return importPost('/import/bookmarks',{method:'POST',body:data})
+  },
+  v1:(payload:unknown)=>importPost('/import/v1',json('POST',payload))
 }

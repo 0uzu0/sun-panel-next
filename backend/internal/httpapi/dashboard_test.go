@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"github.com/0uzu0/sun-panel-next/backend/internal/database"
 	"github.com/gin-gonic/gin"
-	"gorm.io/driver/sqlite"
+	"github.com/glebarez/sqlite"
 	"gorm.io/gorm"
 	"net/http"
 	"net/http/httptest"

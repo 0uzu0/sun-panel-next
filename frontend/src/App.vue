@@ -4,6 +4,13 @@ import {computed,onMounted,onUnmounted,ref} from 'vue'
 import {api,notesApi,systemApi,microAppsApi,trustedSourcesApi,describeError,isAuthError,type TrustedSource,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp} from './api'
 import AdminPanel from './AdminPanel.vue'
 import PasswordPanel from './PasswordPanel.vue'
+import IconPicker from './components/IconPicker.vue'
+import ShareDialog from './components/ShareDialog.vue'
+import ShareView from './components/ShareView.vue'
+import { useI18n } from './i18n'
+/** /share/<token> 是独立的只读分享页，不加载工作台。 */
+const shareMatch=/^\/share\/([A-Za-z0-9]+)\/?$/.exec(window.location.pathname)
+const shareToken=ref(shareMatch?shareMatch[1]:'')
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[];permissions:string[]}|null>(null)
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
@@ -12,12 +19,50 @@ const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteConte
 const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
 let clockTimer:number|undefined,loadSeq=0,appsSeq=0
 const email=ref(''),password=ref(''),bootstrapToken=ref(''),bootstrapName=ref(''),loginMode=ref(false),bootstrapMode=ref(false),showPassword=ref(false),showGroup=ref(false),showCard=ref(false)
-const groupTitle=ref(''),cardTitle=ref(''),cardURL=ref(''),cardDescription=ref(''),cardIcon=ref('↗')
+const groupTitle=ref(''),cardTitle=ref(''),cardURL=ref(''),cardURLLan=ref(''),cardURLWan=ref(''),cardDescription=ref(''),cardNote=ref(''),cardIcon=ref('↗')
 const cardSize=ref<CardInput['size']>('1x1'),cardPublic=ref(false),target=ref<number|null>(null),editingCard=ref<number|null>(null)
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
-const greeting=computed(()=>{const h=new Date().getHours();return h<11?'早上好':h<14?'中午好':h<18?'下午好':'晚上好'})
+const endpointMode=ref<'auto'|'lan'|'wan'>(localStorage.getItem('sunpanel.endpoint')==='lan'?'lan':localStorage.getItem('sunpanel.endpoint')==='wan'?'wan':'auto')
+const privateNetwork=ref(false)
+const contextMenu=ref<{x:number;y:number;card:Card;group:Group}|null>(null)
+const toast=ref(''),iconPickerOpen=ref(false)
+const theme=ref<'dark'|'light'>(localStorage.getItem('sunpanel.theme')==='light'?'light':'dark')
+function applyTheme(){document.documentElement.dataset.theme=theme.value;localStorage.setItem('sunpanel.theme',theme.value)}
+function toggleTheme(){theme.value=theme.value==='light'?'dark':'light';applyTheme()}
+const {lang,t,setLang}=useI18n()
+/** 日期/时间格式跟随界面语言；中文仍为 zh-CN，显示与之前完全一致。 */
+const locale=computed(()=>lang.value==='zh'?'zh-CN':'en-US')
+const shareTarget=ref<{scope:'group'|'card';targetId:number;title:string}|null>(null)
+let toastTimer:number|undefined
+const greeting=computed(()=>{const h=new Date().getHours();return h<11?t('welcome.morning'):h<14?t('welcome.noon'):h<18?t('welcome.afternoon'):t('welcome.evening')})
 function fail(e:unknown){error.value=describeError(e);if(isAuthError(e)){const hadSession=user.value!==null;user.value=null;dashboard.value=null;showApps.value=false;showAdmin.value=false;if(hadSession){bootstrapMode.value=false;loginMode.value=true}}}
 function safeUrl(raw:string):string{const value=(raw||'').trim();if(!value)return '';try{const parsed=new URL(value,window.location.origin);return parsed.protocol==='http:'||parsed.protocol==='https:'?value:''}catch{return ''}}
+/** RFC1918 / 回环 / 链路本地地址说明访客就在内网，可优先使用内网地址。 */
+function isPrivateHost(host:string):boolean{
+  if(!host||host==='localhost'||host.endsWith('.local'))return true
+  if(/^127\./.test(host)||/^10\./.test(host)||/^192\.168\./.test(host)||/^169\.254\./.test(host))return true
+  if(/^172\.(1[6-9]|2\d|3[01])\./.test(host))return true
+  return host==='::1'||host==='[::1]'
+}
+function detectNetwork(){privateNetwork.value=isPrivateHost(window.location.hostname)}
+/** auto 模式按访客所在网络挑选地址，手动模式优先用户选择，最后回落到唯一可用的地址。 */
+function resolveCardURL(card:Card):string{
+  const lan=safeUrl(card.url_lan||''),wan=safeUrl(card.url_wan||''),base=safeUrl(card.url||'')
+  if(endpointMode.value==='lan')return lan||base||wan
+  if(endpointMode.value==='wan')return wan||base||lan
+  return privateNetwork.value?(lan||base||wan):(wan||base||lan)
+}
+function setEndpointMode(mode:'auto'|'lan'|'wan'){endpointMode.value=mode;localStorage.setItem('sunpanel.endpoint',mode)}
+/** 图标可以是图片地址（图标库/外链）或 icon:集合:名称（Iconify），其余按纯文本渲染。 */
+function iconSrc(icon:string):string{
+  const value=(icon||'').trim()
+  if(/^(https?:|\/api\/)/.test(value))return value
+  if(value.startsWith('icon:')){
+    const name=value.slice(5).replace(/^([^:]+):(.+)$/,'$1/$2')
+    if(/^[a-z0-9-]+\/[a-z0-9-]+$/.test(name))return 'https://api.iconify.design/'+name+'.svg?height=48'
+  }
+  return ''
+}
 function closeDialogs(){showGroup.value=false;showCard.value=false;loginMode.value=false}
 async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board]=await Promise.all([api.me(),api.dashboard()]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
 async function loadApps(){const seq=++appsSeq;appsLoading.value=true;try{const [appList,microList,sourceList]=await Promise.all([api.apps(),microAppsApi.list(),trustedSourcesApi.list()]);if(seq!==appsSeq)return;apps.value=appList;microApps.value=microList;trustedSources.value=sourceList;if(appList.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(appList.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){if(seq===appsSeq)fail(e)}finally{if(seq===appsSeq)appsLoading.value=false}}
@@ -28,81 +73,143 @@ async function loadSystemStatus(){if(systemBusy.value)return;systemBusy.value=tr
 function runSearch(){const q=searchText.value.trim();if(q)window.open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener,noreferrer')}
 async function toggleApps(){showApps.value=!showApps.value;if(showApps.value)await loadApps()}
 async function installApp(key:string){if(busy.value)return;busy.value=true;try{await api.installApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
-async function uninstallApp(key:string){if(busy.value||!confirm('确定卸载此应用？'))return;busy.value=true;try{await api.uninstallApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
+async function uninstallApp(key:string){if(busy.value||!confirm(t('confirm.uninstallApp')))return;busy.value=true;try{await api.uninstallApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function toggleApp(item:AppEntry){if(busy.value)return;busy.value=true;try{await api.updateApp(item.app.key,!item.enabled);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function installMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.install(item.id);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
-async function uninstallMicroApp(item:MicroApp){if(busy.value||!confirm('确定卸载微应用“'+item.name+'”？'))return;busy.value=true;try{await microAppsApi.uninstall(item.id);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
+async function uninstallMicroApp(item:MicroApp){if(busy.value||!confirm(t('confirm.uninstallMicroApp',{name:item.name})))return;busy.value=true;try{await microAppsApi.uninstall(item.id);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function toggleMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.toggle(item.id,!item.installation_enabled);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 
 async function login(){if(busy.value)return;busy.value=true;error.value='';try{await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
 async function bootstrap(){if(busy.value)return;busy.value=true;error.value='';try{await api.bootstrap(bootstrapToken.value,email.value,bootstrapName.value,password.value);await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;bootstrapToken.value='';password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
 async function logout(){try{await api.logout()}catch{/* 本地状态必须清除，否则会停留在已失效的会话界面上 */}user.value=null;dashboard.value=null;showApps.value=false;showAdmin.value=false;error.value=''}
 async function addGroup(){const title=groupTitle.value.trim();if(!title||busy.value)return;busy.value=true;error.value='';try{await api.createGroup(title);showGroup.value=false;groupTitle.value='';dashboard.value=await api.dashboard()}catch(e){fail(e)}finally{busy.value=false}}
-function resetCard(){editingCard.value=null;cardTitle.value='';cardURL.value='';cardDescription.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
+function resetCard(){editingCard.value=null;cardTitle.value='';cardURL.value='';cardURLLan.value='';cardURLWan.value='';cardDescription.value='';cardNote.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
 function openAddCard(groupId:number){target.value=groupId;resetCard();showCard.value=true}
-function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardURL.value=c.url;cardDescription.value=c.description;cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];cardPublic.value=c.is_public;showCard.value=true}
-async function saveCard(){if(!target.value||!cardTitle.value.trim()||busy.value)return;busy.value=true;error.value='';try{const input:CardInput={title:cardTitle.value.trim(),url:cardURL.value.trim(),description:cardDescription.value.trim(),icon:cardIcon.value.trim(),kind:'link',size:cardSize.value,is_public:cardPublic.value};await api.saveCard(target.value,input,editingCard.value||undefined);showCard.value=false;resetCard();dashboard.value=await api.dashboard()}catch(e){fail(e)}finally{busy.value=false}}
-function openCard(c:Card){const url=safeUrl(c.url);if(!url)return;window.open(url,'_blank','noopener,noreferrer')}
-async function delCard(c:Card){if(!confirm('删除快捷卡片“'+c.title+'”？'))return;try{await api.deleteCard(c.id);dashboard.value=await api.dashboard()}catch(e){fail(e)}}
-async function delGroup(g:Group){if(!confirm('删除分组“'+g.title+'”及其卡片？'))return;try{await api.deleteGroup(g.id);dashboard.value=await api.dashboard()}catch(e){fail(e)}}
-async function renameGroup(g:Group){const value=prompt('修改分组名称',g.title);if(!value?.trim())return;try{await api.updateGroup(g.id,value.trim());dashboard.value=await api.dashboard()}catch(e){fail(e)}}
-async function onCardDrop(group:Group,targetCard:Card){if(draggedCard.value===null||draggedCard.value===targetCard.id)return;const cards=[...group.cards];const from=cards.findIndex(x=>x.id===draggedCard.value),to=cards.findIndex(x=>x.id===targetCard.id);if(from<0||to<0)return;const [moved]=cards.splice(from,1);cards.splice(to,0,moved);group.cards=cards;draggedCard.value=null;try{await api.reorderCards(group.id,cards.map(x=>x.id))}catch(e){fail(e);try{dashboard.value=await api.dashboard()}catch{/* 回滚刷新失败时保留本地视图，错误已提示 */}}}
-async function onGroupDrop(targetGroup:Group){if(draggedGroup.value===null||draggedGroup.value===targetGroup.id||!dashboard.value)return;const groups=[...dashboard.value.groups];const from=groups.findIndex(x=>x.id===draggedGroup.value),to=groups.findIndex(x=>x.id===targetGroup.id);if(from<0||to<0)return;const [moved]=groups.splice(from,1);groups.splice(to,0,moved);dashboard.value.groups=groups;draggedGroup.value=null;try{await api.reorderGroups(groups.map(x=>x.id))}catch(e){fail(e);try{dashboard.value=await api.dashboard()}catch{/* 回滚刷新失败时保留本地视图，错误已提示 */}}}
-onMounted(()=>{load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000)})
-onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
+function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardURL.value=c.url||'';cardURLLan.value=c.url_lan||'';cardURLWan.value=c.url_wan||'';cardDescription.value=c.description;cardNote.value=c.note||'';cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];cardPublic.value=c.is_public;showCard.value=true}
+async function saveCard(){
+  if(!target.value||!cardTitle.value.trim()||busy.value)return
+  const lan=cardURLLan.value.trim(),wan=cardURLWan.value.trim(),primary=cardURL.value.trim()
+  if(!lan&&!wan&&!primary){error.value=t('error.needUrl');return}
+  busy.value=true;error.value=''
+  try{
+    const input:CardInput={title:cardTitle.value.trim(),url:primary,url_lan:lan,url_wan:wan,description:cardDescription.value.trim(),note:cardNote.value.trim(),icon:cardIcon.value.trim(),kind:'link',size:cardSize.value,is_public:cardPublic.value}
+    await api.saveCard(target.value,input,editingCard.value||undefined)
+    showCard.value=false;resetCard();dashboard.value=await api.dashboard()
+  }catch(e){fail(e)}finally{busy.value=false}
+}
+function openCard(c:Card,newTab=true){const url=resolveCardURL(c);if(!url)return;if(newTab)window.open(url,'_blank','noopener,noreferrer');else window.location.href=url}
+function openContextMenu(event:MouseEvent,c:Card,g:Group){event.preventDefault();contextMenu.value={x:event.clientX,y:event.clientY,card:c,group:g}}
+function closeContextMenu(){contextMenu.value=null}
+async function copyCardLink(c:Card){const url=resolveCardURL(c);if(!url)return;try{await navigator.clipboard.writeText(url);showToast(t('toast.copied'))}catch{fail(new Error(t('toast.copyFailed')))}closeContextMenu()}
+function showToast(message:string){toast.value=message;if(toastTimer!==undefined)window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>{toast.value=''},1800)}
+async function delCard(c:Card){if(!confirm(t('confirm.deleteCard',{name:c.title})))return;try{await api.deleteCard(c.id);dashboard.value=await api.dashboard()}catch(e){fail(e)}}
+async function delGroup(g:Group){if(!confirm(t('confirm.deleteGroup',{name:g.title})))return;try{await api.deleteGroup(g.id);dashboard.value=await api.dashboard()}catch(e){fail(e)}}
+async function renameGroup(g:Group){const value=prompt(t('prompt.renameGroup'),g.title);if(!value?.trim())return;try{await api.updateGroup(g.id,value.trim());dashboard.value=await api.dashboard()}catch(e){fail(e)}}
+function findCardGroup(cardId:number):Group|null{return dashboard.value?.groups.find(g=>g.cards?.some(c=>c.id===cardId))||null}
+async function reloadDashboard(){try{dashboard.value=await api.dashboard()}catch{/* 回滚刷新失败时保留本地视图，错误已提示 */}}
+async function onCardDrop(group:Group,targetCard:Card){
+  const cardId=draggedCard.value
+  if(cardId===null||!dashboard.value||cardId===targetCard.id)return
+  const source=findCardGroup(cardId)
+  if(!source)return
+  draggedCard.value=null
+  if(source.id===group.id){
+    const cards=[...group.cards];const from=cards.findIndex(x=>x.id===cardId),to=cards.findIndex(x=>x.id===targetCard.id)
+    if(from<0||to<0)return
+    const [moved]=cards.splice(from,1);cards.splice(to,0,moved);group.cards=cards
+    try{await api.reorderCards(group.id,cards.map(x=>x.id))}catch(e){fail(e);await reloadDashboard()}
+    return
+  }
+  // 跨分组：插入到接收拖拽的卡片之前。
+  const position=Math.max(0,group.cards.findIndex(x=>x.id===targetCard.id))
+  try{await api.moveCard(cardId,group.id,position);dashboard.value=await api.dashboard()}catch(e){fail(e);await reloadDashboard()}
+}
+/** 拖到分组空白处：追加到该分组末尾（同组时把卡片移到最后）。 */
+async function onCardDropIntoGroup(group:Group){
+  const cardId=draggedCard.value
+  if(cardId===null||!dashboard.value)return
+  const source=findCardGroup(cardId)
+  if(!source)return
+  draggedCard.value=null
+  try{
+    if(source.id===group.id)await api.reorderCards(group.id,[...group.cards.filter(c=>c.id!==cardId).map(c=>c.id),cardId])
+    else await api.moveCard(cardId,group.id,group.cards?.length||0)
+    dashboard.value=await api.dashboard()
+  }catch(e){fail(e);await reloadDashboard()}
+}
+async function onGroupDrop(targetGroup:Group){if(draggedGroup.value===null||draggedGroup.value===targetGroup.id||!dashboard.value)return;const groups=[...dashboard.value.groups];const from=groups.findIndex(x=>x.id===draggedGroup.value),to=groups.findIndex(x=>x.id===targetGroup.id);if(from<0||to<0)return;const [moved]=groups.splice(from,1);groups.splice(to,0,moved);dashboard.value.groups=groups;draggedGroup.value=null;try{await api.reorderGroups(groups.map(x=>x.id))}catch(e){fail(e);await reloadDashboard()}}
+onMounted(()=>{applyTheme();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true)})
+onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true)})
 </script>
 <template>
-<div class="app-shell">
-<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><button v-if="user.permissions?.includes('system.admin')" @click="showAdmin=true">系统管理</button><span>{{user.display_name||user.email}}</span><button @click="showPassword=true">修改密码</button><button @click="logout">退出</button></div></header>
+<ShareView v-if="shareToken" :token="shareToken" />
+<div v-else class="app-shell">
+<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div class="topbar-tools"><button class="theme-toggle lang-toggle" type="button" :aria-label="lang==='zh'?t('lang.switchToEn'):t('lang.switchToZh')" :title="lang==='zh'?t('lang.switchToEn'):t('lang.switchToZh')" @click.stop="setLang(lang==='zh'?'en':'zh')">{{lang==='zh'?'EN':'中文'}}</button><button class="theme-toggle" type="button" :aria-label="theme==='light'?t('theme.toDark'):t('theme.toLight')" :title="theme==='light'?t('theme.toDark'):t('theme.toLight')" @click.stop="toggleTheme">{{theme==='light'?t('theme.dark'):t('theme.light')}}</button></div><div v-if="user" class="user-area"><div class="endpoint-toggle" role="group" :aria-label="t('nav.endpointGroup')"><button :class="{active:endpointMode==='auto'}" :title="t('endpoint.autoHint')" @click.stop="setEndpointMode('auto')">{{t('endpoint.auto')}}</button><button :class="{active:endpointMode==='lan'}" :title="t('endpoint.lanHint')" @click.stop="setEndpointMode('lan')">{{t('endpoint.lan')}}</button><button :class="{active:endpointMode==='wan'}" :title="t('endpoint.wanHint')" @click.stop="setEndpointMode('wan')">{{t('endpoint.wan')}}</button></div><button @click="toggleApps">{{t('nav.apps')}}</button><button v-if="user.permissions?.includes('system.admin')" @click="showAdmin=true">{{t('nav.admin')}}</button><span>{{user.display_name||user.email}}</span><button @click="showPassword=true">{{t('nav.password')}}</button><button @click="logout">{{t('nav.logout')}}</button></div></header>
 <main class="content">
-<section v-if="!publicMode" class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">，{{user.display_name||'欢迎回来'}}</span></h1><p class="subheading">把常用服务与工具，收纳在一个清爽的工作台。</p></div><div class="welcome-mark">✦</div></section>
+<section v-if="!publicMode" class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">{{t('welcome.greetingSuffix')}}{{user.display_name||t('welcome.back')}}</span></h1><p class="subheading">{{t('welcome.subtitle')}}</p></div><div class="welcome-mark">✦</div></section>
 <section v-if="showApps && user" class="apps-panel">
-<div class="apps-heading"><div><p class="overline">APP CENTER</p><h2>应用中心</h2><p class="subheading">安装、启用或停用工作台内置工具。</p></div><button class="panel-close" @click="showApps=false">收起 ×</button></div>
-<div v-if="appsLoading" class="empty-state">正在加载应用…</div>
+<div class="apps-heading"><div><p class="overline">{{t('apps.overline')}}</p><h2>{{t('apps.title')}}</h2><p class="subheading">{{t('apps.subtitle')}}</p></div><button class="panel-close" @click="showApps=false">{{t('apps.collapse')}}</button></div>
+<div v-if="appsLoading" class="empty-state">{{t('apps.loading')}}</div>
 <div v-else class="apps-grid">
 <article v-for="item in apps" :key="item.app.key" class="app-tile">
 <div class="app-tile-top"><span class="app-icon">{{item.app.icon==='clock'?'◷':item.app.icon==='activity'?'⌁':item.app.icon==='search'?'⌕':'✎'}}</span><span class="app-category">{{item.app.category}}</span></div>
 <h3>{{item.app.name}}</h3><p>{{item.app.description}}</p>
-<div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installApp(item.app.key)">安装</button><template v-else><button :disabled="busy" @click="toggleApp(item)">{{item.enabled?'停用':'启用'}}</button><button class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">卸载</button></template></div>
+<div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installApp(item.app.key)">{{t('apps.install')}}</button><template v-else><button :disabled="busy" @click="toggleApp(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">{{t('apps.uninstall')}}</button></template></div>
 </article>
 </div>
-<div v-if="trustedSources.length" class="trusted-sources"><p class="overline">TRUSTED SOURCES</p><a v-for="source in trustedSources" :key="source.id" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">从可信发布页下载 ZIP 后，由管理员上传到本平台。</p></div>
-<div v-if="microApps.length" class="micro-app-grid"><article v-for="item in microApps" :key="item.id" class="app-tile"><div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">微应用 · {{item.version}}</span></div><h3>{{item.name}}</h3><p>{{item.description}}</p><div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installMicroApp(item)">安装</button><template v-else><button :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?'停用':'启用'}}</button><button class="subtle-action" :disabled="busy" @click="uninstallMicroApp(item)">卸载</button></template></div></article></div>
+<div v-if="trustedSources.length" class="trusted-sources"><p class="overline">{{t('apps.trustedOverline')}}</p><a v-for="source in trustedSources" :key="source.id" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">{{t('apps.trustedHint')}}</p></div>
+<div v-if="microApps.length" class="micro-app-grid"><article v-for="item in microApps" :key="item.id" class="app-tile"><div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div><h3>{{item.name}}</h3><p>{{item.description}}</p><div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button class="subtle-action" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div></article></div>
 <div v-if="apps.some(x=>x.app.key==='clock'&&x.installed&&x.enabled)" class="widget-grid">
-<article class="widget-card clock-widget"><p class="overline">LOCAL TIME</p><div class="clock-time">{{now.toLocaleTimeString('zh-CN',{hour12:false})}}</div><p>{{now.toLocaleDateString('zh-CN',{year:'numeric',month:'long',day:'numeric',weekday:'long'})}}</p></article>
+<article class="widget-card clock-widget"><p class="overline">{{t('apps.localTime')}}</p><div class="clock-time">{{now.toLocaleTimeString(locale,{hour12:false})}}</div><p>{{now.toLocaleDateString(locale,{year:'numeric',month:'long',day:'numeric',weekday:'long'})}}</p></article>
 </div>
-<div v-if="apps.some(x=>x.app.key==='search'&&x.installed&&x.enabled)" class="widget-card search-widget"><p class="overline">WEB SEARCH</p><form class="search-form" @submit.prevent="runSearch"><input v-model="searchText" placeholder="输入关键词，使用 Google 搜索"><button class="primary-button">搜索</button></form></div>
-<div v-if="apps.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled)" class="widget-card system-widget"><div class="widget-title"><div><p class="overline">RUNTIME STATUS</p><h3>服务运行状态</h3></div><button class="panel-close" :disabled="systemBusy" @click="loadSystemStatus">{{systemBusy?'刷新中…':'刷新'}}</button></div><p v-if="systemStatusError" class="widget-muted">{{systemStatusError}}</p><div v-else-if="systemStatus" class="status-grid"><div><small>服务状态</small><b>{{systemStatus.status}}</b></div><div><small>运行时间</small><b>{{systemStatus.uptime}}</b></div><div><small>Go 版本</small><b>{{systemStatus.go_version}}</b></div><div><small>Goroutines</small><b>{{systemStatus.goroutines}}</b></div><div><small>进程内存</small><b>{{(systemStatus.memory_alloc_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>系统分配</small><b>{{(systemStatus.memory_sys_bytes/1024/1024).toFixed(1)}} MB</b></div></div><div v-if="systemStatus && systemStatus.host_metrics" class="status-grid host-status"><div><small>CPU 核数 / 负载</small><b>{{systemStatus.host_metrics.cpu_count}} 核 · {{systemStatus.host_metrics.load_average?.map(x=>x.toFixed(2)).join(' / ')||'—'}}</b></div><div><small>运行环境内存可用</small><b>{{(systemStatus.host_metrics.memory_available_bytes/1024/1024/1024).toFixed(1)}} / {{(systemStatus.host_metrics.memory_total_bytes/1024/1024/1024).toFixed(1)}} GB</b></div><div><small>容器根文件系统可用</small><b>{{(systemStatus.host_metrics.disk_available_bytes/1024/1024/1024).toFixed(1)}} / {{(systemStatus.host_metrics.disk_total_bytes/1024/1024/1024).toFixed(1)}} GB</b></div><div><small>内核运行时间</small><b>{{Math.floor(systemStatus.host_metrics.uptime_seconds/3600)}} 小时</b></div><div><small>网络接收累计（容器网络）</small><b>{{(systemStatus.host_metrics.network_rx_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>网络发送累计（容器网络）</small><b>{{(systemStatus.host_metrics.network_tx_bytes/1024/1024).toFixed(1)}} MB</b></div></div><p class="widget-muted">运行环境指标读取 Linux /proc 与容器根文件系统统计；容器网络为累计流量，非实时速率。进程内存为 Go 服务自身指标。</p></div>
-<div v-if="apps.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled)" class="widget-card notes-widget"><div class="widget-title"><div><p class="overline">QUICK NOTES</p><h3>我的便签</h3></div><span class="widget-muted">{{notes.length}} 条</span></div><form class="note-form" @submit.prevent="addNote"><input v-model="noteTitle" maxlength="120" required placeholder="便签标题"><textarea v-model="noteContent" maxlength="4000" required placeholder="记录需要记住的内容…"></textarea><button class="primary-button" :disabled="notesBusy">{{notesBusy?'保存中…':'保存便签'}}</button></form><div v-if="notes.length" class="notes-list"><article v-for="note in notes" :key="note.id" class="note-item"><div><strong>{{note.title}}</strong><p>{{note.content}}</p><small>{{new Date(note.updated_at).toLocaleString('zh-CN')}}</small></div><button @click="deleteNote(note.id)" :disabled="notesBusy" title="删除便签" aria-label="删除便签">×</button></article></div><p v-else class="widget-muted">还没有便签，添加一条试试。</p></div>
-<div v-for="item in microApps.filter(x=>x.installed&&x.installation_enabled)" :key="'frame-'+item.id" class="widget-card micro-app-frame"><div class="widget-title"><h3>{{item.name}}</h3><span class="widget-muted">隔离运行</span></div><iframe :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name"></iframe></div>
-<p class="apps-footnote">时钟显示当前浏览器本地时间；搜索默认使用 Google；便签保存在当前账户下。系统状态显示后端进程与当前容器可见的运行环境指标，不等同于宿主机完整监控。</p>
+<div v-if="apps.some(x=>x.app.key==='search'&&x.installed&&x.enabled)" class="widget-card search-widget"><p class="overline">{{t('apps.webSearch')}}</p><form class="search-form" @submit.prevent="runSearch"><input v-model="searchText" :placeholder="t('apps.searchPlaceholder')"><button class="primary-button">{{t('apps.search')}}</button></form></div>
+<div v-if="apps.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled)" class="widget-card system-widget"><div class="widget-title"><div><p class="overline">{{t('apps.runtimeStatus')}}</p><h3>{{t('apps.systemTitle')}}</h3></div><button class="panel-close" :disabled="systemBusy" @click="loadSystemStatus">{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button></div><p v-if="systemStatusError" class="widget-muted">{{systemStatusError}}</p><div v-else-if="systemStatus" class="status-grid"><div><small>{{t('status.service')}}</small><b>{{systemStatus.status}}</b></div><div><small>{{t('status.uptime')}}</small><b>{{systemStatus.uptime}}</b></div><div><small>{{t('status.goVersion')}}</small><b>{{systemStatus.go_version}}</b></div><div><small>{{t('status.goroutines')}}</small><b>{{systemStatus.goroutines}}</b></div><div><small>{{t('status.memory')}}</small><b>{{(systemStatus.memory_alloc_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>{{t('status.memorySys')}}</small><b>{{(systemStatus.memory_sys_bytes/1024/1024).toFixed(1)}} MB</b></div></div><div v-if="systemStatus && systemStatus.host_metrics" class="status-grid host-status"><div><small>{{t('status.cpuLoad')}}</small><b>{{t('status.cores',{count:systemStatus.host_metrics.cpu_count})}} · {{systemStatus.host_metrics.load_average?.map(x=>x.toFixed(2)).join(' / ')||'—'}}</b></div><div><small>{{t('status.hostMemory')}}</small><b>{{(systemStatus.host_metrics.memory_available_bytes/1024/1024/1024).toFixed(1)}} / {{(systemStatus.host_metrics.memory_total_bytes/1024/1024/1024).toFixed(1)}} GB</b></div><div><small>{{t('status.disk')}}</small><b>{{(systemStatus.host_metrics.disk_available_bytes/1024/1024/1024).toFixed(1)}} / {{(systemStatus.host_metrics.disk_total_bytes/1024/1024/1024).toFixed(1)}} GB</b></div><div><small>{{t('status.kernelUptime')}}</small><b>{{t('status.hours',{count:Math.floor(systemStatus.host_metrics.uptime_seconds/3600)})}}</b></div><div><small>{{t('status.networkRx')}}</small><b>{{(systemStatus.host_metrics.network_rx_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>{{t('status.networkTx')}}</small><b>{{(systemStatus.host_metrics.network_tx_bytes/1024/1024).toFixed(1)}} MB</b></div></div><p class="widget-muted">{{t('status.hint')}}</p></div>
+<div v-if="apps.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled)" class="widget-card notes-widget"><div class="widget-title"><div><p class="overline">{{t('apps.notesOverline')}}</p><h3>{{t('apps.notesTitle')}}</h3></div><span class="widget-muted">{{t('apps.notesCount',{count:notes.length})}}</span></div><form class="note-form" @submit.prevent="addNote"><input v-model="noteTitle" maxlength="120" required :placeholder="t('notes.titlePlaceholder')"><textarea v-model="noteContent" maxlength="4000" required :placeholder="t('notes.contentPlaceholder')"></textarea><button class="primary-button" :disabled="notesBusy">{{notesBusy?t('notes.saving'):t('notes.save')}}</button></form><div v-if="notes.length" class="notes-list"><article v-for="note in notes" :key="note.id" class="note-item"><div><strong>{{note.title}}</strong><p>{{note.content}}</p><small>{{new Date(note.updated_at).toLocaleString(locale)}}</small></div><button @click="deleteNote(note.id)" :disabled="notesBusy" :title="t('notes.delete')" :aria-label="t('notes.delete')">×</button></article></div><p v-else class="widget-muted">{{t('notes.empty')}}</p></div>
+<div v-for="item in microApps.filter(x=>x.installed&&x.installation_enabled)" :key="'frame-'+item.id" class="widget-card micro-app-frame" :class="'size-'+(item.size||'1x1')"><div class="widget-title"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="widget-muted">{{item.author||t('apps.isolated')}}</span></div><iframe :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name"></iframe></div>
+<p class="apps-footnote">{{t('apps.footnote')}}</p>
 </section>
-<div v-if="error" class="notice" role="alert">{{error}} <button v-if="!user" @click="loginMode=true">登录</button><button @click="load">重试</button></div>
-<div v-if="loading" class="empty-state">正在加载工作台…</div>
-<section v-if="!loading && publicMode && publicData" class="public-page"><div class="public-heading"><p class="overline">PUBLIC WORKSPACE</p><h1>公开导航</h1><p class="subheading">由管理员允许公开展示的快捷入口。</p></div><section v-for="group in publicData.groups" :key="group.title" class="group-section"><div class="section-heading"><h2>{{group.title}}</h2></div><div class="card-grid"><a v-for="card in group.cards" :key="card.url+card.title" class="link-card public-link-card" :class="'size-'+card.size" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer"><div class="card-top"><span class="app-icon">{{card.icon||'↗'}}</span></div><div><strong>{{card.title}}</strong><p>{{card.description||card.url}}</p></div></a></div></section><p v-if="!publicData.groups.length" class="empty-state">当前没有公开的导航卡片。</p></section>
+<div v-if="error" class="notice" role="alert">{{error}} <button v-if="!user" @click="loginMode=true">{{t('app.login')}}</button><button @click="load">{{t('app.retry')}}</button></div>
+<div v-if="loading" class="empty-state">{{t('app.loading')}}</div>
+<section v-if="!loading && publicMode && publicData" class="public-page"><div class="public-heading"><p class="overline">{{t('public.overline')}}</p><h1>{{t('public.title')}}</h1><p class="subheading">{{t('public.subtitle')}}</p></div><section v-for="group in publicData.groups" :key="group.title" class="group-section"><div class="section-heading"><h2>{{group.title}}</h2></div><div class="card-grid"><a v-for="card in group.cards" :key="card.url+card.title" class="link-card public-link-card" :class="'size-'+card.size" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer"><div class="card-top"><span class="app-icon"><img v-if="iconSrc(card.icon)" :src="iconSrc(card.icon)" alt=""><template v-else>{{card.icon||'↗'}}</template></span></div><div><strong>{{card.title}}</strong><p>{{card.description||card.url}}</p></div></a></div></section><p v-if="!publicData.groups.length" class="empty-state">{{t('public.empty')}}</p></section>
 <template v-else-if="!publicMode && dashboard">
 <section v-for="g in dashboard.groups" :key="g.id" class="group-section" draggable="true" @dragstart="draggedGroup=g.id" @dragover.prevent @drop.stop="onGroupDrop(g)" @dragend="draggedGroup=null">
-<div class="section-heading"><div><h2>{{g.title}}</h2><span class="count">{{g.cards?.length||0}} 个快捷入口</span></div><div class="group-tools"><button @click="openAddCard(g.id)">＋ 添加卡片</button><button title="重命名" @click="renameGroup(g)">✎</button><button title="删除分组" @click="delGroup(g)">×</button></div></div>
-<div class="card-grid">
-<article v-for="c in g.cards" :key="c.id" class="link-card" :class="'size-'+c.size" tabindex="0" role="link" draggable="true" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="c.url&&openCard(c)" @keydown.enter.prevent="c.url&&openCard(c)">
-<div class="card-top"><span class="app-icon">{{c.icon||'↗'}}</span><div class="card-actions"><button title="编辑" @click.stop="openEditCard(g.id,c)">✎</button><button title="删除" @click.stop="delCard(c)">×</button></div></div>
-<div><strong>{{c.title}}</strong><p>{{c.description||c.url||'点击打开'}}</p></div></article>
-<button v-if="!g.cards?.length" class="add-tile" @click="openAddCard(g.id)">＋ 添加第一个快捷入口</button>
+<div class="section-heading"><div><h2>{{g.title}}</h2><span class="count">{{t('group.count',{count:g.cards?.length||0})}}</span></div><div class="group-tools"><button @click="openAddCard(g.id)">{{t('group.addCard')}}</button><button :title="t('group.shareTitle')" @click="shareTarget={scope:'group',targetId:g.id,title:g.title}">{{t('group.share')}}</button><button :title="t('group.renameTitle')" @click="renameGroup(g)">✎</button><button :title="t('group.deleteTitle')" @click="delGroup(g)">×</button></div></div>
+<div class="card-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
+<article v-for="c in g.cards" :key="c.id" class="link-card" :class="'size-'+c.size" tabindex="0" role="link" draggable="true" :title="resolveCardURL(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
+<div class="card-top"><span class="app-icon"><img v-if="iconSrc(c.icon)" :src="iconSrc(c.icon)" alt=""><template v-else>{{c.icon||'↗'}}</template></span><div class="card-actions"><button :title="t('card.edit')" @click.stop="openEditCard(g.id,c)">✎</button><button :title="t('card.delete')" @click.stop="delCard(c)">×</button></div></div>
+<div><strong>{{c.title}}</strong><p>{{c.description||resolveCardURL(c)||t('card.open')}}</p><p v-if="c.note" class="card-note">{{c.note}}</p></div></article>
+<button v-if="!g.cards?.length" class="add-tile" @click="openAddCard(g.id)">{{t('group.addFirst')}}</button>
 </div></section>
-<button class="add-group" @click="showGroup=true">＋ 新建分组</button>
+<button class="add-group" @click="showGroup=true">{{t('group.addGroup')}}</button>
 </template>
-<div v-else-if="!publicMode" class="empty-state"><h2>登录以使用你的工作台</h2><p>首次部署请使用 Bootstrap Token 创建第一个管理员账户。</p><button class="primary-button" @click="loginMode=true;bootstrapMode=true">首次初始化管理员</button><button class="secondary-button" @click="loginMode=true;bootstrapMode=false">已有账户，立即登录</button></div>
+<div v-else-if="!publicMode" class="empty-state"><h2>{{t('empty.title')}}</h2><p>{{t('empty.subtitle')}}</p><button class="primary-button" @click="loginMode=true;bootstrapMode=true">{{t('empty.bootstrap')}}</button><button class="secondary-button" @click="loginMode=true;bootstrapMode=false">{{t('empty.login')}}</button></div>
+<div v-if="contextMenu" class="context-menu" role="menu" :style="{left:contextMenu.x+'px',top:contextMenu.y+'px'}" @click.stop>
+<p class="context-title">{{contextMenu.card.title}}</p>
+<button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()">{{t('menu.openNewTab')}}</button>
+<button role="menuitem" @click="openCard(contextMenu.card,false);closeContextMenu()">{{t('menu.openHere')}}</button>
+<button role="menuitem" @click="copyCardLink(contextMenu.card)">{{t('menu.copyLink')}}</button>
+<button role="menuitem" @click="shareTarget={scope:'card',targetId:contextMenu.card.id,title:contextMenu.card.title};closeContextMenu()">{{t('menu.shareCard')}}</button>
+<button role="menuitem" @click="openEditCard(contextMenu.group.id,contextMenu.card);closeContextMenu()">{{t('menu.edit')}}</button>
+<button role="menuitem" class="danger" @click="delCard(contextMenu.card);closeContextMenu()">{{t('menu.delete')}}</button>
+</div>
+<div v-if="toast" class="toast" role="status">{{toast}}</div>
 <footer class="footer">SUN-PANEL NEXT · PERSONAL WORKSPACE</footer>
 <AdminPanel v-if="showAdmin" @close="showAdmin=false" />
 <PasswordPanel v-if="showPassword" @close="showPassword=false" />
+<IconPicker v-if="iconPickerOpen" :model-value="cardIcon" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
+<ShareDialog v-if="shareTarget" :scope="shareTarget.scope" :target-id="shareTarget.targetId" :title="shareTarget.title" @close="shareTarget=null" />
 </main>
 <div v-if="showGroup||showCard||loginMode" class="modal-backdrop" @click.self="closeDialogs" @keydown.esc.stop="closeDialogs">
 <form class="dialog" role="dialog" aria-modal="true" aria-labelledby="dialog-title" @submit.prevent="loginMode?(bootstrapMode?bootstrap():login()):showGroup?addGroup():saveCard()">
-<button type="button" class="dialog-close" aria-label="关闭" @click="closeDialogs">×</button>
-<p class="overline">{{loginMode?'ACCOUNT':showGroup?'ORGANIZE':'QUICK LINK'}}</p><h2 id="dialog-title">{{loginMode?(bootstrapMode?'初始化管理员':'登录工作台'):showGroup?'新建分组':editingCard?'编辑快捷卡片':'添加快捷卡片'}}</h2>
-<template v-if="loginMode"><label>邮箱<input v-model="email" type="email" autocomplete="username" required></label><label v-if="bootstrapMode">显示名称<input v-model="bootstrapName" maxlength="100" required></label><label v-if="bootstrapMode">Bootstrap Token<input v-model="bootstrapToken" type="password" required autocomplete="off"></label><label>密码<input v-model="password" type="password" :minlength="bootstrapMode?12:1" :autocomplete="bootstrapMode?'new-password':'current-password'" required></label><p v-if="bootstrapMode" class="widget-muted">密码至少 12 位。Bootstrap Token 来自服务器环境变量，初始化成功后将自动关闭。</p></template>
-<template v-else-if="showGroup"><label>分组名称<input v-model="groupTitle" required maxlength="100" placeholder="例如：开发工具"></label></template>
-<template v-else><label>卡片名称<input v-model="cardTitle" required maxlength="120" placeholder="例如：GitHub"></label><label>网址<input v-model="cardURL" type="url" placeholder="https://github.com"></label><label>说明<input v-model="cardDescription" maxlength="500" placeholder="可选说明"></label><label>图标<input v-model="cardIcon" maxlength="32" placeholder="↗"></label><label class="public-card-toggle"><input v-model="cardPublic" type="checkbox"> 允许在公开工作台展示此卡片</label><label>卡片尺寸<select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">全宽</option></select></label></template>
-<button class="primary-button" :disabled="busy">{{busy?'处理中…':loginMode?(bootstrapMode?'创建管理员并登录':'登录'):showGroup?'创建分组':editingCard?'保存修改':'添加卡片'}}</button>
+<button type="button" class="dialog-close" :aria-label="t('dialog.close')" @click="closeDialogs">×</button>
+<p class="overline">{{loginMode?t('dialog.overlineAccount'):showGroup?t('dialog.overlineOrganize'):t('dialog.overlineLink')}}</p><h2 id="dialog-title">{{loginMode?(bootstrapMode?t('dialog.bootstrapTitle'):t('dialog.loginTitle')):showGroup?t('dialog.groupTitle'):editingCard?t('dialog.editCardTitle'):t('dialog.addCardTitle')}}</h2>
+<template v-if="loginMode"><label>{{t('field.email')}}<input v-model="email" type="email" autocomplete="username" required></label><label v-if="bootstrapMode">{{t('field.displayName')}}<input v-model="bootstrapName" maxlength="100" required></label><label v-if="bootstrapMode">{{t('field.bootstrapToken')}}<input v-model="bootstrapToken" type="password" required autocomplete="off"></label><label>{{t('field.password')}}<input v-model="password" type="password" :minlength="bootstrapMode?12:1" :autocomplete="bootstrapMode?'new-password':'current-password'" required></label><p v-if="bootstrapMode" class="widget-muted">{{t('field.passwordHint')}}</p></template>
+<template v-else-if="showGroup"><label>{{t('field.groupName')}}<input v-model="groupTitle" required maxlength="100" :placeholder="t('placeholder.groupName')"></label></template>
+<template v-else><label>{{t('field.cardName')}}<input v-model="cardTitle" required maxlength="120" :placeholder="t('placeholder.cardName')"></label><label>{{t('field.urlGeneric')}}<input v-model="cardURL" type="url" :placeholder="t('placeholder.urlGeneric')"></label><div class="field-row"><label>{{t('field.urlLan')}}<input v-model="cardURLLan" type="url" :placeholder="t('placeholder.urlLan')"></label><label>{{t('field.urlWan')}}<input v-model="cardURLWan" type="url" :placeholder="t('placeholder.urlWan')"></label></div><p class="field-hint">{{t('field.urlHint')}}</p><label>{{t('field.description')}}<input v-model="cardDescription" maxlength="500" :placeholder="t('placeholder.description')"></label><label>{{t('field.note')}}<input v-model="cardNote" maxlength="500" :placeholder="t('placeholder.note')"></label><label>{{t('field.icon')}}<div class="icon-field"><span class="icon-preview"><img v-if="iconSrc(cardIcon)" :src="iconSrc(cardIcon)" alt=""><template v-else>{{cardIcon||'↗'}}</template></span><input v-model="cardIcon" maxlength="64" :placeholder="t('placeholder.icon')"><button type="button" class="secondary-button" @click="iconPickerOpen=true">{{t('field.pickIcon')}}</button></div></label><label class="public-card-toggle"><input v-model="cardPublic" type="checkbox"> {{t('field.publicCard')}}</label><label>{{t('field.cardSize')}}<select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">{{t('field.sizeFull')}}</option></select></label></template>
+<button class="primary-button" :disabled="busy">{{busy?t('dialog.processing'):loginMode?(bootstrapMode?t('dialog.bootstrapSubmit'):t('dialog.login')):showGroup?t('dialog.groupSubmit'):editingCard?t('dialog.saveChanges'):t('dialog.addCardSubmit')}}</button>
 </form></div></div>
 </template>
+<style scoped>
+/* 顶栏的语言/主题按钮放在一起，保持与改造前一致的两端对齐布局。 */
+.topbar-tools{display:flex;align-items:center;gap:10px}
+</style>

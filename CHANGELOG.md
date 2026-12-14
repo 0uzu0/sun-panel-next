@@ -2,6 +2,33 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。版本号的唯一来源是仓库根目录的 [`VERSION`](VERSION)，发布标签为 `vX.Y.Z`。
 
+## [1.2.0] - 2026-12-14
+
+### 新增
+
+- **卡片多地址**：卡片支持 `url`（通用）、`url_lan`（内网）、`url_wan`（外网）三个地址与 `note` 备注；新增 `PUT /api/v1/cards/:cardId/move` 支持跨分组移动。
+- **地址自动选路**：顶栏「自动/内网/外网」开关，自动模式按访客所在网络（RFC1918/回环判定）选择地址，选择保存在本地。
+- **卡片交互**：右键菜单（新标签页/当前页打开、复制链接、分享、编辑、删除）、跨分组拖拽、同组排序、复制成功提示。
+- **分享链接**：`POST /api/v1/shares` 为分组或卡片生成只读链接 `/share/<token>`，支持可选访问密码（argon2id）与有效期；公开端点 `GET /api/v1/share/:token`，密码错误限流 5 次/15 分钟。
+- **图标库**：`GET /api/v1/icons` 列出已上传图标，`POST /api/v1/uploads/icons` 上传（≤512KB，magic byte 判型，拒绝 SVG），`GET /api/v1/uploads/icons/:name` 带 ETag 缓存服务；前端图标选择器支持表情、Iconify 检索与上传。
+- **数据导入**：`POST /api/v1/import/bookmarks`（Netscape 书签 HTML）与 `POST /api/v1/import/v1`（Sun-Panel V1 JSON），事务写入、自动建分组、跳过重复与非法链接。
+- **主题与语言**：深色/浅色主题（CSS 变量 + `data-theme`）与中文/英文界面切换，偏好保存在 `localStorage`。
+- **微应用清单**：manifest 新增 `entry`、`size`、`icon`、`author`、`homepage`、`permissions`（白名单声明）、`min_platform_version`；入口文件按清单解析。
+
+### 变更
+
+- SQLite 驱动改为纯 Go 的 `glebarez/sqlite`，`CGO_ENABLED=0` 即可编译与测试，容器镜像不再需要 gcc/musl-dev。
+- 卡片与分组更新改为「先读后写」并按 `user_id` 过滤，`ReorderCards`/`ReorderGroups` 校验 ID 集合完整且不重复。
+
+### 修复
+
+- 微应用 `ServeContent` 访问根路径时改为服务 manifest 的 `entry`，不再硬编码 `index.html`。
+- 前端请求统一 `AbortController` 超时与陈旧响应丢弃，避免快速切换分组时旧数据覆盖新数据。
+
+### 迁移
+
+- 启动时自动执行新增迁移：`share_links`、`icon_assets`、卡片地址与备注字段；微应用包表自动补列，无需手工操作。
+
 ## [1.1.0] - 2026-12-14
 
 ### 新增

@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestLoadSetsAndValidatesAppBaseURL(t *testing.T) {
 	t.Setenv("APP_ENV", "test")
@@ -61,5 +64,46 @@ func TestLoadRejectsWeakBootstrapTokenOutsideTest(t *testing.T) {
 	t.Setenv("BOOTSTRAP_TOKEN", "0123456789abcdef0123456789abcdef")
 	if _, err := Load(); err != nil {
 		t.Fatalf("32-byte bootstrap token should be accepted: %v", err)
+	}
+}
+
+func TestIconStorageDirDefaultsNextToSQLiteDatabase(t *testing.T) {
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("BOOTSTRAP_TOKEN", "0123456789abcdef0123456789abcdef")
+	t.Setenv("ICON_STORAGE_DIR", "")
+	t.Setenv("DB_DRIVER", "sqlite")
+	t.Setenv("DB_SQLITE_PATH", filepath.Join("srv", "panel", "data", "panel.db"))
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := filepath.Join("srv", "panel", "data", "icons")
+	if cfg.IconStorageDir != want {
+		t.Fatalf("sqlite default icon dir = %q, want %q", cfg.IconStorageDir, want)
+	}
+
+	// MySQL has no database file to sit beside, so the shared data directory wins.
+	t.Setenv("DB_DRIVER", "mysql")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join(".", "data", "icons"); cfg.IconStorageDir != want {
+		t.Fatalf("mysql default icon dir = %q, want %q", cfg.IconStorageDir, want)
+	}
+}
+
+func TestIconStorageDirEnvOverride(t *testing.T) {
+	t.Setenv("APP_ENV", "test")
+	t.Setenv("BOOTSTRAP_TOKEN", "0123456789abcdef0123456789abcdef")
+	t.Setenv("DB_DRIVER", "sqlite")
+	t.Setenv("DB_SQLITE_PATH", filepath.Join("srv", "panel", "data", "panel.db"))
+	t.Setenv("ICON_STORAGE_DIR", filepath.Join("mnt", "icons"))
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := filepath.Join("mnt", "icons"); cfg.IconStorageDir != want {
+		t.Fatalf("ICON_STORAGE_DIR override = %q, want %q", cfg.IconStorageDir, want)
 	}
 }

@@ -29,6 +29,8 @@ jobs:
           --health-retries=12
     env:
       TEST_MYSQL_DSN: root:ci-root-password@tcp(127.0.0.1:3306)/sun_panel_next_test?parseTime=true&loc=UTC
+      # The backend must build and test without a C toolchain.
+      CGO_ENABLED: 0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

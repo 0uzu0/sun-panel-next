@@ -16,10 +16,17 @@ type groupInput struct {
 type reorderInput struct {
 	OrderedIDs []uint `json:"ordered_ids" binding:"required,min=1"`
 }
+type moveCardInput struct {
+	GroupID  uint `json:"group_id" binding:"required"`
+	Position int  `json:"position"`
+}
 type cardInput struct {
 	Title       string `json:"title" binding:"required,min=1,max=120"`
 	URL         string `json:"url" binding:"omitempty,max=2048"`
+	URLLan      string `json:"url_lan" binding:"omitempty,max=2048"`
+	URLWan      string `json:"url_wan" binding:"omitempty,max=2048"`
 	Description string `json:"description" binding:"omitempty,max=500"`
+	Note        string `json:"note" binding:"omitempty,max=500"`
 	Icon        string `json:"icon" binding:"omitempty,max=32"`
 	Kind        string `json:"kind" binding:"omitempty,oneof=link note"`
 	Size        string `json:"size" binding:"omitempty,oneof=1x1 2x1 1x2 2x2 2x4 full"`
@@ -123,6 +130,22 @@ func validCardURL(kind, raw string) bool {
 	u, e := url.ParseRequestURI(raw)
 	return e == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
 }
+
+// validCardEndpoints checks every address a card may hold and requires at least
+// one address for link cards, so a link never ends up without a target.
+func validCardEndpoints(kind, primary, lan, wan string) bool {
+	urls := []string{primary, lan, wan}
+	provided := 0
+	for _, raw := range urls {
+		if !validCardURL(kind, raw) {
+			return false
+		}
+		if strings.TrimSpace(raw) != "" {
+			provided++
+		}
+	}
+	return kind != "link" || provided > 0
+}
 func (h *DashboardHandler) CreateCard(c *gin.Context) {
 	var in cardInput
 	if c.ShouldBindJSON(&in) != nil {
@@ -133,7 +156,7 @@ func (h *DashboardHandler) CreateCard(c *gin.Context) {
 	if kind == "" {
 		kind = "link"
 	}
-	if !validCardURL(kind, in.URL) {
+	if !validCardEndpoints(kind, in.URL, in.URLLan, in.URLWan) {
 		c.JSON(400, gin.H{"error": "invalid_url"})
 		return
 	}
@@ -152,7 +175,13 @@ func (h *DashboardHandler) CreateCard(c *gin.Context) {
 	if size == "" {
 		size = "1x1"
 	}
-	card := database.DashboardCard{GroupID: g.ID, UserID: uid, Title: strings.TrimSpace(in.Title), URL: strings.TrimSpace(in.URL), Description: strings.TrimSpace(in.Description), Icon: in.Icon, Kind: kind, Size: size, SortOrder: int(n), IsPublic: in.IsPublic}
+	card := database.DashboardCard{
+		GroupID: g.ID, UserID: uid, Title: strings.TrimSpace(in.Title),
+		URL: strings.TrimSpace(in.URL), URLLan: strings.TrimSpace(in.URLLan),
+		URLWan: strings.TrimSpace(in.URLWan), Description: strings.TrimSpace(in.Description),
+		Note: strings.TrimSpace(in.Note), Icon: in.Icon, Kind: kind, Size: size,
+		SortOrder: int(n), IsPublic: in.IsPublic,
+	}
 	if e := h.DB.Create(&card).Error; e != nil {
 		c.JSON(500, gin.H{"error": "card_create_failed"})
 		return
@@ -168,11 +197,16 @@ func (h *DashboardHandler) UpdateCard(c *gin.Context) {
 	if in.Kind == "" {
 		in.Kind = "link"
 	}
-	if !validCardURL(in.Kind, in.URL) {
+	if !validCardEndpoints(in.Kind, in.URL, in.URLLan, in.URLWan) {
 		c.JSON(400, gin.H{"error": "invalid_url"})
 		return
 	}
-	u := map[string]any{"title": strings.TrimSpace(in.Title), "url": strings.TrimSpace(in.URL), "description": strings.TrimSpace(in.Description), "icon": in.Icon, "is_public": in.IsPublic}
+	u := map[string]any{
+		"title": strings.TrimSpace(in.Title), "url": strings.TrimSpace(in.URL),
+		"url_lan": strings.TrimSpace(in.URLLan), "url_wan": strings.TrimSpace(in.URLWan),
+		"description": strings.TrimSpace(in.Description), "note": strings.TrimSpace(in.Note),
+		"icon": in.Icon, "is_public": in.IsPublic,
+	}
 	if in.Kind != "" {
 		u["kind"] = in.Kind
 	}
@@ -298,6 +332,84 @@ func (h *DashboardHandler) ReorderGroups(c *gin.Context) {
 	})
 	if err != nil {
 		c.JSON(500, gin.H{"error": "group_reorder_failed"})
+		return
+	}
+	c.Status(204)
+}
+
+// MoveCard moves a card to another group (or another position in the same
+// group) and renumbers both groups so their order stays contiguous.
+func (h *DashboardHandler) MoveCard(c *gin.Context) {
+	var in moveCardInput
+	if c.ShouldBindJSON(&in) != nil {
+		c.JSON(400, gin.H{"error": "invalid_request"})
+		return
+	}
+	uid := c.GetUint("user_id")
+	var card database.DashboardCard
+	if e := h.DB.Where("id = ? AND user_id = ?", c.Param("cardId"), uid).First(&card).Error; e != nil {
+		if errors.Is(e, gorm.ErrRecordNotFound) {
+			c.JSON(404, gin.H{"error": "card_not_found"})
+			return
+		}
+		c.JSON(500, gin.H{"error": "card_move_failed"})
+		return
+	}
+	var target database.DashboardGroup
+	if e := h.DB.Where("id = ? AND user_id = ?", in.GroupID, uid).First(&target).Error; e != nil {
+		if errors.Is(e, gorm.ErrRecordNotFound) {
+			c.JSON(404, gin.H{"error": "group_not_found"})
+			return
+		}
+		c.JSON(500, gin.H{"error": "card_move_failed"})
+		return
+	}
+	err := h.DB.Transaction(func(tx *gorm.DB) error {
+		// Renumber the source group without the moved card.
+		var source []database.DashboardCard
+		if e := tx.Where("group_id = ? AND user_id = ? AND id <> ?", card.GroupID, uid, card.ID).
+			Order("sort_order asc, id asc").Find(&source).Error; e != nil {
+			return e
+		}
+		for i, item := range source {
+			if e := tx.Model(&database.DashboardCard{}).Where("id = ? AND user_id = ?", item.ID, uid).
+				Update("sort_order", i).Error; e != nil {
+				return e
+			}
+		}
+		// Rebuild the target group with the moved card inserted at position.
+		var targetCards []database.DashboardCard
+		if e := tx.Where("group_id = ? AND user_id = ? AND id <> ?", target.ID, uid, card.ID).
+			Order("sort_order asc, id asc").Find(&targetCards).Error; e != nil {
+			return e
+		}
+		position := in.Position
+		if position < 0 {
+			position = 0
+		}
+		if position > len(targetCards) {
+			position = len(targetCards)
+		}
+		ordered := make([]uint, 0, len(targetCards)+1)
+		for i, item := range targetCards {
+			if i == position {
+				ordered = append(ordered, card.ID)
+			}
+			ordered = append(ordered, item.ID)
+		}
+		if position >= len(targetCards) {
+			ordered = append(ordered, card.ID)
+		}
+		for i, id := range ordered {
+			if e := tx.Model(&database.DashboardCard{}).Where("id = ? AND user_id = ?", id, uid).
+				Updates(map[string]any{"sort_order": i, "group_id": target.ID}).Error; e != nil {
+				return e
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		c.JSON(500, gin.H{"error": "card_move_failed"})
 		return
 	}
 	c.Status(204)

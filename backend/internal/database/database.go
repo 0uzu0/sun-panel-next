@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/0uzu0/sun-panel-next/backend/internal/config"
+	"github.com/glebarez/sqlite"
 	mysqlConfigDriver "github.com/go-sql-driver/mysql"
 	mysqlDriver "gorm.io/driver/mysql"
-	sqliteDriver "gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -33,7 +33,9 @@ func Open(cfg config.Config) (*gorm.DB, error) {
 		if err := os.Chmod(cfg.SQLitePath, 0o600); err != nil {
 			return nil, fmt.Errorf("secure sqlite database file: %w", err)
 		}
-		dialector = sqliteDriver.Open(cfg.SQLitePath + "?_foreign_keys=on&_busy_timeout=5000")
+		// The pure Go driver (modernc.org/sqlite) takes pragmas as query
+		// parameters, which keeps the build free of cgo.
+		dialector = sqlite.Open(cfg.SQLitePath + "?_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)")
 	case "mysql":
 		values, err := url.ParseQuery(cfg.MySQLParams)
 		if err != nil {

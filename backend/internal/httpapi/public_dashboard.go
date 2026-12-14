@@ -34,13 +34,25 @@ func (h *PublicDashboardHandler) Get(c *gin.Context) {
 	out := make([]gin.H, 0, len(groups))
 	for _, group := range groups {
 		var cards []database.DashboardCard
-		if err := h.DB.Where("group_id=? AND is_public=? AND url <> ''", group.ID, true).Order("sort_order asc,id asc").Find(&cards).Error; err != nil {
+		if err := h.DB.Where("group_id=? AND is_public=?", group.ID, true).Order("sort_order asc,id asc").Find(&cards).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"error": "public_dashboard_load_failed"})
 			return
 		}
 		safe := make([]gin.H, 0, len(cards))
 		for _, card := range cards {
-			safe = append(safe, gin.H{"title": card.Title, "url": card.URL, "description": card.Description, "icon": card.Icon, "size": card.Size})
+			// Visitors outside the owner's network must only ever receive the
+			// public address, and the private note stays behind the login.
+			publicURL := card.URLWan
+			if publicURL == "" {
+				publicURL = card.URL
+			}
+			if publicURL == "" {
+				continue
+			}
+			safe = append(safe, gin.H{
+				"title": card.Title, "url": publicURL, "description": card.Description,
+				"icon": card.Icon, "size": card.Size, "kind": card.Kind,
+			})
 		}
 		if len(safe) > 0 {
 			out = append(out, gin.H{"title": group.Title, "cards": safe})

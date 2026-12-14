@@ -5,7 +5,8 @@ RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
-FROM golang:1.27.5-bookworm AS backend-build
+# The SQLite driver is pure Go, so the backend builds without a C toolchain.
+FROM golang:1.27.5-alpine AS backend-build
 WORKDIR /src/backend
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
@@ -13,12 +14,13 @@ COPY backend/ ./
 COPY --from=frontend-build /src/frontend/dist ./internal/httpapi/public
 RUN test -s ./internal/httpapi/public/index.html
 COPY VERSION ./VERSION
-RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w -X main.version=$(cat VERSION)" -o /out/sun-panel ./cmd/server
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(cat VERSION)" -o /out/sun-panel ./cmd/server
 
-FROM debian:bookworm-slim AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --uid 10001 --create-home --shell /usr/sbin/nologin sunpanel \
+FROM alpine:3.21 AS runtime
+# tzdata keeps DB_TIMEZONE and MySQL loc values resolvable.
+RUN apk add --no-cache ca-certificates tzdata \
+    && addgroup -S -g 10001 sunpanel \
+    && adduser -S -u 10001 -G sunpanel -h /app sunpanel \
     && mkdir -p /app/data /app/data/micro-apps && chown -R 10001:10001 /app
 WORKDIR /app
 COPY --from=backend-build --chown=10001:10001 /out/sun-panel /usr/local/bin/sun-panel

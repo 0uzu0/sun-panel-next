@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
@@ -28,6 +29,7 @@ type Config struct {
 	CookieSameSite     string
 	DockerSocketPath   string
 	MicroAppStorageDir string
+	IconStorageDir     string
 	TrustedProxies     []string
 }
 
@@ -50,6 +52,7 @@ func Load() (Config, error) {
 		CookieSameSite:     strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
 		DockerSocketPath:   env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
 		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
+		IconStorageDir:     env("ICON_STORAGE_DIR", ""),
 		TrustedProxies:     []string{},
 	}
 	port, portErr := strconv.Atoi(cfg.AppPort)
@@ -68,6 +71,15 @@ func Load() (Config, error) {
 	cfg.SessionTTLHours = ttl
 	if cfg.DBDriver != "sqlite" && cfg.DBDriver != "mysql" {
 		return Config{}, fmt.Errorf("unsupported DB_DRIVER %q: use sqlite or mysql", cfg.DBDriver)
+	}
+	// Icons are content addressed files beside the database by default, so a
+	// self-hosted install keeps its data in one directory to back up.
+	if cfg.IconStorageDir == "" {
+		if cfg.DBDriver == "sqlite" {
+			cfg.IconStorageDir = filepath.Join(filepath.Dir(cfg.SQLitePath), "icons")
+		} else {
+			cfg.IconStorageDir = filepath.Join(".", "data", "icons")
+		}
 	}
 	if cfg.AppEnv != "test" {
 		if cfg.BootstrapToken == "" {
