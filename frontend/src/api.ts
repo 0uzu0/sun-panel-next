@@ -1,8 +1,8 @@
 
-export interface Card { id:number; group_id:number; title:string; url:string; description:string; icon:string; kind:string; size:string; sort_order:number }
+export interface Card { id:number; group_id:number; title:string; url:string; description:string; icon:string; kind:string; size:string; sort_order:number; is_public:boolean }
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
 export interface Dashboard { id:number; name:string; groups:Group[] }
-export interface CardInput { title:string; url:string; description:string; icon:string; kind:'link'|'note'; size:'1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full' }
+export interface CardInput { title:string; url:string; description:string; icon:string; kind:'link'|'note'; size:'1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'; is_public:boolean }
 async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await fetch('/api/v1'+path,{...init,credentials:'include',headers:{'Content-Type':'application/json',...(init.headers||{})}});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'请求失败')}if(r.status===204)return undefined as T;return (await r.json()).data as T}
 const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringify(body)})
 export const api={
@@ -10,6 +10,7 @@ export const api={
  login:(email:string,password:string)=>request('/auth/login',json('POST',{email,password})),
  logout:()=>request<void>('/auth/logout',{method:'POST'}),
  dashboard:()=>request<Dashboard>('/dashboard'),
+ publicDashboard:()=>request<{groups:Array<{title:string;cards:Array<{title:string;url:string;description:string;icon:string;size:string}>}>}>('/public/dashboard'),
  createGroup:(title:string)=>request('/dashboard/groups',json('POST',{title})),
  updateGroup:(id:number,title:string)=>request<void>('/dashboard/groups/'+id,json('PATCH',{title})),
  deleteGroup:(id:number)=>request<void>('/dashboard/groups/'+id,{method:'DELETE'}),

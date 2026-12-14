@@ -4,6 +4,7 @@ import {computed,onMounted,onUnmounted,ref} from 'vue'
 import {api,notesApi,systemApi,microAppsApi,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp} from './api'
 import AdminPanel from './AdminPanel.vue'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[]}|null>(null)
+const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref('')
 const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),appsLoading=ref(false)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),searchText=ref('')
@@ -14,7 +15,7 @@ const groupTitle=ref(''),cardTitle=ref(''),cardURL=ref(''),cardDescription=ref('
 const cardSize=ref<CardInput['size']>('1x1'),cardPublic=ref(false),target=ref<number|null>(null),editingCard=ref<number|null>(null)
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
 const greeting=computed(()=>{const h=new Date().getHours();return h<11?'早上好':h<14?'中午好':h<18?'下午好':'晚上好'})
-async function load(){loading.value=true;error.value='';try{user.value=await api.me();dashboard.value=await api.dashboard()}catch(e){error.value=e instanceof Error?e.message:'加载失败'}finally{loading.value=false}}
+async function load(){loading.value=true;error.value='';try{if(window.location.pathname.replace(/\\/$/,'')==='/public'){publicMode.value=true;publicData.value=await api.publicDashboard();return}publicMode.value=false;user.value=await api.me();dashboard.value=await api.dashboard()}catch(e){error.value=e instanceof Error?e.message:'加载失败'}finally{loading.value=false}}
 async function loadApps(){appsLoading.value=true;try{apps.value=await api.apps();microApps.value=await microAppsApi.list();if(apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(apps.value.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){error.value=e instanceof Error?e.message:'应用列表加载失败'}finally{appsLoading.value=false}}
 async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){error.value=e instanceof Error?e.message:'便签加载失败'}}
 async function addNote(){if(!noteTitle.value.trim()||!noteContent.value.trim())return;notesBusy.value=true;try{await notesApi.create(noteTitle.value,noteContent.value);noteTitle.value='';noteContent.value='';await loadNotes()}catch(e){error.value=e instanceof Error?e.message:'便签保存失败'}finally{notesBusy.value=false}}
@@ -49,7 +50,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 <div class="app-shell">
 <header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div v-if="user" class="user-area"><button @click="toggleApps">应用中心</button><button v-if="user.roles?.includes('admin')" @click="showAdmin=true">系统管理</button><span>{{user.display_name||user.email}}</span><button @click="logout">退出</button></div></header>
 <main class="content">
-<section class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">，{{user.display_name||'欢迎回来'}}</span></h1><p class="subheading">把常用服务与工具，收纳在一个清爽的工作台。</p></div><div class="welcome-mark">✦</div></section>
+<section v-if="!publicMode" class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">，{{user.display_name||'欢迎回来'}}</span></h1><p class="subheading">把常用服务与工具，收纳在一个清爽的工作台。</p></div><div class="welcome-mark">✦</div></section>
 <section v-if="showApps && user" class="apps-panel">
 <div class="apps-heading"><div><p class="overline">APP CENTER</p><h2>应用中心</h2><p class="subheading">安装、启用或停用工作台内置工具。</p></div><button class="panel-close" @click="showApps=false">收起 ×</button></div>
 <div v-if="appsLoading" class="empty-state">正在加载应用…</div>
@@ -72,7 +73,8 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 </section>
 <div v-if="error" class="notice">{{error}} <button @click="loginMode=true">登录</button><button @click="load">重试</button></div>
 <div v-if="loading" class="empty-state">正在加载工作台…</div>
-<template v-else-if="dashboard">
+<section v-if="!loading && publicMode && publicData" class="public-page"><div class="public-heading"><p class="overline">PUBLIC WORKSPACE</p><h1>公开导航</h1><p class="subheading">由管理员允许公开展示的快捷入口。</p></div><section v-for="group in publicData.groups" :key="group.title" class="group-section"><div class="section-heading"><h2>{{group.title}}</h2></div><div class="card-grid"><a v-for="card in group.cards" :key="card.url+card.title" class="link-card public-link-card" :class="'size-'+card.size" :href="card.url" target="_blank" rel="noopener noreferrer"><div class="card-top"><span class="app-icon">{{card.icon||'↗'}}</span></div><div><strong>{{card.title}}</strong><p>{{card.description||card.url}}</p></div></a></div></section><p v-if="!publicData.groups.length" class="empty-state">当前没有公开的导航卡片。</p></section>
+<template v-else-if="!publicMode && dashboard">
 <section v-for="g in dashboard.groups" :key="g.id" class="group-section" draggable="true" @dragstart="draggedGroup=g.id" @dragover.prevent @drop.stop="onGroupDrop(g)" @dragend="draggedGroup=null">
 <div class="section-heading"><div><h2>{{g.title}}</h2><span class="count">{{g.cards?.length||0}} 个快捷入口</span></div><div class="group-tools"><button @click="openAddCard(g.id)">＋ 添加卡片</button><button title="重命名" @click="renameGroup(g)">✎</button><button title="删除分组" @click="delGroup(g)">×</button></div></div>
 <div class="card-grid">
@@ -83,7 +85,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer)})
 </div></section>
 <button class="add-group" @click="showGroup=true">＋ 新建分组</button>
 </template>
-<div v-else class="empty-state"><h2>登录以使用你的工作台</h2><p>首次使用请先通过管理员初始化接口创建账户。</p><button class="primary-button" @click="loginMode=true">管理员登录</button></div>
+<div v-else-if="!publicMode" class="empty-state"><h2>登录以使用你的工作台</h2><p>首次使用请先通过管理员初始化接口创建账户。</p><button class="primary-button" @click="loginMode=true">管理员登录</button></div>
 <footer class="footer">SUN-PANEL NEXT · PERSONAL WORKSPACE</footer>
 <AdminPanel v-if="showAdmin" @close="showAdmin=false" />
 </main>
