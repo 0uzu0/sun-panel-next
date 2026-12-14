@@ -4,6 +4,7 @@ import (
 	"embed"
 	"io/fs"
 	"net/http"
+	"mime"
 	"net/url"
 	"path"
 	"strings"
@@ -95,16 +96,20 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	admin.GET("/docker/containers/:id/stats",docker.ContainerStats)
 	admin.GET("/docker/images",docker.ListImages)
 
-	staticFiles,_:=fs.Sub(embeddedFrontend,"public")
 	r.NoRoute(func(c *gin.Context){
 		if strings.HasPrefix(c.Request.URL.Path,"/api/"){c.JSON(http.StatusNotFound,gin.H{"error":"not_found"});return}
 		requestPath:=strings.TrimPrefix(path.Clean("/"+c.Request.URL.Path),"/")
 		if requestPath=="."||requestPath==""{requestPath="index.html"}
-		file,err:=staticFiles.Open(requestPath)
-		if err!=nil{requestPath="index.html";file,err=staticFiles.Open(requestPath)}
+		content,err:=fs.ReadFile(embeddedFrontend,"public/"+requestPath)
+		if err!=nil{
+			if path.Ext(requestPath)!=""{c.Status(http.StatusNotFound);return}
+			requestPath="index.html"
+			content,err=fs.ReadFile(embeddedFrontend,"public/index.html")
+		}
 		if err!=nil{c.Status(http.StatusNotFound);return}
-		file.Close()
-		c.FileFromFS(requestPath,http.FS(staticFiles))
+		contentType:=mime.TypeByExtension(path.Ext(requestPath))
+		if contentType==""{contentType="application/octet-stream"}
+		c.Data(http.StatusOK,contentType,content)
 	})
 	return r
 }
