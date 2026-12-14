@@ -51,7 +51,7 @@ func(h *DashboardHandler)CreateCard(c *gin.Context){
  var in cardInput;if c.ShouldBindJSON(&in)!=nil{c.JSON(400,gin.H{"error":"invalid_request"});return};kind:=in.Kind;if kind==""{kind="link"};if !validCardURL(kind,in.URL){c.JSON(400,gin.H{"error":"invalid_url"});return}
  uid:=c.GetUint("user_id");var g database.DashboardGroup;if h.DB.Where("id = ? AND user_id = ?",c.Param("id"),uid).First(&g).Error!=nil{c.JSON(404,gin.H{"error":"group_not_found"});return}
  var n int64;h.DB.Model(&database.DashboardCard{}).Where("group_id = ? AND user_id = ?",g.ID,uid).Count(&n);size:=in.Size;if size==""{size="1x1"}
- card:=database.DashboardCard{GroupID:g.ID,UserID:uid,Title:strings.TrimSpace(in.Title),URL:strings.TrimSpace(in.URL),Description:strings.TrimSpace(in.Description),Icon:in.Icon,Kind:kind,Size:size,SortOrder:int(n)}
+ card:=database.DashboardCard{GroupID:g.ID,UserID:uid,Title:strings.TrimSpace(in.Title),URL:strings.TrimSpace(in.URL),Description:strings.TrimSpace(in.Description),Icon:in.Icon,Kind:kind,Size:size,SortOrder:int(n),IsPublic:in.IsPublic}
  if e:=h.DB.Create(&card).Error;e!=nil{c.JSON(500,gin.H{"error":"card_create_failed"});return};c.JSON(201,gin.H{"data":card})
 }
 func(h *DashboardHandler)UpdateCard(c *gin.Context){

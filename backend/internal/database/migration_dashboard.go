@@ -32,6 +32,7 @@ type DashboardCard struct {
  Kind string `json:"kind" gorm:"size:24;not null;default:link"`
  Size string `json:"size" gorm:"size:8;not null;default:1x1"`
  SortOrder int `json:"sort_order" gorm:"not null;default:0"`
+ IsPublic bool `json:"is_public" gorm:"not null;default:false;index"`
  CreatedAt time.Time `json:"created_at"`
  UpdatedAt time.Time `json:"updated_at"`
 }

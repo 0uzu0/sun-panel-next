@@ -15,8 +15,13 @@ func (h *PublicDashboardHandler) Get(c *gin.Context) {
 	if err:=h.DB.Where("key=?","public_access_enabled").First(&setting).Error;err!=nil||!strings.EqualFold(setting.Value,"true"){
 		c.JSON(http.StatusNotFound,gin.H{"error":"public_access_disabled"});return
 	}
+	var groupIDs []uint
+	if err:=h.DB.Model(&database.DashboardCard{}).Where("is_public = ?",true).Distinct("group_id").Pluck("group_id",&groupIDs).Error;err!=nil{
+		c.JSON(http.StatusInternalServerError,gin.H{"error":"public_dashboard_load_failed"});return
+	}
+	if len(groupIDs)==0 { c.JSON(http.StatusOK,gin.H{"data":gin.H{"groups":[]any{}}});return }
 	var groups []database.DashboardGroup
-	if err:=h.DB.Joins("JOIN dashboard_cards ON dashboard_cards.group_id=dashboard_groups.id").Where("dashboard_cards.is_public = ?",true).Group("dashboard_groups.id").Order("dashboard_groups.sort_order asc, dashboard_groups.id asc").Find(&groups).Error;err!=nil{
+	if err:=h.DB.Where("id IN ?",groupIDs).Order("sort_order asc, id asc").Find(&groups).Error;err!=nil{
 		c.JSON(http.StatusInternalServerError,gin.H{"error":"public_dashboard_load_failed"});return
 	}
 	out:=make([]gin.H,0,len(groups))
