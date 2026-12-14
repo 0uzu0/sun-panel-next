@@ -67,6 +67,14 @@ docker compose start
 
 恢复前停止服务，将备份中的 data/ 和 .env 恢复到部署目录，再启动。MySQL 模式使用 mysqldump 备份数据库，并同时备份 ./data 中的微应用文件。备份文件不要放在 Web 根目录。
 
+自动定时备份可使用宿主机 cron（以下示例每天凌晨 2:30 执行，备份保留 14 天；请将目录替换为实际部署路径，并确保备份目录仅管理员可读）：
+
+```cron
+30 2 * * * cd /opt/sun-panel-next && BACKUP_DIR=/var/backups/sun-panel ./scripts/backup.sh >> /var/log/sun-panel-backup.log 2>&1
+```
+
+SQLite 备份会短暂停止应用以确保数据库文件一致；MySQL 使用 `mysqldump --single-transaction`。建议将备份定期复制到异机或对象存储，并定期在独立环境演练恢复。
+
 ## 更新
 
 ```bash
