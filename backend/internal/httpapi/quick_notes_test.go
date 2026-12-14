@@ -7,8 +7,8 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/gin-gonic/gin"
 	"github.com/0uzu0/sun-panel-next/backend/internal/database"
+	"github.com/gin-gonic/gin"
 )
 
 func TestQuickNotesAreScopedToOwner(t *testing.T) {

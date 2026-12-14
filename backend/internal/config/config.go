@@ -10,53 +10,56 @@ import (
 )
 
 type Config struct {
-	AppEnv          string
-	AppName         string
-	AppPort         string
-	AppBaseURL      string
-	BootstrapToken  string
-	DBDriver        string
-	SQLitePath      string
-	MySQLHost       string
-	MySQLPort       string
-	MySQLUser       string
-	MySQLPassword   string
-	MySQLDatabase   string
-	MySQLParams     string
-	SessionTTLHours int
-	CookieSecure    bool
-	CookieSameSite  string
-	DockerSocketPath string
+	AppEnv             string
+	AppName            string
+	AppPort            string
+	AppBaseURL         string
+	BootstrapToken     string
+	DBDriver           string
+	SQLitePath         string
+	MySQLHost          string
+	MySQLPort          string
+	MySQLUser          string
+	MySQLPassword      string
+	MySQLDatabase      string
+	MySQLParams        string
+	SessionTTLHours    int
+	CookieSecure       bool
+	CookieSameSite     string
+	DockerSocketPath   string
 	MicroAppStorageDir string
-	TrustedProxies []string
+	TrustedProxies     []string
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		AppEnv:         env("APP_ENV", "development"),
-		AppName:        env("APP_NAME", "Sun-Panel Next"),
-		AppPort:        env("APP_PORT", "3002"),
-		AppBaseURL:     env("APP_BASE_URL", "http://localhost:3002"),
-		BootstrapToken: strings.TrimSpace(os.Getenv("BOOTSTRAP_TOKEN")),
-		DBDriver:       strings.ToLower(env("DB_DRIVER", "sqlite")),
-		SQLitePath:     env("DB_SQLITE_PATH", "./data/sun-panel-next.db"),
-		MySQLHost:      env("DB_MYSQL_HOST", "127.0.0.1"),
-		MySQLPort:      env("DB_MYSQL_PORT", "3306"),
-		MySQLUser:      env("DB_MYSQL_USER", "sunpanel"),
-		MySQLPassword:  os.Getenv("DB_MYSQL_PASSWORD"),
-		MySQLDatabase:  env("DB_MYSQL_DATABASE", "sun_panel_next"),
-		MySQLParams:    env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
-		CookieSecure:   env("COOKIE_SECURE", "false") == "true",
-		CookieSameSite: strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
-		DockerSocketPath: env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
+		AppEnv:             env("APP_ENV", "development"),
+		AppName:            env("APP_NAME", "Sun-Panel Next"),
+		AppPort:            env("APP_PORT", "3002"),
+		AppBaseURL:         env("APP_BASE_URL", "http://localhost:3002"),
+		BootstrapToken:     strings.TrimSpace(os.Getenv("BOOTSTRAP_TOKEN")),
+		DBDriver:           strings.ToLower(env("DB_DRIVER", "sqlite")),
+		SQLitePath:         env("DB_SQLITE_PATH", "./data/sun-panel-next.db"),
+		MySQLHost:          env("DB_MYSQL_HOST", "127.0.0.1"),
+		MySQLPort:          env("DB_MYSQL_PORT", "3306"),
+		MySQLUser:          env("DB_MYSQL_USER", "sunpanel"),
+		MySQLPassword:      os.Getenv("DB_MYSQL_PASSWORD"),
+		MySQLDatabase:      env("DB_MYSQL_DATABASE", "sun_panel_next"),
+		MySQLParams:        env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
+		CookieSecure:       env("COOKIE_SECURE", "false") == "true",
+		CookieSameSite:     strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
+		DockerSocketPath:   env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
 		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
-		TrustedProxies: []string{},
-
+		TrustedProxies:     []string{},
 	}
 	port, portErr := strconv.Atoi(cfg.AppPort)
-	if portErr != nil || port < 1 || port > 65535 { return Config{}, fmt.Errorf("APP_PORT must be between 1 and 65535") }
+	if portErr != nil || port < 1 || port > 65535 {
+		return Config{}, fmt.Errorf("APP_PORT must be between 1 and 65535")
+	}
 	secure, secureErr := strconv.ParseBool(env("COOKIE_SECURE", "false"))
-	if secureErr != nil { return Config{}, fmt.Errorf("COOKIE_SECURE must be true or false") }
+	if secureErr != nil {
+		return Config{}, fmt.Errorf("COOKIE_SECURE must be true or false")
+	}
 	cfg.CookieSecure = secure
 	ttl, err := strconv.Atoi(env("SESSION_TTL_HOURS", "168"))
 	if err != nil || ttl < 1 || ttl > 8760 {
@@ -77,10 +80,19 @@ func Load() (Config, error) {
 	proxyValues := strings.Split(env("TRUSTED_PROXIES", ""), ",")
 	for _, raw := range proxyValues {
 		value := strings.TrimSpace(raw)
-		if value == "" { continue }
-		if _, _, err := net.ParseCIDR(value); err == nil { cfg.TrustedProxies = append(cfg.TrustedProxies, value); continue }
+		if value == "" {
+			continue
+		}
+		if _, _, err := net.ParseCIDR(value); err == nil {
+			cfg.TrustedProxies = append(cfg.TrustedProxies, value)
+			continue
+		}
 		if ip := net.ParseIP(value); ip != nil {
-			if ip.To4() != nil { cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/32") } else { cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/128") }
+			if ip.To4() != nil {
+				cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/32")
+			} else {
+				cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/128")
+			}
 			continue
 		}
 		return Config{}, fmt.Errorf("TRUSTED_PROXIES must contain IP addresses or CIDRs")

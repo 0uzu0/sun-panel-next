@@ -7,8 +7,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/0uzu0/sun-panel-next/backend/internal/config"
+	"github.com/gin-gonic/gin"
 )
 
 type loginAttempt struct {
@@ -21,6 +21,7 @@ type loginAttempt struct {
 func LoginRateLimit(limit int, window time.Duration) gin.HandlerFunc {
 	var mu sync.Mutex
 	attempts := make(map[string]loginAttempt)
+	lastSweep := time.Now()
 	return func(c *gin.Context) {
 		now := time.Now()
 		ip := c.ClientIP()
@@ -36,17 +37,28 @@ func LoginRateLimit(limit int, window time.Duration) gin.HandlerFunc {
 		}
 		entry.count++
 		attempts[ip] = entry
-		// Keep the in-memory limiter bounded under changing source addresses.
-		if len(attempts) > 4096 {
-			var oldestIP string
-			var oldest time.Time
+		// Keep the in-memory limiter bounded under changing source addresses. The
+		// sweep is rate limited: otherwise every request from a new address scans
+		// the whole map while holding the mutex, which a distributed source could
+		// use to burn CPU on the login path.
+		if len(attempts) > 4096 && now.Sub(lastSweep) >= time.Minute {
+			lastSweep = now
 			for key, value := range attempts {
-				if oldestIP == "" || value.started.Before(oldest) {
-					oldestIP, oldest = key, value.started
+				if now.Sub(value.started) >= window {
+					delete(attempts, key)
 				}
 			}
-			if oldestIP != "" {
-				delete(attempts, oldestIP)
+			if len(attempts) > 4096 {
+				var oldestIP string
+				var oldest time.Time
+				for key, value := range attempts {
+					if oldestIP == "" || value.started.Before(oldest) {
+						oldestIP, oldest = key, value.started
+					}
+				}
+				if oldestIP != "" {
+					delete(attempts, oldestIP)
+				}
 			}
 		}
 		mu.Unlock()

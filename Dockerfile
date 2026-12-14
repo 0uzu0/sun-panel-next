@@ -1,18 +1,18 @@
 FROM node:22-alpine AS frontend-build
 WORKDIR /src/frontend
 COPY frontend/package*.json ./
-RUN npm install --no-audit --no-fund
+RUN npm ci --no-audit --no-fund
 COPY frontend/ ./
 RUN npm run build
 
 FROM golang:1.27.5-bookworm AS backend-build
 WORKDIR /src/backend
-COPY backend/go.mod ./
+COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
 COPY --from=frontend-build /src/frontend/dist ./internal/httpapi/public
 RUN test -s ./internal/httpapi/public/index.html
-RUN go mod tidy && CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/sun-panel ./cmd/server
+RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/sun-panel ./cmd/server
 
 FROM debian:bookworm-slim AS runtime
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates wget \

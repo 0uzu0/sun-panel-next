@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,21 +19,32 @@ type dockerMock struct {
 	body   string
 	calls  []string
 }
+
 func (m *dockerMock) Do(req *http.Request) (*http.Response, error) {
 	m.calls = append(m.calls, req.Method+" "+req.URL.Path)
 	status := m.status
-	if status == 0 { status = http.StatusOK }
+	if status == 0 {
+		status = http.StatusOK
+	}
 	return &http.Response{StatusCode: status, Body: io.NopCloser(bytes.NewBufferString(m.body)), Header: make(http.Header)}, nil
 }
 
 func dockerTestDB(t *testing.T, enabled bool) *gorm.DB {
 	t.Helper()
 	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
-	if err != nil { t.Fatal(err) }
-	if err := db.Exec("CREATE TABLE system_settings (key text primary key, value text)").Error; err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("CREATE TABLE system_settings (key text primary key, value text)").Error; err != nil {
+		t.Fatal(err)
+	}
 	value := "false"
-	if enabled { value = "true" }
-	if err := db.Exec("INSERT INTO system_settings(key,value) VALUES(?,?)", "docker_integration_enabled", value).Error; err != nil { t.Fatal(err) }
+	if enabled {
+		value = "true"
+	}
+	if err := db.Exec("INSERT INTO system_settings(key,value) VALUES(?,?)", "docker_integration_enabled", value).Error; err != nil {
+		t.Fatal(err)
+	}
 	return db
 }
 
@@ -66,7 +78,55 @@ func TestDockerContainerIDValidation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	mock := &dockerMock{body: `{}`}
 	h := &DockerHandler{DB: dockerTestDB(t, true), Client: mock}
-	if _, err := h.inspectManaged("../../etc/passwd"); err == nil || len(mock.calls) != 0 {
+	if _, err := h.inspectManaged(context.Background(), "../../etc/passwd"); err == nil || len(mock.calls) != 0 {
 		t.Fatal("invalid IDs must be rejected before contacting Docker")
+	}
+}
+
+func TestDockerResponseOverflowIsRejected(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	mock := &dockerMock{body: strings.Repeat("a", int(dockerResponseLimit)+1)}
+	router := gin.New()
+	h := &DockerHandler{DB: dockerTestDB(t, true), Client: mock}
+	router.GET("/containers", h.ListContainers)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/containers", nil))
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("oversized engine response must fail instead of being silently truncated, got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDockerClientIsReusedAcrossRequests(t *testing.T) {
+	h := &DockerHandler{SocketPath: "/var/run/docker.sock"}
+	first, err := h.client()
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := h.client()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first != second {
+		t.Fatal("docker client must be created once, otherwise every request leaks idle unix connections")
+	}
+}
+
+type dockerContextMock struct{ ctxErr error }
+
+func (m *dockerContextMock) Do(req *http.Request) (*http.Response, error) {
+	m.ctxErr = req.Context().Err()
+	return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("{}")), Header: make(http.Header)}, nil
+}
+
+func TestDockerRequestPropagatesRequestContext(t *testing.T) {
+	mock := &dockerContextMock{}
+	h := &DockerHandler{DB: dockerTestDB(t, true), Client: mock}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, _, err := h.request(ctx, http.MethodGet, "/version"); err != nil {
+		t.Fatalf("mock request failed: %v", err)
+	}
+	if mock.ctxErr == nil {
+		t.Fatal("caller context was not propagated to the Docker request")
 	}
 }

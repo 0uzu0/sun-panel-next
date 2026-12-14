@@ -4,33 +4,47 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"github.com/0uzu0/sun-panel-next/backend/internal/database"
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
-type PublicDashboardHandler struct { DB *gorm.DB }
+type PublicDashboardHandler struct{ DB *gorm.DB }
+
 func (h *PublicDashboardHandler) Get(c *gin.Context) {
 	var setting database.SystemSetting
-	if err:=h.DB.Where("`key`=?","public_access_enabled").First(&setting).Error;err!=nil||!strings.EqualFold(setting.Value,"true"){
-		c.JSON(http.StatusNotFound,gin.H{"error":"public_access_disabled"});return
+	if err := h.DB.Where("`key`=?", "public_access_enabled").First(&setting).Error; err != nil || !strings.EqualFold(setting.Value, "true") {
+		c.JSON(http.StatusNotFound, gin.H{"error": "public_access_disabled"})
+		return
 	}
 	var groupIDs []uint
-	if err:=h.DB.Model(&database.DashboardCard{}).Where("is_public = ?",true).Distinct("group_id").Pluck("group_id",&groupIDs).Error;err!=nil{
-		c.JSON(http.StatusInternalServerError,gin.H{"error":"public_dashboard_load_failed"});return
+	if err := h.DB.Model(&database.DashboardCard{}).Where("is_public = ?", true).Distinct("group_id").Pluck("group_id", &groupIDs).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "public_dashboard_load_failed"})
+		return
 	}
-	if len(groupIDs)==0 { c.JSON(http.StatusOK,gin.H{"data":gin.H{"groups":[]any{}}});return }
+	if len(groupIDs) == 0 {
+		c.JSON(http.StatusOK, gin.H{"data": gin.H{"groups": []any{}}})
+		return
+	}
 	var groups []database.DashboardGroup
-	if err:=h.DB.Where("id IN ?",groupIDs).Order("sort_order asc, id asc").Find(&groups).Error;err!=nil{
-		c.JSON(http.StatusInternalServerError,gin.H{"error":"public_dashboard_load_failed"});return
+	if err := h.DB.Where("id IN ?", groupIDs).Order("sort_order asc, id asc").Find(&groups).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "public_dashboard_load_failed"})
+		return
 	}
-	out:=make([]gin.H,0,len(groups))
-	for _,group:=range groups{
+	out := make([]gin.H, 0, len(groups))
+	for _, group := range groups {
 		var cards []database.DashboardCard
-		if err:=h.DB.Where("group_id=? AND is_public=? AND url <> ''",group.ID,true).Order("sort_order asc,id asc").Find(&cards).Error;err!=nil{c.JSON(http.StatusInternalServerError,gin.H{"error":"public_dashboard_load_failed"});return}
-		safe:=make([]gin.H,0,len(cards))
-		for _,card:=range cards{safe=append(safe,gin.H{"title":card.Title,"url":card.URL,"description":card.Description,"icon":card.Icon,"size":card.Size})}
-		if len(safe)>0{out=append(out,gin.H{"title":group.Title,"cards":safe})}
+		if err := h.DB.Where("group_id=? AND is_public=? AND url <> ''", group.ID, true).Order("sort_order asc,id asc").Find(&cards).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "public_dashboard_load_failed"})
+			return
+		}
+		safe := make([]gin.H, 0, len(cards))
+		for _, card := range cards {
+			safe = append(safe, gin.H{"title": card.Title, "url": card.URL, "description": card.Description, "icon": card.Icon, "size": card.Size})
+		}
+		if len(safe) > 0 {
+			out = append(out, gin.H{"title": group.Title, "cards": safe})
+		}
 	}
-	c.JSON(http.StatusOK,gin.H{"data":gin.H{"groups":out}})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{"groups": out}})
 }

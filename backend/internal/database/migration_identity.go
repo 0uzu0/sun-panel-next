@@ -7,11 +7,11 @@ import (
 )
 
 type User struct {
-	ID           uint       `gorm:"primaryKey"`
-	Email        string     `gorm:"size:254;not null;uniqueIndex"`
-	DisplayName  string     `gorm:"size:100;not null"`
-	PasswordHash string     `gorm:"size:255;not null"`
-	Status       string     `gorm:"size:24;not null;default:active;index"`
+	ID           uint   `gorm:"primaryKey"`
+	Email        string `gorm:"size:254;not null;uniqueIndex"`
+	DisplayName  string `gorm:"size:100;not null"`
+	PasswordHash string `gorm:"size:255;not null"`
+	Status       string `gorm:"size:24;not null;default:active;index"`
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -37,8 +37,8 @@ type UserRole struct {
 }
 
 type RolePermission struct {
-	RoleID       uint   `gorm:"primaryKey"`
-	PermissionID uint   `gorm:"primaryKey"`
+	RoleID       uint `gorm:"primaryKey"`
+	PermissionID uint `gorm:"primaryKey"`
 }
 
 type UserSession struct {

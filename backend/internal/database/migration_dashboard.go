@@ -1,41 +1,45 @@
 package database
 
-import ("time"; "gorm.io/gorm")
+import (
+	"gorm.io/gorm"
+	"time"
+)
 
 type Dashboard struct {
- ID uint `json:"id" gorm:"primaryKey"`
- UserID uint `json:"user_id" gorm:"not null;uniqueIndex:idx_dashboard_user_name"`
- Name string `json:"name" gorm:"size:100;not null;uniqueIndex:idx_dashboard_user_name"`
- SortOrder int `json:"sort_order" gorm:"not null;default:0"`
- CreatedAt time.Time `json:"created_at"`
- UpdatedAt time.Time `json:"updated_at"`
- Groups []DashboardGroup `json:"groups" gorm:"foreignKey:DashboardID"`
+	ID        uint             `json:"id" gorm:"primaryKey"`
+	UserID    uint             `json:"user_id" gorm:"not null;uniqueIndex:idx_dashboard_user_name"`
+	Name      string           `json:"name" gorm:"size:100;not null;uniqueIndex:idx_dashboard_user_name"`
+	SortOrder int              `json:"sort_order" gorm:"not null;default:0"`
+	CreatedAt time.Time        `json:"created_at"`
+	UpdatedAt time.Time        `json:"updated_at"`
+	Groups    []DashboardGroup `json:"groups" gorm:"foreignKey:DashboardID"`
 }
 type DashboardGroup struct {
- ID uint `json:"id" gorm:"primaryKey"`
- DashboardID uint `json:"dashboard_id" gorm:"not null;index"`
- UserID uint `json:"user_id" gorm:"not null;index"`
- Title string `json:"title" gorm:"size:100;not null"`
- SortOrder int `json:"sort_order" gorm:"not null;default:0"`
- CreatedAt time.Time `json:"created_at"`
- UpdatedAt time.Time `json:"updated_at"`
- Cards []DashboardCard `json:"cards" gorm:"foreignKey:GroupID"`
+	ID          uint            `json:"id" gorm:"primaryKey"`
+	DashboardID uint            `json:"dashboard_id" gorm:"not null;index"`
+	UserID      uint            `json:"user_id" gorm:"not null;index"`
+	Title       string          `json:"title" gorm:"size:100;not null"`
+	SortOrder   int             `json:"sort_order" gorm:"not null;default:0"`
+	CreatedAt   time.Time       `json:"created_at"`
+	UpdatedAt   time.Time       `json:"updated_at"`
+	Cards       []DashboardCard `json:"cards" gorm:"foreignKey:GroupID"`
 }
 type DashboardCard struct {
- ID uint `json:"id" gorm:"primaryKey"`
- GroupID uint `json:"group_id" gorm:"not null;index"`
- UserID uint `json:"user_id" gorm:"not null;index"`
- Title string `json:"title" gorm:"size:120;not null"`
- URL string `json:"url" gorm:"size:2048"`
- Description string `json:"description" gorm:"size:500"`
- Icon string `json:"icon" gorm:"size:32"`
- Kind string `json:"kind" gorm:"size:24;not null;default:link"`
- Size string `json:"size" gorm:"size:8;not null;default:1x1"`
- SortOrder int `json:"sort_order" gorm:"not null;default:0"`
- IsPublic bool `json:"is_public" gorm:"not null;default:false;index"`
- CreatedAt time.Time `json:"created_at"`
- UpdatedAt time.Time `json:"updated_at"`
+	ID          uint      `json:"id" gorm:"primaryKey"`
+	GroupID     uint      `json:"group_id" gorm:"not null;index"`
+	UserID      uint      `json:"user_id" gorm:"not null;index"`
+	Title       string    `json:"title" gorm:"size:120;not null"`
+	URL         string    `json:"url" gorm:"size:2048"`
+	Description string    `json:"description" gorm:"size:500"`
+	Icon        string    `json:"icon" gorm:"size:32"`
+	Kind        string    `json:"kind" gorm:"size:24;not null;default:link"`
+	Size        string    `json:"size" gorm:"size:8;not null;default:1x1"`
+	SortOrder   int       `json:"sort_order" gorm:"not null;default:0"`
+	IsPublic    bool      `json:"is_public" gorm:"not null;default:false;index"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
 }
+
 func migrateDashboard(db *gorm.DB) error {
- return db.AutoMigrate(&Dashboard{}, &DashboardGroup{}, &DashboardCard{})
+	return db.AutoMigrate(&Dashboard{}, &DashboardGroup{}, &DashboardCard{})
 }

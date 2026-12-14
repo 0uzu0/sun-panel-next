@@ -3,7 +3,76 @@ export interface Card { id:number; group_id:number; title:string; url:string; de
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
 export interface Dashboard { id:number; name:string; groups:Group[] }
 export interface CardInput { title:string; url:string; description:string; icon:string; kind:'link'|'note'; size:'1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'; is_public:boolean }
-async function request<T>(path:string,init:RequestInit={}):Promise<T>{const r=await fetch('/api/v1'+path,{...init,credentials:'include',headers:{'Content-Type':'application/json',...(init.headers||{})}});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'请求失败')}if(r.status===204)return undefined as T;return (await r.json()).data as T}
+const API_BASE='/api/v1'
+const DEFAULT_TIMEOUT_MS=20000
+const UPLOAD_TIMEOUT_MS=120000
+/** 后端 RequestBodyLimit(12<<20)；超限时后端只会返回 400，因此在浏览器侧先拦截。 */
+const MAX_UPLOAD_BYTES=12*1024*1024
+
+export class ApiError extends Error {
+  readonly status:number
+  readonly code:string
+  constructor(message:string,status:number,code=''){super(message);this.name='ApiError';this.status=status;this.code=code}
+}
+
+const ERROR_MESSAGES:Record<string,string>={
+  unauthorized:'登录已过期，请重新登录',
+  invalid_credentials:'邮箱或密码错误',
+  invalid_bootstrap_token:'Bootstrap Token 无效',
+  current_password_invalid:'当前密码不正确',
+  invalid_password:'密码不符合要求',
+  permission_denied:'当前账户权限不足',
+  login_rate_limited:'尝试过于频繁，请稍后再试',
+  cross_origin_request:'请求被同源校验拦截',
+  public_access_disabled:'公开访问已关闭',
+  invalid_url:'网址无效，仅支持 http/https 链接',
+  setting_not_found:'未知的系统设置项',
+  managed_container_not_found:'未找到受控容器'
+}
+const MACHINE_CODE=/^[a-z0-9_.:-]+$/
+function messageForCode(code:string,status:number):string{
+  const mapped=ERROR_MESSAGES[code]
+  if(mapped)return mapped
+  if(status===413)return '上传内容超过大小限制'
+  if(status===429)return '请求过于频繁，请稍后再试'
+  if(status>=500)return '服务端错误，请稍后重试'
+  return code&&MACHINE_CODE.test(code)?'请求失败（'+code+'）':'请求失败'
+}
+/** 把任意抛出值转换成可展示的中文提示（网络错误、超时、后端错误码）。 */
+export function describeError(e:unknown):string{
+  if(e instanceof ApiError)return e.message
+  if(e instanceof DOMException&&e.name==='AbortError')return '请求超时，请稍后重试'
+  if(e instanceof TypeError&&/fetch/i.test(e.message))return '网络连接失败，请检查后端服务是否可达'
+  if(e instanceof Error&&e.message)return e.message
+  return '操作失败'
+}
+export function isAuthError(e:unknown):boolean{return e instanceof ApiError&&e.status===401}
+async function readJson(r:Response):Promise<unknown>{
+  const text=await r.text()
+  if(!text)return undefined
+  try{return JSON.parse(text)}catch{return undefined}
+}
+function errorFrom(r:Response,body:unknown):ApiError{
+  const code=body&&typeof body==='object'&&'error' in body?String((body as {error:unknown}).error):''
+  return new ApiError(messageForCode(code,r.status),r.status,code)
+}
+async function request<T>(path:string,init:RequestInit={},timeoutMs=DEFAULT_TIMEOUT_MS):Promise<T>{
+  const controller=new AbortController()
+  const timer=window.setTimeout(()=>controller.abort(),timeoutMs)
+  const external=init.signal
+  const forward=()=>controller.abort()
+  if(external){if(external.aborted)controller.abort();else external.addEventListener('abort',forward,{once:true})}
+  try{
+    const r=await fetch(API_BASE+path,{...init,credentials:'include',signal:controller.signal,headers:{Accept:'application/json','Content-Type':'application/json',...(init.headers||{})}})
+    const body=await readJson(r)
+    if(!r.ok)throw errorFrom(r,body)
+    if(r.status===204||body===undefined)return undefined as T
+    return (body as {data:T}).data
+  }finally{
+    window.clearTimeout(timer)
+    external?.removeEventListener('abort',forward)
+  }
+}
 const json=(method:string,body:unknown):RequestInit=>({method,body:JSON.stringify(body)})
 export const api={
  me:()=>request<{id:number;email:string;display_name:string;roles:string[];permissions:string[]}>('/auth/me'),
@@ -70,7 +139,18 @@ export const adminApi = {
  deleteRole:(id:number)=>request<void>('/admin/roles/'+id,{method:'DELETE'}),
  deleteMicroApp:(id:number)=>request<void>('/admin/micro-apps/'+id,{method:'DELETE'}),
  updateMicroApp:(id:number,enabled:boolean)=>request<void>('/admin/micro-apps/'+id,json('PATCH',{enabled})),
- uploadMicroApp:async(file:File)=>{const data=new FormData();data.append('package',file);const r=await fetch('/api/v1/admin/micro-apps',{method:'POST',credentials:'include',body:data});if(!r.ok){const b=await r.json().catch(()=>({}));throw new Error(b.error||'上传失败')}return (await r.json()).data as MicroApp},
+ uploadMicroApp:async(file:File)=>{
+  if(file.size>MAX_UPLOAD_BYTES)throw new ApiError('安装包不能超过 12 MB',413,'request_body_too_large')
+  const controller=new AbortController()
+  const timer=window.setTimeout(()=>controller.abort(),UPLOAD_TIMEOUT_MS)
+  try{
+   const data=new FormData();data.append('package',file)
+   const r=await fetch(API_BASE+'/admin/micro-apps',{method:'POST',credentials:'include',body:data,signal:controller.signal})
+   const body=await readJson(r)
+   if(!r.ok)throw errorFrom(r,body)
+   return (body as {data:MicroApp}).data
+  }finally{window.clearTimeout(timer)}
+ },
  dockerContainers:()=>request<DockerContainer[]>('/admin/docker/containers'),
  dockerImages:()=>request<Array<{id:string;repo_tags:string[];size:number;created:number}>>('/admin/docker/images'),
  dockerAction:(id:string,action:'start'|'stop'|'restart')=>request<void>('/admin/docker/containers/'+id+'/'+action,{method:'POST'}),

@@ -34,9 +34,24 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.5'
-      - name: Download dependencies
+      - name: Verify module files are reproducible
         working-directory: backend
-        run: go mod tidy
+        run: |
+          go mod download
+          go mod verify
+          go mod tidy
+          # A dirty diff means go.mod/go.sum in the repository do not match the sources.
+          git diff --exit-code -- go.mod go.sum
+      - name: Check formatting
+        working-directory: backend
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"; echo "$unformatted"; exit 1
+          fi
+      - name: Vet
+        working-directory: backend
+        run: go vet ./...
       - name: Test
         working-directory: backend
         run: go test ./...
@@ -54,7 +69,7 @@ jobs:
           node-version: '22'
       - name: Install
         working-directory: frontend
-        run: npm install
+        run: npm ci
       - name: Typecheck and build
         working-directory: frontend
         run: npm run build
@@ -70,7 +85,7 @@ jobs:
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config --quiet
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml -f docker-compose.mysql.yml config --quiet
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.sqlite.yml config --quiet
-          BOOTSTRAP_TOKEN=ci-bootstrap-token DB_MYSQL_PASSWORD=ci MYSQL_ROOT_PASSWORD=ci docker compose -f deploy/compose.yml config --quiet
+          BOOTSTRAP_TOKEN=ci-bootstrap-token APP_BASE_URL=http://localhost:8080 DB_MYSQL_PASSWORD=ci DB_MYSQL_ROOT_PASSWORD=ci docker compose -f deploy/compose.yml config --quiet
       - name: Verify Docker socket mount stays opt-in
         run: |
           # The socket is mounted only after uncommenting the line, so the rendered

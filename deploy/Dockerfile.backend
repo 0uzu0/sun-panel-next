@@ -1,16 +1,19 @@
 FROM golang:1.27.5-alpine AS build
 WORKDIR /src
 RUN apk add --no-cache gcc musl-dev
-COPY backend/go.mod ./
+COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
 RUN CGO_ENABLED=1 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
 
 FROM alpine:3.21
-RUN apk add --no-cache ca-certificates tzdata && addgroup -S app && adduser -S app -G app
+# UID/GID are pinned so the named volume keeps working across image rebuilds.
+RUN apk add --no-cache ca-certificates tzdata \
+    && addgroup -S -g 100 app \
+    && adduser -S -u 100 -G app app
 WORKDIR /app
 COPY --from=build /out/server /app/server
-RUN mkdir -p /app/data && chown -R app:app /app
+RUN mkdir -p /app/data && chown -R 100:100 /app
 USER app
 EXPOSE 3002
 VOLUME ["/app/data"]

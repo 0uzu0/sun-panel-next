@@ -17,6 +17,8 @@ services:
       APP_ENV: production
       APP_PORT: 3002
       APP_NAME: ${APP_NAME:-Sun-Panel Next}
+      # Set this to the URL you browse (scheme + host + port). Micro-app assets and their
+      # strict CSP are pinned to this origin, so a mismatch breaks micro-app rendering.
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3002}
       BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN, generate it with openssl rand -hex 32}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}

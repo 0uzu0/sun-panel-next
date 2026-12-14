@@ -17,22 +17,30 @@ import (
 
 func main() {
 	cfg, err := config.Load()
-	if err != nil { log.Fatal(err) }
+	if err != nil {
+		log.Fatal(err)
+	}
 	db, err := database.Open(cfg)
-	if err != nil { log.Fatal(err) }
+	if err != nil {
+		log.Fatal(err)
+	}
 	sqlDB, err := db.DB()
-	if err != nil { log.Fatal(err) }
+	if err != nil {
+		log.Fatal(err)
+	}
 	defer sqlDB.Close()
-	if err := database.Migrate(db); err != nil { log.Fatal(err) }
+	if err := database.Migrate(db); err != nil {
+		log.Fatal(err)
+	}
 
 	server := &http.Server{
-		Addr: ":" + cfg.AppPort,
-		Handler: httpapi.NewRouter(db, cfg),
+		Addr:              ":" + cfg.AppPort,
+		Handler:           httpapi.NewRouter(db, cfg),
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout: 15 * time.Second,
-		WriteTimeout: 30 * time.Second,
-		IdleTimeout: 60 * time.Second,
-		MaxHeaderBytes: 1 << 20,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
 	}
 	serverErrors := make(chan error, 1)
 	go func() { serverErrors <- server.ListenAndServe() }()
@@ -41,7 +49,9 @@ func main() {
 	defer stop()
 	select {
 	case err := <-serverErrors:
-		if err != nil && !errors.Is(err, http.ErrServerClosed) { log.Fatal(err) }
+		if err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatal(err)
+		}
 	case <-ctx.Done():
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

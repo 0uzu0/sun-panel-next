@@ -37,7 +37,12 @@ jobs:
       - name: Backend tests and build
         working-directory: backend
         run: |
+          go mod download
+          go mod verify
           go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          test -z "$(gofmt -l .)"
+          go vet ./...
           go test ./...
           go build ./cmd/server
       - uses: actions/setup-node@v4
@@ -46,7 +51,7 @@ jobs:
       - name: Frontend typecheck and build
         working-directory: frontend
         run: |
-          npm install
+          npm ci
           npm run build
       - name: Validate deployment files
         run: |

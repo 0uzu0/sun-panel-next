@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/0uzu0/sun-panel-next/backend/internal/config"
+	"github.com/gin-gonic/gin"
 )
 
 func TestLoginRateLimit(t *testing.T) {

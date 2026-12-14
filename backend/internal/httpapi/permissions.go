@@ -3,8 +3,8 @@ package httpapi
 import (
 	"net/http"
 
-	"github.com/gin-gonic/gin"
 	"github.com/0uzu0/sun-panel-next/backend/internal/database"
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 

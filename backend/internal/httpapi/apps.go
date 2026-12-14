@@ -2,13 +2,14 @@ package httpapi
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"runtime"
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
 	"github.com/0uzu0/sun-panel-next/backend/internal/database"
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
@@ -142,15 +143,15 @@ func (h *AppHandler) SystemStatus(c *gin.Context) {
 	runtime.ReadMemStats(&memory)
 	uptime := time.Since(h.started).Round(time.Second).String()
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{
-		"service": "sun-panel-next",
-		"status": "ok",
-		"uptime": uptime,
-		"go_version": runtime.Version(),
-		"goroutines": runtime.NumGoroutine(),
+		"service":            "sun-panel-next",
+		"status":             "ok",
+		"uptime":             uptime,
+		"go_version":         runtime.Version(),
+		"goroutines":         runtime.NumGoroutine(),
 		"memory_alloc_bytes": memory.Alloc,
-		"memory_sys_bytes": memory.Sys,
-		"host_metrics": collectHostMetrics(),
-		"timestamp": time.Now().UTC(),
+		"memory_sys_bytes":   memory.Sys,
+		"host_metrics":       collectHostMetrics(),
+		"timestamp":          time.Now().UTC(),
 	}})
 }
 
@@ -187,11 +188,20 @@ func (h *AppHandler) UpdateSetting(c *gin.Context) {
 	if input.Value {
 		value = "true"
 	}
-	setting := database.SystemSetting{Key: key, Value: value}
-	if err := h.DB.Model(&database.SystemSetting{}).Where("`key` = ?", key).Updates(map[string]any{"value": value, "updated_at": time.Now().UTC()}).Error; err != nil {
+	var setting database.SystemSetting
+	if err := h.DB.Where("`key` = ?", key).First(&setting).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "setting_not_found"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "setting_update_failed"})
 		return
 	}
+	if err := h.DB.Model(&setting).Updates(map[string]any{"value": value, "updated_at": time.Now().UTC()}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "setting_update_failed"})
+		return
+	}
+	setting.Value = value
 	_ = h.DB.Create(&database.AuditEvent{UserID: c.GetUint("user_id"), Action: "system.setting.update", Resource: key + "=" + value, IPAddress: c.ClientIP()}).Error
 	c.JSON(http.StatusOK, gin.H{"data": setting})
 }
