@@ -35,6 +35,18 @@ func migratePlatform(db *gorm.DB) error {
 	if err := db.AutoMigrate(&AppInstallation{}, &SystemSetting{}, &AuditEvent{}); err != nil {
 		return err
 	}
+	var permission Permission
+	if err := db.Where("code = ?", "system.read").FirstOrCreate(&permission, Permission{Code: "system.read", Description: "Read system runtime status"}).Error; err != nil {
+		return err
+	}
+	var admin Role
+	if err := db.Where("code = ?", "admin").First(&admin).Error; err != nil {
+		return err
+	}
+	link := RolePermission{RoleID: admin.ID, PermissionID: permission.ID}
+	if err := db.FirstOrCreate(&link, link).Error; err != nil {
+		return err
+	}
 	defaults := []SystemSetting{
 		{Key: "public_access_enabled", Value: "false"},
 		{Key: "docker_integration_enabled", Value: "false"},
