@@ -32,12 +32,26 @@ type DockerHandler struct {
 }
 
 type dockerContainerSummary struct {
-	ID      string            `json:"id"`
-	Names   []string          `json:"names"`
-	Image   string            `json:"image"`
-	State   string            `json:"state"`
-	Status  string            `json:"status"`
-	Labels  map[string]string `json:"labels"`
+	ID     string   `json:"id"`
+	Names  []string `json:"names"`
+	Image  string   `json:"image"`
+	State  string   `json:"state"`
+	Status string   `json:"status"`
+}
+type dockerContainerResponse struct {
+	ID string `json:"Id"`
+	Names []string `json:"Names"`
+	Image string `json:"Image"`
+	State string `json:"State"`
+	Status string `json:"Status"`
+	Labels map[string]string `json:"Labels"`
+}
+type dockerImageResponse struct {
+	ID string `json:"Id"`
+	RepoTags []string `json:"RepoTags"`
+	Size int64 `json:"Size"`
+	Created int64 `json:"Created"`
+	Labels map[string]string `json:"Labels"`
 }
 
 type dockerImageSummary struct {
@@ -105,7 +119,7 @@ func (h *DockerHandler) ListContainers(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_engine_unavailable"})
 		return
 	}
-	var all []dockerContainerSummary
+	var all []dockerContainerResponse
 	if err := json.Unmarshal(raw, &all); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_engine_invalid_response"})
 		return
@@ -113,7 +127,7 @@ func (h *DockerHandler) ListContainers(c *gin.Context) {
 	managed := make([]dockerContainerSummary, 0, len(all))
 	for _, item := range all {
 		if item.Labels[managedDockerLabel] == "true" {
-			managed = append(managed, item)
+			managed = append(managed, dockerContainerSummary{ID:item.ID, Names:item.Names, Image:item.Image, State:item.State, Status:item.Status})
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"data": managed})
@@ -142,7 +156,13 @@ func (h *DockerHandler) ContainerDetails(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": item})
+	c.JSON(http.StatusOK, gin.H{"data": gin.H{
+		"id": item["Id"], "name": item["Name"],
+		"created": item["Created"],
+		"image": nestedString(item, "Config", "Image"),
+		"state": nestedString(item, "State", "Status"),
+		"running": nestedBool(item, "State", "Running"),
+	}})
 }
 
 func (h *DockerHandler) ContainerAction(c *gin.Context) {
@@ -217,7 +237,7 @@ func (h *DockerHandler) ListImages(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_images_unavailable"})
 		return
 	}
-	var all []dockerImageSummary
+	var all []dockerImageResponse
 	if err := json.Unmarshal(raw, &all); err != nil {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_images_invalid_response"})
 		return
@@ -225,8 +245,29 @@ func (h *DockerHandler) ListImages(c *gin.Context) {
 	images := make([]dockerImageSummary, 0, len(all))
 	for _, item := range all {
 		if item.Labels[managedDockerLabel] == "true" {
-			images = append(images, item)
+			images = append(images, dockerImageSummary{ID:item.ID, RepoTags:item.RepoTags, Size:item.Size, Created:item.Created})
 		}
 	}
 	c.JSON(http.StatusOK, gin.H{"data": images})
+}
+
+func nestedString(value map[string]any, keys ...string) string {
+	current := any(value)
+	for _, key := range keys {
+		object, ok := current.(map[string]any)
+		if !ok { return "" }
+		current = object[key]
+	}
+	result, _ := current.(string)
+	return result
+}
+func nestedBool(value map[string]any, keys ...string) bool {
+	current := any(value)
+	for _, key := range keys {
+		object, ok := current.(map[string]any)
+		if !ok { return false }
+		current = object[key]
+	}
+	result, _ := current.(bool)
+	return result
 }
