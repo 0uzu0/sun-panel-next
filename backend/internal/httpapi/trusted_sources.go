@@ -14,7 +14,7 @@ import (
 )
 
 type TrustedSourceHandler struct { DB *gorm.DB }
-type trustedSourceInput struct { Name string `json:"name" binding:"required,min=1,max=120"`; URL string `json:"url" binding:"required,max=2048"` }
+type trustedSourceInput struct { Name string `json:"name" binding:"required,min=1,max=120"`; URL string `json:"url" binding:"required,max=512"` }
 
 func validateTrustedSource(raw string) (string,error) {
 	u,err:=url.ParseRequestURI(strings.TrimSpace(raw))
