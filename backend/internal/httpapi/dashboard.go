@@ -1,7 +1,6 @@
 package httpapi
 
 import (
- "net/http"
  "net/url"
  "strings"
  "github.com/gin-gonic/gin"
@@ -10,6 +9,7 @@ import (
 )
 type DashboardHandler struct{ DB *gorm.DB }
 type groupInput struct{ Title string `json:"title" binding:"required,min=1,max=100"` }
+type reorderInput struct { OrderedIDs []uint `json:"ordered_ids" binding:"required,min=1"` }
 type cardInput struct{
  Title string `json:"title" binding:"required,min=1,max=120"`
  URL string `json:"url" binding:"omitempty,max=2048"`
@@ -61,4 +61,33 @@ func(h *DashboardHandler)UpdateCard(c *gin.Context){
 }
 func(h *DashboardHandler)DeleteCard(c *gin.Context){
  r:=h.DB.Where("id = ? AND user_id = ?",c.Param("cardId"),c.GetUint("user_id")).Delete(&database.DashboardCard{});if r.Error!=nil{c.JSON(500,gin.H{"error":"card_delete_failed"});return};if r.RowsAffected==0{c.JSON(404,gin.H{"error":"card_not_found"});return};c.Status(204)
+}
+
+func (h *DashboardHandler) ReorderCards(c *gin.Context) {
+ var in reorderInput
+ if c.ShouldBindJSON(&in) != nil { c.JSON(400, gin.H{"error":"invalid_request"}); return }
+ uid:=c.GetUint("user_id"); groupID:=c.Param("id")
+ var group database.DashboardGroup
+ if h.DB.Where("id = ? AND user_id = ?",groupID,uid).First(&group).Error!=nil { c.JSON(404,gin.H{"error":"group_not_found"}); return }
+ var cards []database.DashboardCard
+ if err:=h.DB.Where("group_id = ? AND user_id = ?",group.ID,uid).Find(&cards).Error;err!=nil { c.JSON(500,gin.H{"error":"cards_load_failed"});return }
+ if len(cards)!=len(in.OrderedIDs) { c.JSON(400,gin.H{"error":"order_must_include_all_cards"});return }
+ allowed:=make(map[uint]bool,len(cards));for _,card:=range cards{allowed[card.ID]=true}
+ seen:=map[uint]bool{}
+ for _,id:=range in.OrderedIDs{if !allowed[id]||seen[id]{c.JSON(400,gin.H{"error":"invalid_card_order"});return};seen[id]=true}
+ err:=h.DB.Transaction(func(tx *gorm.DB)error{for i,id:=range in.OrderedIDs{if err:=tx.Model(&database.DashboardCard{}).Where("id = ? AND group_id = ? AND user_id = ?",id,group.ID,uid).Update("sort_order",i).Error;err!=nil{return err}};return nil})
+ if err!=nil{c.JSON(500,gin.H{"error":"card_reorder_failed"});return};c.Status(204)
+}
+func (h *DashboardHandler) ReorderGroups(c *gin.Context) {
+ var in reorderInput
+ if c.ShouldBindJSON(&in)!=nil { c.JSON(400,gin.H{"error":"invalid_request"});return }
+ uid:=c.GetUint("user_id");var d database.Dashboard
+ if h.DB.Where("user_id = ?",uid).First(&d).Error!=nil {c.JSON(404,gin.H{"error":"dashboard_not_found"});return}
+ var groups []database.DashboardGroup
+ if err:=h.DB.Where("dashboard_id = ? AND user_id = ?",d.ID,uid).Find(&groups).Error;err!=nil{c.JSON(500,gin.H{"error":"groups_load_failed"});return}
+ if len(groups)!=len(in.OrderedIDs){c.JSON(400,gin.H{"error":"order_must_include_all_groups"});return}
+ allowed:=map[uint]bool{};for _,g:=range groups{allowed[g.ID]=true};seen:=map[uint]bool{}
+ for _,id:=range in.OrderedIDs{if !allowed[id]||seen[id]{c.JSON(400,gin.H{"error":"invalid_group_order"});return};seen[id]=true}
+ err:=h.DB.Transaction(func(tx *gorm.DB)error{for i,id:=range in.OrderedIDs{if err:=tx.Model(&database.DashboardGroup{}).Where("id = ? AND dashboard_id = ? AND user_id = ?",id,d.ID,uid).Update("sort_order",i).Error;err!=nil{return err}};return nil})
+ if err!=nil{c.JSON(500,gin.H{"error":"group_reorder_failed"});return};c.Status(204)
 }

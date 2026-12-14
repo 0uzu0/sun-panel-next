@@ -35,6 +35,8 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PATCH("/dashboard/groups/:id", dashboard.UpdateGroup)
 	protected.DELETE("/dashboard/groups/:id", dashboard.DeleteGroup)
 	protected.POST("/dashboard/groups/:id/cards", dashboard.CreateCard)
+	protected.PATCH("/dashboard/groups/order", dashboard.ReorderGroups)
+	protected.PATCH("/dashboard/groups/:id/cards/order", dashboard.ReorderCards)
 	protected.PATCH("/dashboard/cards/:cardId", dashboard.UpdateCard)
 	protected.DELETE("/dashboard/cards/:cardId", dashboard.DeleteCard)
 	return r
