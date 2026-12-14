@@ -12,7 +12,7 @@ import (
 type PublicDashboardHandler struct { DB *gorm.DB }
 func (h *PublicDashboardHandler) Get(c *gin.Context) {
 	var setting database.SystemSetting
-	if err:=h.DB.Where("key=?","public_access_enabled").First(&setting).Error;err!=nil||!strings.EqualFold(setting.Value,"true"){
+	if err:=h.DB.Where("`key`=?","public_access_enabled").First(&setting).Error;err!=nil||!strings.EqualFold(setting.Value,"true"){
 		c.JSON(http.StatusNotFound,gin.H{"error":"public_access_disabled"});return
 	}
 	var groupIDs []uint
