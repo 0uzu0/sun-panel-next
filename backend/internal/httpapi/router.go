@@ -27,7 +27,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 		c.JSON(http.StatusOK, gin.H{"status":"ok","service":"sun-panel-next"})
 	})
 	auth := &AuthHandler{DB:db,Cfg:cfg}
-	group := r.Group("/api/v1/auth")
+	group := r.Group("/api/v1/auth",SameOriginGuard())
 	group.POST("/bootstrap",LoginRateLimit(5,15*time.Minute),auth.Bootstrap)
 	group.POST("/login",LoginRateLimit(10,15*time.Minute),auth.Login)
 	group.POST("/logout",auth.Logout)
@@ -56,7 +56,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PATCH("/apps/:key",apps.Update)
 	protected.GET("/system/status",RequirePermission(db,"system.read"),apps.SystemStatus)
 
-	admin:=r.Group("/api/v1/admin",RequireSession(db),RequirePermission(db,"system.admin"))
+	admin:=r.Group("/api/v1/admin",RequireSession(db),SameOriginGuard(),RequirePermission(db,"system.admin"))
 	admin.GET("/settings",apps.Settings)
 	admin.PUT("/settings/:key",apps.UpdateSetting)
 	users:=&UserManagementHandler{DB:db}
