@@ -41,7 +41,7 @@ func TestMySQLVersionedMigrations(t *testing.T) {
 	if !db.Migrator().HasTable(&MicroAppPackage{}) || !db.Migrator().HasTable(&QuickNote{}) {
 		t.Fatal("micro-app or notes table missing")
 	}
-	for _, column := range []string{"URL", "URLLAN", "URLWAN", "Note"} {
+	for _, column := range []string{"url", "url_lan", "url_wan", "note"} {
 		if !db.Migrator().HasColumn(&DashboardCard{}, column) {
 			t.Fatalf("dashboard card column %s was not created", column)
 		}
