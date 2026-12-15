@@ -2,7 +2,7 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue'
 import type {ComponentPublicInstance} from 'vue'
-import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,networkRulesApi,adminApi,describeError,isAuthError,ApiError,type TrustedSource,type Dashboard,type Group,type Card,type CardAddress,type CardInput,type AppEntry,type QuickNote,type MicroApp,type Appearance,type NetworkRule,type DockerContainer} from './api'
+import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,networkRulesApi,adminApi,describeError,isAuthError,ApiError,type TrustedSource,type Dashboard,type Group,type Card,type CardAddress,type CardInput,type CardSize,type MonitorWidget,type MonitorWidgetId,type AppEntry,type QuickNote,type MicroApp,type Appearance,type NetworkRule,type DockerContainer} from './api'
 import AdminPanel from './AdminPanel.vue'
 import PasswordPanel from './PasswordPanel.vue'
 import IconPicker from './components/IconPicker.vue'
@@ -32,6 +32,18 @@ const cardKind=ref<CardInput['kind']>('link')
 const cardAddresses=ref<CardAddress[]>([])
 const cardSize=ref<CardInput['size']>('1x1'),cardPublic=ref(false),target=ref<number|null>(null),editingCard=ref<number|null>(null)
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
+const CARD_SIZES:CardSize[]=['1x1','2x1','1x2','2x2','2x4','full']
+const MONITOR_SIZES:CardSize[]=['1x1','2x1','1x2','2x2','full']
+const MONITOR_IDS:MonitorWidgetId[]=['cpu','memory','disk']
+const draggedMonitor=ref<MonitorWidgetId|null>(null)
+function normalizeMonitorLayout(items?:MonitorWidget[]):MonitorWidget[]{
+  const saved=new Map((items||[]).map(item=>[item.id,item.size]))
+  return MONITOR_IDS.map(id=>{
+    const size=saved.get(id)
+    return {id,size:MONITOR_SIZES.includes(size as CardSize)?size as CardSize:'1x1'}
+  })
+}
+const monitorLayout=ref<MonitorWidget[]>(normalizeMonitorLayout())
 const endpointMode=ref<'auto'|'lan'|'wan'>(localStorage.getItem('sunpanel.endpoint')==='lan'?'lan':localStorage.getItem('sunpanel.endpoint')==='wan'?'wan':'auto')
 const privateNetwork=ref(false)
 const networkRules=ref<NetworkRule[]>([])
@@ -97,6 +109,13 @@ const cpuUsage=computed(()=>{const m=hostMetrics.value;if(!m||!m.cpu_count)retur
 const memoryUsage=computed(()=>{const m=hostMetrics.value;if(!m||!m.memory_total_bytes)return 0;return Math.round((1-m.memory_available_bytes/m.memory_total_bytes)*100)})
 const diskUsage=computed(()=>{const m=hostMetrics.value;if(!m||!m.disk_total_bytes)return 0;return Math.round((1-m.disk_available_bytes/m.disk_total_bytes)*100)})
 function toGB(bytes:number|undefined){return ((bytes||0)/1024/1024/1024).toFixed(1)}
+/** 系统状态卡片由本地布局驱动：顺序/尺寸来自当前用户的 dashboard.monitor_widgets。 */
+const monitorWidgets=computed(()=>monitorLayout.value.map(item=>{
+  const metrics=hostMetrics.value
+  if(item.id==='cpu')return {id:item.id,size:item.size,title:t('status.cpuShort'),value:cpuUsage.value+'%',percent:cpuUsage.value,detail:t('status.cores',{count:metrics?.cpu_count||0})}
+  if(item.id==='memory')return {id:item.id,size:item.size,title:t('status.memoryShort'),value:memoryUsage.value+'%',percent:memoryUsage.value,detail:`${toGB((metrics?.memory_total_bytes||0)-(metrics?.memory_available_bytes||0))} / ${toGB(metrics?.memory_total_bytes)} GB`}
+  return {id:item.id,size:item.size,title:t('status.diskShort'),value:diskUsage.value+'%',percent:diskUsage.value,detail:`${toGB((metrics?.disk_total_bytes||0)-(metrics?.disk_available_bytes||0))} / ${toGB(metrics?.disk_total_bytes)} GB`}
+}))
 function cardMatches(c:Card,keyword:string){
   if(!keyword)return true
   const hay=[c.title,c.description||'',c.note||'',resolveCardURL(c),...effectiveAddresses(c).flatMap(a=>[a.label||'',a.url||''])].join(' ').toLowerCase()
@@ -236,7 +255,7 @@ function iconSrc(icon:string):string{
   return ''
 }
 function closeDialogs(){showGroup.value=false;showCard.value=false;loginMode.value=false;forgotMode.value=false}
-async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board,rules]=await Promise.all([api.me(),api.dashboard(),networkRulesApi.list().catch(()=>[] as NetworkRule[])]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board;networkRules.value=rules;maybeLoadDocker();loadApps()}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
+async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board,rules]=await Promise.all([api.me(),api.dashboard(),networkRulesApi.list().catch(()=>[] as NetworkRule[])]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board;applyMonitorLayout(board);networkRules.value=rules;maybeLoadDocker();loadApps()}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
 async function loadApps(){const seq=++appsSeq;appsLoading.value=true;try{const [appList,microList,sourceList]=await Promise.all([api.apps(),microAppsApi.list(),trustedSourcesApi.list()]);if(seq!==appsSeq)return;apps.value=appList;microApps.value=microList;trustedSources.value=sourceList;const seeded:Record<number,Record<string,any>>={};for(const item of microList){if(item.installed)seeded[item.id]={...(item.settings_values||{})}}microSettings.value=seeded;if(appList.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(appList.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){if(seq===appsSeq)fail(e)}finally{if(seq===appsSeq)appsLoading.value=false}}
 async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){fail(e)}}
 async function addNote(){const title=noteTitle.value.trim(),content=noteContent.value.trim();if(!title||!content||notesBusy.value)return;notesBusy.value=true;try{await notesApi.create(title,content);noteTitle.value='';noteContent.value='';notesComposerOpen.value=false;await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
@@ -351,7 +370,7 @@ async function delCard(c:Card){if(!confirm(t('confirm.deleteCard',{name:c.title}
 async function delGroup(g:Group){if(!confirm(t('confirm.deleteGroup',{name:g.title})))return;try{await api.deleteGroup(g.id);dashboard.value=await api.dashboard()}catch(e){fail(e)}}
 async function renameGroup(g:Group){const value=prompt(t('prompt.renameGroup'),g.title);if(!value?.trim())return;try{await api.updateGroup(g.id,value.trim());dashboard.value=await api.dashboard()}catch(e){fail(e)}}
 function findCardGroup(cardId:number):Group|null{return dashboard.value?.groups.find(g=>g.cards?.some(c=>c.id===cardId))||null}
-async function reloadDashboard(){try{dashboard.value=await api.dashboard()}catch{/* 回滚刷新失败时保留本地视图，错误已提示 */}}
+async function reloadDashboard(){try{const board=await api.dashboard();dashboard.value=board;applyMonitorLayout(board)}catch{/* 回滚刷新失败时保留本地视图，错误已提示 */}}
 async function onCardDrop(group:Group,targetCard:Card){
   const cardId=draggedCard.value
   if(cardId===null||!dashboard.value||cardId===targetCard.id)return
@@ -383,6 +402,151 @@ async function onCardDropIntoGroup(group:Group){
   }catch(e){fail(e);await reloadDashboard()}
 }
 async function onGroupDrop(targetGroup:Group){if(draggedGroup.value===null||draggedGroup.value===targetGroup.id||!dashboard.value)return;const groups=[...dashboard.value.groups];const from=groups.findIndex(x=>x.id===draggedGroup.value),to=groups.findIndex(x=>x.id===targetGroup.id);if(from<0||to<0)return;const [moved]=groups.splice(from,1);groups.splice(to,0,moved);dashboard.value.groups=groups;draggedGroup.value=null;try{await api.reorderGroups(groups.map(x=>x.id))}catch(e){fail(e);await reloadDashboard()}}
+function applyMonitorLayout(board:Dashboard){
+  const layout=normalizeMonitorLayout(board.monitor_widgets)
+  monitorLayout.value=layout
+  board.monitor_widgets=layout.map(item=>({...item}))
+}
+function sizeLabel(size:CardSize):string{return size==='full'?t('field.sizeFull'):size.replace('x',' × ')}
+function sizeSpans(size:CardSize,cols:number):{cols:number;rows:number}{
+  if(size==='2x1')return {cols:2,rows:1}
+  if(size==='1x2')return {cols:1,rows:2}
+  if(size==='2x2')return {cols:2,rows:2}
+  if(size==='2x4')return {cols:2,rows:4}
+  if(size==='full')return {cols,rows:1}
+  return {cols:1,rows:1}
+}
+function sizeFromCells(cols:number,rows:number,gridCols:number,allowTall:boolean):CardSize{
+  if(cols>=gridCols)return 'full'
+  if(cols>=2)return rows>=3&&allowTall?'2x4':rows>=2?'2x2':'2x1'
+  return rows>=2?'1x2':'1x1'
+}
+function nextSize(size:CardSize,list:CardSize[]):CardSize{
+  const index=list.indexOf(size)
+  return list[(index+1)%list.length]
+}
+function setMonitorSize(id:MonitorWidgetId,size:CardSize){
+  monitorLayout.value=monitorLayout.value.map(item=>item.id===id?{...item,size}:item)
+}
+async function saveMonitorLayout(next:MonitorWidget[],previous:MonitorWidget[]){
+  monitorLayout.value=next
+  if(dashboard.value)dashboard.value.monitor_widgets=next.map(item=>({...item}))
+  try{
+    const saved=normalizeMonitorLayout((await api.saveMonitorLayout(next))?.monitor_widgets||next)
+    monitorLayout.value=saved
+    if(dashboard.value)dashboard.value.monitor_widgets=saved.map(item=>({...item}))
+    showToast(t('toast.layoutSaved'))
+  }catch(e){
+    monitorLayout.value=previous
+    if(dashboard.value)dashboard.value.monitor_widgets=previous.map(item=>({...item}))
+    fail(e);await reloadDashboard()
+  }
+}
+function cycleMonitorSize(id:MonitorWidgetId){
+  const current=monitorLayout.value.find(item=>item.id===id)
+  if(!current)return
+  const previous=monitorLayout.value.map(item=>({...item}))
+  const next=monitorLayout.value.map(item=>item.id===id?{...item,size:nextSize(item.size,MONITOR_SIZES)}:item)
+  void saveMonitorLayout(next,previous)
+}
+function moveMonitorWidget(index:number,delta:number){
+  const to=index+delta
+  if(to<0||to>=monitorLayout.value.length)return
+  const previous=monitorLayout.value.map(item=>({...item}))
+  const next=monitorLayout.value.map(item=>({...item}))
+  const [moved]=next.splice(index,1)
+  next.splice(to,0,moved)
+  void saveMonitorLayout(next,previous)
+}
+function onMonitorDrop(targetId:MonitorWidgetId){
+  const dragged=draggedMonitor.value
+  draggedMonitor.value=null
+  if(!dragged||dragged===targetId)return
+  const from=monitorLayout.value.findIndex(item=>item.id===dragged),to=monitorLayout.value.findIndex(item=>item.id===targetId)
+  if(from<0||to<0)return
+  const previous=monitorLayout.value.map(item=>({...item}))
+  const next=monitorLayout.value.map(item=>({...item}))
+  const [moved]=next.splice(from,1)
+  next.splice(to,0,moved)
+  void saveMonitorLayout(next,previous)
+}
+function startMonitorSizeDrag(event:PointerEvent,widget:{id:MonitorWidgetId;size:CardSize}){
+  const el=event.currentTarget as HTMLElement|null
+  const grid=el?.closest('.sun-monitor-grid') as HTMLElement|null
+  if(!grid)return
+  const origin=widget.size
+  const previous=monitorLayout.value.map(item=>({...item}))
+  beginSizePointerDrag(event,grid,origin,false,
+    size=>setMonitorSize(widget.id,size),
+    ()=>void saveMonitorLayout(monitorLayout.value.map(item=>({...item})),previous),
+    ()=>cycleMonitorSize(widget.id))
+}
+function startCardSizeDrag(event:PointerEvent,card:Card,group:Group){
+  const el=event.currentTarget as HTMLElement|null
+  const grid=el?.closest('.sun-grid') as HTMLElement|null
+  if(!grid)return
+  const origin=card.size
+  beginSizePointerDrag(event,grid,origin,true,
+    size=>{card.size=size},
+    size=>void saveCardSize(card,group,size,origin),
+    ()=>cycleCardSize(card,group))
+}
+function cycleCardSize(card:Card,group:Group){
+  const size=nextSize(card.size,CARD_SIZES)
+  void saveCardSize(card,group,size,card.size)
+}
+async function saveCardSize(card:Card,group:Group,size:CardSize,previous:CardSize){
+  card.size=size
+  try{
+    const input:CardInput={
+      title:card.title,url:card.url,url_lan:card.url_lan||'',url_wan:card.url_wan||'',
+      description:card.description||'',note:card.note||'',icon:card.icon||'↗',
+      kind:card.kind as CardInput['kind'],size,is_public:!!card.is_public,
+      addresses:card.kind==='link'?effectiveAddresses(card).map(address=>({label:address.label||'',scope:address.scope||'default',url:address.url||''})):[]
+    }
+    await api.saveCard(group.id,input,card.id)
+    showToast(t('toast.layoutSaved'))
+  }catch(e){
+    card.size=previous
+    fail(e);await reloadDashboard()
+  }
+}
+function beginSizePointerDrag(event:PointerEvent,grid:HTMLElement,origin:CardSize,allowTall:boolean,onPreview:(size:CardSize)=>void,onCommit:(size:CardSize)=>void,onCycle:()=>void){
+  if(event.isPrimary===false||(event.pointerType==='mouse'&&event.button!==0))return
+  const style=getComputedStyle(grid)
+  const tracks=style.gridTemplateColumns.split(/\s+/).filter(value=>value&&value!=='none')
+  const gridCols=Math.max(1,tracks.length)
+  const width=grid.getBoundingClientRect().width
+  const track=Number.parseFloat(tracks[0])||width/gridCols
+  const colGap=Number.parseFloat(style.columnGap)||18
+  const rowGap=Number.parseFloat(style.rowGap)||16
+  const start=sizeSpans(origin,gridCols)
+  const startX=event.clientX,startY=event.clientY
+  let last=origin,moved=false,done=false
+  const finish=(commit:boolean)=>{
+    if(done)return
+    done=true
+    window.removeEventListener('pointermove',move)
+    window.removeEventListener('pointerup',up)
+    window.removeEventListener('pointercancel',cancel)
+    if(!commit){onPreview(origin);return}
+    if(moved&&last!==origin)onCommit(last)
+    else if(!moved)onCycle()
+  }
+  const move=(e:PointerEvent)=>{
+    const dCols=Math.round((e.clientX-startX)/(track+colGap))
+    const dRows=Math.round((e.clientY-startY)/(Math.max(64,track)+rowGap))
+    const cols=Math.max(1,Math.min(gridCols,start.cols+dCols))
+    const rows=Math.max(1,Math.min(allowTall?4:2,start.rows+dRows))
+    const size=sizeFromCells(cols,rows,gridCols,allowTall)
+    if(size!==last){last=size;moved=true;onPreview(size)}
+  }
+  const up=()=>finish(true)
+  const cancel=()=>finish(false)
+  window.addEventListener('pointermove',move,{passive:true})
+  window.addEventListener('pointerup',up,{once:true})
+  window.addEventListener('pointercancel',cancel,{once:true})
+}
 onMounted(()=>{applyTheme();loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true);window.addEventListener('message',onMicroMessage)})
 onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true);window.removeEventListener('message',onMicroMessage);microFrames.clear()})
 </script>
@@ -409,7 +573,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       <section v-for="group in filteredPublicGroups" :key="group.title" class="sun-group">
         <div class="sun-group-head"><h2>{{group.title}}</h2></div>
         <div class="sun-grid">
-          <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
+          <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item" :class="'size-'+(card.size||'1x1')" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
             <span class="sun-card-shell">
               <span class="sun-card-icon"><img v-if="iconSrc(card.icon)" :src="iconSrc(card.icon)" alt=""><template v-else>{{card.icon||'↗'}}</template></span>
             </span>
@@ -448,24 +612,23 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       <section v-if="systemMonitorEnabled" class="sun-monitor">
         <div class="sun-monitor-head">
           <h2>{{t('apps.systemTitle')}}</h2>
-          <button type="button" :disabled="systemBusy" @click="loadSystemStatus">{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button>
+          <div class="sun-monitor-tools">
+            <span class="sun-monitor-hint">{{t('monitor.layoutHint')}}</span>
+            <button type="button" :disabled="systemBusy" @click="loadSystemStatus">{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button>
+          </div>
         </div>
         <p v-if="systemStatusError" class="sun-monitor-error">{{systemStatusError}}</p>
         <div v-else-if="systemStatus && hostMetrics" class="sun-monitor-grid">
-          <article class="sun-metric">
-            <div><span>{{t('status.cpuShort')}}</span><b>{{cpuUsage}}%</b></div>
-            <div class="sun-bar"><span :style="{width:cpuUsage+'%'}"></span></div>
-            <small>{{t('status.cores',{count:hostMetrics.cpu_count})}}</small>
-          </article>
-          <article class="sun-metric">
-            <div><span>{{t('status.memoryShort')}}</span><b>{{memoryUsage}}%</b></div>
-            <div class="sun-bar"><span :style="{width:memoryUsage+'%'}"></span></div>
-            <small>{{toGB(hostMetrics.memory_total_bytes-hostMetrics.memory_available_bytes)}} / {{toGB(hostMetrics.memory_total_bytes)}} GB</small>
-          </article>
-          <article class="sun-metric">
-            <div><span>{{t('status.diskShort')}}</span><b>{{diskUsage}}%</b></div>
-            <div class="sun-bar"><span :style="{width:diskUsage+'%'}"></span></div>
-            <small>{{toGB(hostMetrics.disk_total_bytes-hostMetrics.disk_available_bytes)}} / {{toGB(hostMetrics.disk_total_bytes)}} GB</small>
+          <article v-for="(w,index) in monitorWidgets" :key="w.id" class="sun-metric" :class="['m-size-'+w.size,{dragging:draggedMonitor===w.id}]" draggable="true" @dragstart.stop="draggedMonitor=w.id" @dragover.prevent @drop.stop="onMonitorDrop(w.id)" @dragend="draggedMonitor=null">
+            <span class="sun-metric-grip" aria-hidden="true" title="">⋮⋮</span>
+            <div class="sun-metric-actions">
+              <button type="button" :disabled="index===0" :title="t('monitor.movePrev')" :aria-label="t('monitor.movePrev')" @click.stop="moveMonitorWidget(index,-1)" @dragstart.stop.prevent>←</button>
+              <button type="button" :disabled="index===monitorWidgets.length-1" :title="t('monitor.moveNext')" :aria-label="t('monitor.moveNext')" @click.stop="moveMonitorWidget(index,1)" @dragstart.stop.prevent>→</button>
+            </div>
+            <div class="sun-metric-title"><span>{{w.title}}</span><b>{{w.value}}</b></div>
+            <div class="sun-bar"><span :style="{width:w.percent+'%'}"></span></div>
+            <small>{{w.detail}}</small>
+            <button type="button" class="sun-metric-resize" draggable="false" :title="t('monitor.resize',{size:sizeLabel(w.size)})" :aria-label="t('monitor.resize',{size:sizeLabel(w.size)})" @pointerdown.stop.prevent="startMonitorSizeDrag($event,w)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleMonitorSize(w.id)" @keydown.space.prevent.stop="cycleMonitorSize(w.id)">⤢</button>
           </article>
         </div>
         <p v-else-if="!systemBusy" class="sun-monitor-error">{{t('status.hint')}}</p>
@@ -500,13 +663,14 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             </div>
           </div>
           <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
-            <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="{'docker-card':c.kind==='docker'}" tabindex="0" role="link" draggable="true" :title="c.kind==='docker'?dockerSummary:resolveCardURL(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
+            <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'docker-card':c.kind==='docker'}]" tabindex="0" role="link" draggable="true" :title="c.kind==='docker'?dockerSummary:resolveCardURL(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
               <span class="sun-card-shell">
                 <span class="sun-card-icon"><img v-if="iconSrc(c.icon)" :src="iconSrc(c.icon)" alt=""><template v-else>{{c.icon||'↗'}}</template></span>
                 <span class="sun-card-actions">
                   <button type="button" :title="t('card.edit')" :aria-label="t('card.edit')" @click.stop="openEditCard(g.id,c)">✎</button>
                   <button type="button" :title="t('card.delete')" :aria-label="t('card.delete')" @click.stop="delCard(c)">×</button>
                 </span>
+                <button type="button" class="sun-card-resize" draggable="false" :title="t('card.resize',{size:sizeLabel(c.size)})" :aria-label="t('card.resize',{size:sizeLabel(c.size)})" @pointerdown.stop.prevent="startCardSizeDrag($event,c,g)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleCardSize(c,g)" @keydown.space.prevent.stop="cycleCardSize(c,g)">⤢</button>
               </span>
               <span class="sun-card-label">{{c.title}}</span>
             </article>
@@ -651,7 +815,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <div v-if="toast" class="toast" role="status">{{toast}}</div>
 <AdminPanel v-if="showAdmin" @close="showAdmin=false" @appearance-changed="loadAppearance" />
 <PasswordPanel v-if="showPassword" @close="showPassword=false" />
-<IconPicker v-if="iconPickerOpen" :model-value="cardIcon" :site-url="cardAddresses.find(a => a.url.trim())?.url.trim() || ''" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
+<IconPicker v-if="iconPickerOpen" :model-value="cardIcon" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
 <datalist id="scope-options"><option value="default"></option><option value="lan"></option><option value="wan"></option></datalist>
 <div v-if="showRules" class="modal-backdrop modal-top" @click.self="showRules=false">
 <form class="dialog dialog-wide" role="dialog" aria-modal="true" @submit.prevent="saveRules">

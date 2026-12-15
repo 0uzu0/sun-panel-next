@@ -6,13 +6,25 @@ import (
 )
 
 type Dashboard struct {
-	ID        uint             `json:"id" gorm:"primaryKey"`
-	UserID    uint             `json:"user_id" gorm:"not null;uniqueIndex:idx_dashboard_user_name"`
-	Name      string           `json:"name" gorm:"size:100;not null;uniqueIndex:idx_dashboard_user_name"`
-	SortOrder int              `json:"sort_order" gorm:"not null;default:0"`
-	CreatedAt time.Time        `json:"created_at"`
-	UpdatedAt time.Time        `json:"updated_at"`
-	Groups    []DashboardGroup `json:"groups" gorm:"foreignKey:DashboardID"`
+	ID        uint   `json:"id" gorm:"primaryKey"`
+	UserID    uint   `json:"user_id" gorm:"not null;uniqueIndex:idx_dashboard_user_name"`
+	Name      string `json:"name" gorm:"size:100;not null;uniqueIndex:idx_dashboard_user_name"`
+	SortOrder int    `json:"sort_order" gorm:"not null;default:0"`
+	// MonitorLayout stores the per-dashboard order and size of system monitor
+	// widgets as JSON. It is a user-owned layout preference, so it deliberately
+	// lives with the dashboard rather than in the global appearance settings.
+	MonitorLayout  string           `json:"-" gorm:"type:text"`
+	MonitorWidgets []MonitorWidget  `json:"monitor_widgets,omitempty" gorm:"-"`
+	CreatedAt      time.Time        `json:"created_at"`
+	UpdatedAt      time.Time        `json:"updated_at"`
+	Groups         []DashboardGroup `json:"groups" gorm:"foreignKey:DashboardID"`
+}
+
+// MonitorWidget is one persisted system monitor layout entry. Only the known
+// widget ids (cpu, memory, disk) and the same size presets as cards are valid.
+type MonitorWidget struct {
+	ID   string `json:"id"`
+	Size string `json:"size"`
 }
 type DashboardGroup struct {
 	ID          uint            `json:"id" gorm:"primaryKey"`

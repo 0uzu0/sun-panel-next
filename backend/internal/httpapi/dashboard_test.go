@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"encoding/json"
 	"github.com/0uzu0/sun-panel-next/backend/internal/database"
 	"github.com/gin-gonic/gin"
 	"github.com/glebarez/sqlite"
@@ -42,6 +43,8 @@ func callDashboard(t *testing.T, db *gorm.DB, uid uint, method, path, body strin
 		routePath = "/cards/:cardId"
 	case method == http.MethodPatch && strings.HasPrefix(path, "/groups/"):
 		routePath = "/groups/:id"
+	case method == http.MethodPatch && strings.HasPrefix(path, "/monitor-layout"):
+		routePath = "/monitor-layout"
 	}
 	r.Handle(method, routePath, func(c *gin.Context) { c.Set("user_id", uid); fn(c) })
 	req := httptest.NewRequest(method, path, bytes.NewBufferString(body))
@@ -66,6 +69,42 @@ func TestDashboardGetCreatesOwnedDefault(t *testing.T) {
 	db.Model(&database.Dashboard{}).Where("user_id = ?", 42).Count(&other)
 	if other != 0 {
 		t.Fatalf("unexpected dashboard for another user")
+	}
+}
+func TestMonitorLayoutUpdatePersistsAndValidates(t *testing.T) {
+	db := testDashboardDB(t)
+	h := &DashboardHandler{DB: db}
+	if w := callDashboard(t, db, 21, http.MethodGet, "/dashboard", "", h.Get); w.Code != http.StatusOK {
+		t.Fatalf("expected dashboard to be created, got %d: %s", w.Code, w.Body.String())
+	}
+	valid := `{"widgets":[{"id":"disk","size":"2x1"},{"id":"cpu","size":"2x2"},{"id":"memory","size":"full"}]}`
+	w := callDashboard(t, db, 21, http.MethodPatch, "/monitor-layout", valid, h.UpdateMonitorLayout)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	for _, body := range []string{
+		`{"widgets":[{"id":"cpu","size":"1x1"}]}`,
+		`{"widgets":[{"id":"cpu","size":"1x1"},{"id":"cpu","size":"1x1"},{"id":"disk","size":"1x1"}]}`,
+		`{"widgets":[{"id":"cpu","size":"1x1"},{"id":"memory","size":"9x9"},{"id":"disk","size":"1x1"}]}`,
+		`{"widgets":[{"id":"cpu","size":"1x1"},{"id":"memory","size":"2x4"},{"id":"disk","size":"1x1"}]}`,
+	} {
+		if w = callDashboard(t, db, 21, http.MethodPatch, "/monitor-layout", body, h.UpdateMonitorLayout); w.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for %s, got %d: %s", body, w.Code, w.Body.String())
+		}
+	}
+	w = callDashboard(t, db, 21, http.MethodGet, "/dashboard", "", h.Get)
+	var got struct {
+		Data struct {
+			Widgets []database.MonitorWidget `json:"monitor_widgets"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Data.Widgets) != 3 || got.Data.Widgets[0] != (database.MonitorWidget{ID: "disk", Size: "2x1"}) ||
+		got.Data.Widgets[1] != (database.MonitorWidget{ID: "cpu", Size: "2x2"}) ||
+		got.Data.Widgets[2] != (database.MonitorWidget{ID: "memory", Size: "full"}) {
+		t.Fatalf("unexpected persisted monitor layout: %+v", got.Data.Widgets)
 	}
 }
 func TestDashboardCardOwnershipAndURLValidation(t *testing.T) {

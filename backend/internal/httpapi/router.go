@@ -56,6 +56,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PATCH("/dashboard/groups/order", RequirePermission(db, "dashboard.write"), dashboard.ReorderGroups)
 	protected.PATCH("/dashboard/groups/:id/cards/order", RequirePermission(db, "dashboard.write"), dashboard.ReorderCards)
 	protected.PATCH("/dashboard/cards/:cardId", RequirePermission(db, "dashboard.write"), dashboard.UpdateCard)
+	protected.PATCH("/dashboard/monitor-layout", RequirePermission(db, "dashboard.write"), dashboard.UpdateMonitorLayout)
 	protected.PATCH("/dashboard/cards/:cardId/move", RequirePermission(db, "dashboard.write"), dashboard.MoveCard)
 	protected.DELETE("/dashboard/cards/:cardId", RequirePermission(db, "dashboard.write"), dashboard.DeleteCard)
 	networkRules := &NetworkRulesHandler{DB: db}
@@ -71,7 +72,6 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.GET("/system/status", RequirePermission(db, "system.read"), apps.SystemStatus)
 	r.GET("/api/v1/public/settings", PublicRateLimit(120, time.Minute), apps.PublicSettings)
 	protected.POST("/uploads/icons", icons.Upload)
-	protected.POST("/icons/fetch", icons.Fetch)
 	protected.GET("/icons", icons.List)
 	protected.DELETE("/icons", icons.Delete)
 	importer := NewImportHandler(db)

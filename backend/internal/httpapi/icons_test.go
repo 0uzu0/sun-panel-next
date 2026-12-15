@@ -56,7 +56,6 @@ func newIconTestEnv(t *testing.T) *iconTestEnv {
 	handler := &IconHandler{DB: db, StorageDir: dir}
 	engine := gin.New()
 	engine.POST("/api/v1/uploads/icons", iconTestAuth(), handler.Upload)
-	engine.POST("/api/v1/icons/fetch", iconTestAuth(), handler.Fetch)
 	engine.GET("/api/v1/uploads/icons/:name", handler.Serve)
 	engine.GET("/api/v1/icons", iconTestAuth(), handler.List)
 	engine.DELETE("/api/v1/icons", iconTestAuth(), handler.Delete)

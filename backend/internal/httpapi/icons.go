@@ -55,10 +55,6 @@ var (
 type IconHandler struct {
 	DB         *gorm.DB
 	StorageDir string
-	// FetchClient overrides the guarded HTTP client used to discover site
-	// icons. Tests inject a client that can reach their loopback server; the
-	// production path always builds the guarded client in icon_fetch.go.
-	FetchClient *http.Client
 }
 
 type iconUploadResponse struct {

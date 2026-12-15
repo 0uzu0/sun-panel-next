@@ -1,9 +1,12 @@
 
 export interface CardAddress { label:string; scope:string; url:string }
-export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:string; sort_order:number; is_public:boolean; addresses?:CardAddress[] }
+export type CardSize='1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'
+export type MonitorWidgetId='cpu'|'memory'|'disk'
+export interface MonitorWidget { id:MonitorWidgetId; size:CardSize }
+export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:CardSize; sort_order:number; is_public:boolean; addresses?:CardAddress[] }
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
-export interface Dashboard { id:number; name:string; groups:Group[] }
-export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'|'docker'; size:'1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'; is_public:boolean; addresses?:CardAddress[] }
+export interface Dashboard { id:number; name:string; groups:Group[]; monitor_widgets?:MonitorWidget[] }
+export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'|'docker'; size:CardSize; is_public:boolean; addresses?:CardAddress[] }
 const API_BASE='/api/v1'
 const DEFAULT_TIMEOUT_MS=20000
 const UPLOAD_TIMEOUT_MS=120000
@@ -42,12 +45,6 @@ const ERROR_MESSAGES:Record<string,string>={
   docker_container_not_found:'未找到 Docker 容器',
   network_rules_load_failed:'加载网络规则失败',
   network_rules_save_failed:'保存网络规则失败',
-  invalid_icon_fetch_request:'请输入要获取图标的网站地址',
-  invalid_icon_url:'请输入有效的网站地址（仅支持 http/https）',
-  icon_fetch_blocked:'该地址指向本机或保留地址，无法自动获取图标',
-  icon_fetch_timeout:'获取网站图标超时，请稍后重试',
-  icon_fetch_failed:'获取网站图标失败，请确认网站可访问',
-  icon_not_found:'未在网站上找到可用图标',
   svg_not_allowed:'出于安全原因不接受 SVG 图标',
   unsupported_icon_type:'仅支持 PNG、JPEG、WebP、GIF 或 ICO 图标',
   icon_too_large:'图标不能超过 512 KB',
@@ -115,6 +112,7 @@ export const api={
  deleteCard:(id:number)=>request<void>('/dashboard/cards/'+id,{method:'DELETE'}),
  reorderCards:(groupId:number,ids:number[])=>request<void>('/dashboard/groups/'+groupId+'/cards/order',json('PATCH',{ordered_ids:ids})),
  moveCard:(cardId:number,groupId:number,position:number)=>request<void>('/dashboard/cards/'+cardId+'/move',json('PATCH',{group_id:groupId,position})),
+ saveMonitorLayout:(widgets:MonitorWidget[])=>request<{monitor_widgets:MonitorWidget[]}>('/dashboard/monitor-layout',json('PATCH',{widgets})),
  apps:()=>request<AppEntry[]>('/apps'),
  installApp:(key:string)=>request('/apps/'+key+'/install',json('POST',{})),
  uninstallApp:(key:string)=>request<void>('/apps/'+key,{method:'DELETE'}),
@@ -230,7 +228,6 @@ export const iconsApi = {
       return body as IconUploaded
     }finally{window.clearTimeout(timer)}
   },
-  fetchSite:(url:string)=>request<IconUploaded>('/icons/fetch',json('POST',{url})),
   remove:(hashes:string[])=>request<{deleted:number}>('/icons',json('DELETE',{hashes}))
 }
 

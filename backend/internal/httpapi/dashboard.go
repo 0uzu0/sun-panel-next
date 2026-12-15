@@ -179,6 +179,7 @@ func (h *DashboardHandler) Get(c *gin.Context) {
 			card.Addresses = legacyCardAddresses(card)
 		}
 	}
+	d.MonitorWidgets = parseMonitorWidgets(d.MonitorLayout)
 	c.JSON(200, gin.H{"data": d})
 }
 func (h *DashboardHandler) CreateGroup(c *gin.Context) {

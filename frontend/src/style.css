@@ -1643,6 +1643,17 @@ body {
   margin: 0 8px 16px;
 }
 
+.sun-monitor-tools {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.sun-monitor-hint {
+  color: rgba(255, 255, 255, 0.55);
+  font-size: 11px;
+}
+
 .sun-monitor-head h2,
 .sun-group-head h2 {
   font-size: 20px;
@@ -1670,7 +1681,9 @@ body {
 .sun-monitor-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(108px, auto);
   gap: 14px;
+  align-items: stretch;
 }
 
 .sun-notes {
@@ -1796,13 +1809,118 @@ body {
 }
 
 .sun-metric {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  min-height: 108px;
   padding: 16px 18px;
   border-radius: 16px;
   background: rgba(42, 42, 42, 0.42);
   backdrop-filter: blur(4px);
+  cursor: grab;
+  transition: opacity 0.15s, box-shadow 0.15s;
 }
 
-.sun-metric > div:first-child {
+.sun-metric:hover,
+.sun-metric:focus-within {
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.18) inset;
+}
+
+.sun-metric.dragging {
+  opacity: 0.45;
+  cursor: grabbing;
+}
+
+.sun-metric.m-size-2x1 {
+  grid-column: span 2;
+}
+
+.sun-metric.m-size-1x2 {
+  grid-row: span 2;
+}
+
+.sun-metric.m-size-2x2 {
+  grid-column: span 2;
+  grid-row: span 2;
+}
+
+.sun-metric.m-size-full {
+  grid-column: 1 / -1;
+}
+
+.sun-metric-grip {
+  position: absolute;
+  top: 7px;
+  left: 10px;
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 10px;
+  line-height: 1;
+  letter-spacing: -2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.sun-metric:hover .sun-metric-grip,
+.sun-metric:focus-within .sun-metric-grip {
+  opacity: 1;
+}
+
+.sun-metric-actions {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.sun-metric:hover .sun-metric-actions,
+.sun-metric:focus-within .sun-metric-actions {
+  opacity: 1;
+}
+
+.sun-metric-actions button,
+.sun-metric-resize {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(10, 14, 22, 0.78);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sun-metric-actions button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.sun-metric-resize {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+  transition: opacity 0.15s;
+}
+
+.sun-metric:hover .sun-metric-resize,
+.sun-metric:focus-within .sun-metric-resize {
+  opacity: 1;
+}
+
+.sun-metric-title {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
@@ -1960,6 +2078,90 @@ body {
   background: rgba(10, 14, 22, 0.82);
   color: #fff;
   font-size: 11px;
+}
+
+.sun-card-item.size-2x1,
+.sun-card-item.size-2x2,
+.sun-card-item.size-2x4,
+.sun-card-item.size-full {
+  width: 100%;
+  justify-self: stretch;
+}
+
+.sun-card-item.size-2x1 .sun-card-shell,
+.sun-card-item.size-full .sun-card-shell {
+  width: 100%;
+  height: 70px;
+  border-radius: 22px;
+}
+
+.sun-card-item.size-2x1 .sun-card-label,
+.sun-card-item.size-full .sun-card-label {
+  max-width: 100%;
+}
+
+.sun-card-item.size-1x2 .sun-card-shell {
+  flex: 1 1 auto;
+  width: 70px;
+  height: auto;
+  min-height: 220px;
+  border-radius: 24px;
+}
+
+.sun-card-item.size-2x2 .sun-card-shell,
+.sun-card-item.size-2x4 .sun-card-shell {
+  flex: 1 1 auto;
+  width: 100%;
+  height: auto;
+  min-height: 220px;
+  border-radius: 26px;
+}
+
+.sun-card-item.size-2x4 {
+  grid-row: span 4;
+  min-height: 620px;
+}
+
+.sun-card-item.size-2x2 .sun-card-icon img,
+.sun-card-item.size-2x4 .sun-card-icon img {
+  width: 64px;
+  height: 64px;
+}
+
+.sun-card-item.size-2x2 .sun-card-icon,
+.sun-card-item.size-2x4 .sun-card-icon {
+  font-size: 48px;
+}
+
+.sun-card-item.size-2x2 .sun-card-label,
+.sun-card-item.size-2x4 .sun-card-label {
+  max-width: 100%;
+}
+
+.sun-card-resize {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(10, 14, 22, 0.85);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1;
+  opacity: 0;
+  cursor: nwse-resize;
+  touch-action: none;
+  transition: opacity 0.15s;
+}
+
+.sun-card-item:hover .sun-card-resize,
+.sun-card-item:focus-within .sun-card-resize {
+  opacity: 1;
 }
 
 .sun-add-card {
@@ -2330,9 +2532,22 @@ body {
   .sun-logo { font-size: 24px; }
   .sun-clock strong { font-size: 28px; }
   .sun-monitor-grid { grid-template-columns: 1fr; }
+  .sun-metric.m-size-2x1,
+  .sun-metric.m-size-2x2 { grid-column: span 1; }
   .sun-apps-layer { padding: 10px; }
   .sun-apps-body { grid-template-columns: 1fr; }
   .sun-apps-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
   .sun-apps-nav-spacer { display: none; }
   .sun-apps-content .apps-grid { grid-template-columns: 1fr; }
+}
+
+@media (hover: none) {
+  .sun-card-resize,
+  .sun-metric-resize,
+  .sun-metric-actions,
+  .sun-metric-grip,
+  .sun-group-tools,
+  .sun-card-actions {
+    opacity: 1;
+  }
 }
