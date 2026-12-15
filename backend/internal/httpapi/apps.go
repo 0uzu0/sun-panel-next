@@ -192,11 +192,11 @@ type settingDefinition struct {
 }
 
 var settingDefinitions = map[string]settingDefinition{
-	"public_access_enabled":      {kind: settingKindBool},
-	"micro_app_upload_enabled":   {kind: settingKindBool},
-	"site_title":                 {kind: settingKindString, public: true, defaultValue: defaultSiteTitle},
-	"wallpaper_type":             {kind: settingKindString, public: true, defaultValue: "none"},
-	"wallpaper_url":              {kind: settingKindString, public: true, defaultValue: ""},
+	"public_access_enabled":    {kind: settingKindBool},
+	"micro_app_upload_enabled": {kind: settingKindBool},
+	"site_title":               {kind: settingKindString, public: true, defaultValue: defaultSiteTitle},
+	"wallpaper_type":           {kind: settingKindString, public: true, defaultValue: "none"},
+	"wallpaper_url":            {kind: settingKindString, public: true, defaultValue: ""},
 }
 
 var gradientWallpaperPresets = map[string]bool{
