@@ -115,26 +115,26 @@ type microAppManifest struct {
 	Settings        []microAppSettingSpec `json:"settings"`
 }
 type microAppOutput struct {
-	ID                  uint                  `json:"id"`
-	Key                 string                `json:"key"`
-	Name                string                `json:"name"`
-	Version             string                `json:"version"`
-	Description         string                `json:"description"`
-	SHA256              string                `json:"sha256"`
-	Enabled             bool                  `json:"enabled"`
-	Installed           bool                  `json:"installed"`
-	InstallationEnabled bool                  `json:"installation_enabled"`
-	CreatedAt           time.Time             `json:"created_at"`
-	Size                string                `json:"size"`
-	Entry               string                `json:"entry"`
-	Icon                string                `json:"icon"`
-	Author              string                `json:"author"`
-	Homepage            string                `json:"homepage"`
-	Permissions         []string              `json:"permissions"`
-	ManifestVersion     int                   `json:"manifest_version"`
-	Forms               []string              `json:"forms"`
-	Sizes               []string              `json:"sizes"`
-	Settings            []microAppSettingSpec `json:"settings"`
+	ID                  uint                       `json:"id"`
+	Key                 string                     `json:"key"`
+	Name                string                     `json:"name"`
+	Version             string                     `json:"version"`
+	Description         string                     `json:"description"`
+	SHA256              string                     `json:"sha256"`
+	Enabled             bool                       `json:"enabled"`
+	Installed           bool                       `json:"installed"`
+	InstallationEnabled bool                       `json:"installation_enabled"`
+	CreatedAt           time.Time                  `json:"created_at"`
+	Size                string                     `json:"size"`
+	Entry               string                     `json:"entry"`
+	Icon                string                     `json:"icon"`
+	Author              string                     `json:"author"`
+	Homepage            string                     `json:"homepage"`
+	Permissions         []string                   `json:"permissions"`
+	ManifestVersion     int                        `json:"manifest_version"`
+	Forms               []string                   `json:"forms"`
+	Sizes               []string                   `json:"sizes"`
+	Settings            []microAppSettingSpec      `json:"settings"`
 	SettingsValues      map[string]json.RawMessage `json:"settings_values,omitempty"`
 }
 

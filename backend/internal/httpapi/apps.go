@@ -175,9 +175,9 @@ type settingInput struct {
 // settingBoolKeys toggle features and are stored as the literal strings
 // "true"/"false".
 var settingBoolKeys = map[string]bool{
-	"public_access_enabled":     true,
+	"public_access_enabled":      true,
 	"docker_integration_enabled": true,
-	"micro_app_upload_enabled":  true,
+	"micro_app_upload_enabled":   true,
 }
 
 // settingStringKeys are validated free-form appearance values.

@@ -176,7 +176,9 @@ func (h *IconHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "icon_save_failed"})
 		return
 	}
-	if !auditOK(c, h.DB, "icon.upload", hash) { return }
+	if !auditOK(c, h.DB, "icon.upload", hash) {
+		return
+	}
 	c.JSON(http.StatusCreated, iconUploadResponse{
 		Hash: asset.Hash, URL: iconAssetURL(asset.Hash, asset.Ext),
 		Name: asset.Name, Size: asset.Size,
@@ -316,7 +318,9 @@ func (h *IconHandler) Delete(c *gin.Context) {
 	for _, asset := range assets {
 		_ = os.Remove(h.iconPath(asset))
 	}
-	if !auditOK(c, h.DB, "icon.delete", strconv.Itoa(len(assets))+" icon") { return }
+	if !auditOK(c, h.DB, "icon.delete", strconv.Itoa(len(assets))+" icon") {
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"deleted": len(assets)})
 }
 

@@ -38,9 +38,9 @@ type MicroAppPackage struct {
 }
 
 type MicroAppInstallation struct {
-	ID        uint      `gorm:"primaryKey" json:"id"`
-	UserID    uint      `gorm:"not null;uniqueIndex:idx_user_micro_app" json:"user_id"`
-	PackageID uint      `gorm:"not null;uniqueIndex:idx_user_micro_app" json:"package_id"`
+	ID        uint `gorm:"primaryKey" json:"id"`
+	UserID    uint `gorm:"not null;uniqueIndex:idx_user_micro_app" json:"user_id"`
+	PackageID uint `gorm:"not null;uniqueIndex:idx_user_micro_app" json:"package_id"`
 	// Settings holds the per-user overrides of the manifest v2 settings schema
 	// as a JSON object keyed by setting key. Defaults live in the package
 	// manifest, so an empty value means "use the defaults".

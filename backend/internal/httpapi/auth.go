@@ -162,7 +162,9 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "password_change_failed"})
 		return
 	}
-	if !auditOK(c, h.DB, "auth.password.change", "user") { return }
+	if !auditOK(c, h.DB, "auth.password.change", "user") {
+		return
+	}
 	c.Status(http.StatusNoContent)
 }
 
