@@ -32,13 +32,21 @@ func TestMySQLVersionedMigrations(t *testing.T) {
 	if err := db.Model(&SchemaMigration{}).Count(&count).Error; err != nil {
 		t.Fatal(err)
 	}
-	if count != 8 {
-		t.Fatalf("migration ledger has %d entries, want 8", count)
+	if want := int64(len(schemaMigrations)); count != want {
+		t.Fatalf("migration ledger has %d entries, want %d", count, want)
 	}
 	if !db.Migrator().HasColumn(&DashboardCard{}, "IsPublic") {
 		t.Fatal("public card column was not created")
 	}
 	if !db.Migrator().HasTable(&MicroAppPackage{}) || !db.Migrator().HasTable(&QuickNote{}) {
 		t.Fatal("micro-app or notes table missing")
+	}
+	for _, column := range []string{"URL", "URLLAN", "URLWAN", "Note"} {
+		if !db.Migrator().HasColumn(&DashboardCard{}, column) {
+			t.Fatalf("dashboard card column %s was not created", column)
+		}
+	}
+	if !db.Migrator().HasTable(&ShareLink{}) || !db.Migrator().HasTable(&IconAsset{}) {
+		t.Fatal("share-link or icon-asset table missing")
 	}
 }

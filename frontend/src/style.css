@@ -49,6 +49,8 @@
   /* 品牌色 */
   --accent: #2f6bff;
   --accent-text: #91adff;
+  --accent-icon: #b9ccff;
+  --accent-action: #6f91df;
   --accent-muted: #7794c2;
   --accent-contrast: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 20%, transparent);
@@ -64,7 +66,7 @@
   --shadow-lg: 0 18px 40px rgba(0, 0, 0, 0.6);
   --card-gradient: linear-gradient(145deg, #1c2b64e0, #131f31e0);
   --panel-gradient: linear-gradient(145deg, #172641e8, #111d30e8);
-  --card-hover-border: color-mix(in srgb, var(--accent) 47%, transparent);
+  --card-hover-border: color-mix(in srgb, var(--accent-text) 47%, transparent);
 }
 
 /* -------------------------------------------------------------------------
@@ -100,6 +102,8 @@
 
   --accent: #2f6bff;
   --accent-text: #2f6bff;
+  --accent-icon: #2f6bff;
+  --accent-action: #2f6bff;
   --accent-muted: #4a6fa5;
   --accent-contrast: #ffffff;
   --accent-soft: color-mix(in srgb, var(--accent) 12%, transparent);
@@ -326,7 +330,7 @@ body {
   border-radius: 13px;
   display: grid;
   place-items: center;
-  color: var(--accent-text);
+  color: var(--accent-icon);
   background: var(--accent-soft);
   font-size: 19px;
 }
@@ -603,7 +607,7 @@ body {
   place-items: center;
   overflow: hidden;
   background: var(--accent-soft);
-  color: var(--accent-text);
+  color: var(--accent-icon);
   font-size: 17px;
 }
 
@@ -704,7 +708,7 @@ body {
   border: 0;
   border-radius: 9px;
   padding: 8px 12px;
-  background: var(--accent);
+  background: var(--accent-action);
   color: var(--accent-contrast);
   font-size: 11px;
   cursor: pointer;
@@ -1026,6 +1030,7 @@ body {
   color: var(--accent-text);
   background: transparent;
   cursor: pointer;
+  white-space: nowrap;
 }
 
 .endpoint-toggle button:hover {
@@ -1222,5 +1227,72 @@ body {
   .link-card:hover {
     transition: none;
     transform: none;
+  }
+}
+
+/* -------------------------------------------------------------------------
+   15. 顶栏工具（语言 / 主题）与数据导入
+   ------------------------------------------------------------------------- */
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  margin-right: 6px;
+}
+
+.lang-toggle,
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--tint);
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.16s ease, border-color 0.16s ease, background 0.16s ease;
+}
+
+.lang-toggle:hover,
+.theme-toggle:hover {
+  color: var(--text-strong);
+  border-color: var(--accent);
+  background: var(--tint-strong);
+}
+
+.import-textarea {
+  width: 100%;
+  min-height: 160px;
+  padding: 12px 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--bg-input);
+  color: var(--text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  resize: vertical;
+}
+
+.import-textarea:focus {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+@media (max-width: 640px) {
+  .topbar-tools {
+    gap: 6px;
+  }
+
+  .lang-toggle,
+  .theme-toggle {
+    height: 30px;
+    padding: 0 9px;
+    font-size: 11px;
   }
 }
