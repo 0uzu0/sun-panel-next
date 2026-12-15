@@ -2,6 +2,27 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。版本号的唯一来源是仓库根目录的 [`VERSION`](VERSION)，发布标签为 `vX.Y.Z`。
 
+## [未发布]
+
+### 移除
+
+- **Docker 集成整体下线**：删除 `/api/v1/admin/docker/*` 全部接口、`docker_integration_enabled` 系统开关、`DOCKER_SOCKET_PATH`/`DOCKER_GID` 配置、容器卡片类型（`kind=docker`）、前端容器管理页以及镜像入口脚本的降权逻辑；`docker-compose.yml`、`docker-compose.sqlite.yml`、`docker-compose.mysql.yml` 与 `deploy/compose.yml` 不再挂载 `/var/run/docker.sock`，`.env.example` 同步删除相关变量。迁移 18 `remove_docker_integration` 会把已有容器卡片转换为私有文本卡片并保留标题、图标与备注。
+- **反向代理相关配置**：移除 `TRUSTED_PROXIES` 与 Gin 的可信代理设置，服务端只使用直连对端地址，不再解析 `X-Forwarded-For` 等客户端伪造的转发头。
+
+### 新增
+
+- **统一的「系统管理」面板**：工作台右下角入口打开同一个面板，左侧导航分为「个人与设置」「应用」「系统设置」「用户与角色」「数据导入」（后三项仅管理员可见）；个人设置内可直接修改本机密码，应用分区统一管理内置应用与微应用（安装、启停、设置、预览、发布与可信来源）。
+- **SQLite 一体化部署文件**：`docker-compose.sqlite.yml` 保持单文件可粘贴部署（镜像直出、SQLite 单文件数据目录、只读根文件系统、丢弃全部 capabilities），无需 `.env`、覆盖文件或源码检出。
+
+### 变更
+
+- **分组与便签只在首页管理**：分组的新建、重命名、删除与便签编辑从管理面板移除，统一在工作台首页完成；管理员面板不再包含分组管理区块。
+- **卡片说明与备注**：快捷卡片的说明（description）与备注（note）现在可编辑、可检索，并在卡片尺寸大于 `1x1` 时显示说明文字；文本卡片点击后展开完整内容。
+
+### 测试
+
+- CI 中原先「验证 Docker socket 已挂载」的步骤改为反向校验：任何部署文件一旦出现 `docker.sock` 引用即判定失败。
+
 ## [1.6.1] - 2026-12-15
 
 ### 修复

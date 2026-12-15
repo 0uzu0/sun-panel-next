@@ -537,7 +537,8 @@ body {
 }
 
 .dialog input,
-.dialog select {
+.dialog select,
+.dialog textarea {
   display: block;
   width: 100%;
   margin-top: 8px;
@@ -549,7 +550,13 @@ body {
   font: inherit;
 }
 
+.dialog textarea {
+  resize: vertical;
+  line-height: 1.6;
+}
+
 .dialog input::placeholder,
+.dialog textarea::placeholder,
 .search-form input::placeholder,
 .note-form input::placeholder,
 .note-form textarea::placeholder {
@@ -1352,13 +1359,15 @@ body {
   justify-self: start;
 }
 
-/* v1.5.0 additions: wide dialogs, address editor, network rules, docker panel, iframe preview */
+/* v1.5.0 additions: wide dialogs, address editor, network rules, iframe preview */
 .modal-top { z-index: 75; }
 .dialog-wide { max-width: 640px; max-height: 86vh; overflow-y: auto; }
 .field-label { display: block; margin: 15px 0 0; font-size: 13px; color: var(--text-soft); font-weight: 600; }
-.address-row, .rule-row { display: grid; grid-template-columns: 1fr 0.7fr 1.6fr auto; gap: 8px; align-items: center; margin-top: 8px; }
+.address-row, .rule-row { display: grid; grid-template-columns: 1fr auto 1.6fr auto; gap: 8px; align-items: center; margin-top: 8px; }
 .rule-row { grid-template-columns: 1.6fr 0.7fr auto auto; }
-.address-row input, .rule-row input, .rule-row select { margin-top: 0 !important; width: 100%; min-width: 0; }
+.address-row input, .address-row select, .rule-row input, .rule-row select { margin-top: 0 !important; width: 100%; min-width: 0; }
+.address-scope { min-width: 92px; }
+.address-scope-custom { grid-column: 1 / -1; }
 .rule-enabled { display: inline-flex !important; align-items: center; gap: 6px; margin: 0 !important; white-space: nowrap; font-size: 13px; }
 .rule-enabled input { width: auto !important; margin: 0 !important; }
 .link-button { background: none; border: none; color: var(--accent); cursor: pointer; padding: 0; margin-top: 10px; font-size: 13px; text-decoration: underline; }
@@ -1367,18 +1376,10 @@ body {
 .context-address-label { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; text-align: left; }
 .context-address-actions { display: flex; gap: 4px; flex-shrink: 0; }
 .context-menu .context-address-actions button { width: 26px; height: 26px; padding: 0; margin: 0; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); font-size: 13px; line-height: 1; }
-.docker-toolbar { display: flex; justify-content: flex-end; margin-top: 10px; }
-.docker-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
-.docker-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); }
-.docker-meta { display: grid; grid-template-columns: auto auto; gap: 2px 8px; align-items: center; min-width: 0; }
-.docker-meta strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.docker-meta small { grid-column: 1 / -1; color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.docker-state { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--bg-tile); color: var(--text-muted); }
-.docker-state.running { color: var(--success); background: color-mix(in srgb, var(--success) 15%, transparent); }
-.docker-actions { display: flex; gap: 4px; flex-shrink: 0; }
-.docker-actions button { padding: 3px 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); cursor: pointer; }
 .embed-frame { width: 100%; height: 70vh; margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: #fff; }
-.docker-card { border-style: dashed; }
+.note-card .sun-card-shell { border-style: dashed; }
+.note-detail-text { margin: 10px 0 0; color: var(--text); font-size: 14px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note-detail-sub { margin-top: 16px; }
 
 /* -------------------------------------------------------------------------
    原版式首页：全屏壁纸 + 图标墙 + 系统应用窗口
@@ -2138,6 +2139,28 @@ body {
   max-width: 100%;
 }
 
+/* 大尺寸卡片直接展示说明文本（文本卡片回落到备注）。 */
+.sun-card-desc {
+  max-width: 100%;
+  margin-top: 4px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+  overflow-wrap: anywhere;
+}
+
+.sun-card-item.size-2x1 .sun-card-desc,
+.sun-card-item.size-full .sun-card-desc {
+  -webkit-line-clamp: 1;
+  max-width: 220px;
+}
+
 .sun-card-resize {
   position: absolute;
   right: -4px;
@@ -2550,4 +2573,104 @@ body {
   .sun-card-actions {
     opacity: 1;
   }
+}
+
+/* 系统管理面板：表单与列表（管理密码、微应用包发布、可信应用源）。 */
+.sun-panel-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.sun-panel-form input {
+  flex: 1;
+  min-width: 160px;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.sun-panel-form button {
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sun-panel-form button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.sun-apps-subtitle {
+  margin: 16px 0 8px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.sun-panel-list {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sun-panel-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--tint);
+}
+
+.sun-panel-list li > span:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.sun-panel-list li small {
+  color: var(--text-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sun-panel-list-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.sun-panel-list button {
+  padding: 5px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg-input);
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.sun-panel-list button.danger {
+  color: var(--danger, #f87171);
+}
+
+.sun-panel-list button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

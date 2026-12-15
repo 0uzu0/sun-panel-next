@@ -20,9 +20,9 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 		gin.SetMode(gin.ReleaseMode)
 	}
 	r := gin.New()
-	if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
-		panic(err)
-	}
+	// Proxy-aware client IP handling is intentionally disabled. The app must
+	// use the direct peer address and ignore client-supplied forwarding headers.
+	r.ForwardedByClientIP = false
 	r.Use(gin.Logger(), gin.Recovery(), SecurityHeaders(cfg.CookieSecure), RequestBodyLimit(12<<20))
 	publicDashboard := &PublicDashboardHandler{DB: db}
 	r.GET("/api/v1/public/dashboard", PublicRateLimit(120, time.Minute), publicDashboard.Get)
@@ -122,14 +122,6 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PUT("/micro-apps/:id/settings", RequirePermission(db, "dashboard.read"), microApps.UpdateSettings)
 	protected.GET("/micro-apps/:id/platform/notes", RequirePermission(db, "dashboard.read"), microApps.PlatformNotes)
 	protected.GET("/micro-apps/:id/platform/dashboard", RequirePermission(db, "dashboard.read"), microApps.PlatformDashboard)
-	docker := &DockerHandler{DB: db, SocketPath: cfg.DockerSocketPath}
-	admin.GET("/docker/containers", docker.ListContainers)
-	admin.GET("/docker/containers/:id", docker.ContainerDetails)
-	admin.POST("/docker/containers/:id/:action", docker.ContainerAction)
-	admin.GET("/docker/containers/:id/logs", docker.ContainerLogs)
-	admin.GET("/docker/containers/:id/stats", docker.ContainerStats)
-	admin.GET("/docker/images", docker.ListImages)
-
 	r.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})

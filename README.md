@@ -1,6 +1,6 @@
 # Sun-Panel Next
 
-基于 Vue 3 + Go 的个人导航与应用管理工作台：桌面/移动端自适应布局、分组导航与便签、用户与角色权限、公开工作台、隔离运行的静态微应用，以及默认关闭的受控 Docker 容器管理。支持 SQLite 单文件与 MySQL 两种持久化方式，随仓库提供 Docker Compose 部署文件与 GHCR 多架构镜像。
+基于 Vue 3 + Go 的个人导航与应用管理工作台：桌面/移动端自适应布局、分组导航与便签、用户与角色权限、公开工作台、隔离运行的静态微应用。支持 SQLite 单文件与 MySQL 两种持久化方式，随仓库提供 Docker Compose 部署文件与 GHCR 多架构镜像。
 
 ## 项目来源与致谢
 
@@ -13,13 +13,13 @@
 
 - **工作台布局**：分组导航卡片、站内筛选搜索、便签与系统状态小组件，桌面与移动端自适应；卡片可选 `1x1`、`2x1`、`1x2`、`2x2`、`2x4`、`full` 尺寸并支持拖拽右下角调整，系统状态小组件支持拖拽排序与调整大小；默认使用原版风格的星空壁纸，也可自定义站点标题（≤40 字符）、图片或渐变壁纸；深色/浅色主题一键切换，界面支持中文/英文切换。
 - **卡片能力**：同一张卡片可维护多个地址（每个地址带标签与 scope），并兼容旧的内网/外网/通用三地址写法；「自动」模式按访客所在网络选择地址，也可手动锁定内网或外网，管理员可在导航页顶栏维护基于 Host 的「网络规则」来覆盖默认线路。右键菜单支持新标签页打开、当前页打开、复制链接、编辑、删除，并列出每个地址的打开与内嵌预览入口；卡片支持同组排序与跨分组拖拽。
-- **Docker 卡片**：可创建类型为 Docker 的导航卡片，点击后弹出宿主机容器面板（需启用 Docker 集成），支持启动、停止、重启与刷新。
+- **文本卡片**：卡片类型可选“文本”，无需网址，点击卡片弹出详情查看说明与备注；说明与备注支持多行文本（≤500 字符），2x1 以上尺寸的卡片正面会直接展示说明。
 - **图标**：内置表情与 Iconify 图标检索，也可上传自定义图标（PNG/JPEG/WebP/GIF/ICO，≤512KB，拒绝 SVG）。
 - **账户与权限**：首个管理员通过 bootstrap token 初始化，之后关闭初始化入口；也可通过 `SUN_PANEL_ADMIN_USERNAME` / `SUN_PANEL_ADMIN_PASSWORD` 在首次启动时直接创建管理员；Session 使用随机 opaque token，数据库仅存哈希；后端强制 RBAC，普通用户的数据按所有者隔离。
 - **公开工作台**：`/public` 默认关闭，管理员开启后只展示被明确勾选为公开的卡片，无需登录即可访问。
-- **微应用**：管理员上传 ZIP 静态包（manifest.json + index.html），校验路径、符号链接、文件类型、数量与展开大小，运行时以 sandbox iframe + 严格 CSP 隔离；manifest 可声明卡片尺寸、入口文件、图标与能力清单。
+- **微应用**：管理员在「系统管理 → 应用」中上传 ZIP 静态包（manifest.json + index.html），校验路径、符号链接、文件类型、数量与展开大小，运行时以 sandbox iframe + 严格 CSP 隔离；manifest 可声明卡片尺寸、入口文件、图标与能力清单。
+- **统一的系统管理面板**：工作台右下角的入口打开同一个「系统管理」面板，左侧导航分为「个人与设置」「应用」「系统设置」「用户与角色」「数据导入」（后三项仅管理员可见）。个人设置里直接修改本机密码，应用分区统一管理内置应用与微应用（安装、启停、设置、预览、发布与可信来源）；分组与便签只在工作台首页管理。
 - **数据导入**：导入浏览器书签 HTML（Chrome/Edge/Firefox 导出）或 Sun-Panel V1 JSON，自动创建分组与卡片并跳过重复链接。
-- **Docker 集成**（默认关闭）：挂载 socket 后在系统设置中主动开启，可管理宿主机上的全部容器与镜像，并可在工作台通过 Docker 卡片直接操作容器。
 - **持久化**：SQLite 单文件或 MySQL 8.4，统一 GORM 模型与版本化 migration，首次启动自动建表。
 - **运维**：健康检查 `/api/v1/health`、备份/恢复脚本、CI 校验与 GHCR amd64/arm64 镜像。
 
@@ -58,7 +58,7 @@ docker compose ps
 docker compose logs -f sun-panel
 ```
 
-默认访问 `http://127.0.0.1:3002`，健康检查 `GET /api/v1/health`。建议 `PUBLISH_ADDRESS=127.0.0.1`，仅由反向代理对外提供 HTTPS；如需真实客户端 IP，请在 `TRUSTED_PROXIES` 中只填写代理的固定 IP/CIDR，不要填 `0.0.0.0/0`。
+默认访问 `http://127.0.0.1:3002`，健康检查 `GET /api/v1/health`。建议 `PUBLISH_ADDRESS=127.0.0.1`，仅由反向代理对外提供 HTTPS。
 
 首次管理员初始化：打开首页点击“首次初始化管理员”，填写 `.env` 中的 `BOOTSTRAP_TOKEN`、邮箱、显示名称和至少 12 位密码。初始化成功后自动登录，bootstrap 入口随即关闭；也可直接调用 `POST /api/v1/auth/bootstrap`。不要把 token 提交到仓库。
 
@@ -82,7 +82,7 @@ mkdir -p data && sudo chown -R 10001:10001 data
 BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" docker compose -f docker-compose.sqlite.yml up -d
 ```
 
-可选变量：`SUN_PANEL_IMAGE`、`SUN_PANEL_DATA_DIR`（默认 `./data`）、`PUBLISH_ADDRESS`、`PUBLISH_PORT`、`APP_BASE_URL`、`COOKIE_SECURE`、`TRUSTED_PROXIES`、`DOCKER_GID`、`DOCKER_SOCKET_PATH`。未设置 `BOOTSTRAP_TOKEN` 时 Compose 会直接报错，避免启动一个永远无法初始化的实例。
+可选变量：`SUN_PANEL_IMAGE`、`SUN_PANEL_DATA_DIR`（默认 `./data`）、`PUBLISH_ADDRESS`、`PUBLISH_PORT`、`APP_BASE_URL`、`COOKIE_SECURE`。未设置 `BOOTSTRAP_TOKEN` 时 Compose 会直接报错，避免启动一个永远无法初始化的实例。
 
 ## MySQL 部署
 
@@ -93,17 +93,6 @@ docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 ```
 
 MySQL 覆盖文件要求 `DB_MYSQL_PASSWORD` 与 `DB_MYSQL_ROOT_PASSWORD` 必填，并等待数据库健康后再启动后端。SQLite 与 MySQL 使用同一套 GORM 模型和版本化 migration，首次部署自动建表。
-
-## Docker 集成（高权限，功能默认关闭）
-
-Docker 集成不占用额外文件：`docker-compose.yml`、`docker-compose.sqlite.yml` 与 `deploy/compose.yml` 已将宿主机 `/var/run/docker.sock` 挂载进容器。镜像以 root 启动，入口脚本自动识别 socket 所属组并把进程降权到非 root 用户，因此正常部署无需手动设置 `DOCKER_GID`。需要调整 socket 路径或组号时可设置 `DOCKER_SOCKET_PATH`、`DOCKER_GID`。
-
-Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管理员于系统设置中开启 Docker Integration 之前，对所有 Docker 接口一律返回 403；开启后可查看并管理宿主机上的全部容器与镜像（启动、停止、重启、资源、日志），不再依赖 `sunpanel.managed` 标签。启用步骤：
-
-1. `docker compose up -d`（或 `docker compose -f docker-compose.sqlite.yml up -d`）。
-2. 管理员在系统设置中主动开启 Docker Integration。
-
-compose 为降权保留了 `SETUID`/`SETGID` 能力（`cap_add`）。若宿主机没有 Docker socket，挂载路径可能以空目录形式出现，此时 Docker 页面会提示无法连接引擎；不需要该功能时可将 `volumes` 中的 socket 行注释掉。只读挂载 socket 并不会限制 Docker API 的写操作，请只在可信的管理环境启用。
 
 ## 微应用包
 
@@ -116,13 +105,13 @@ compose 为降权保留了 `SETUID`/`SETGID` 能力（`cap_add`）。若宿主�
 | `version` | 是 | 版本号，如 `1.0.0` |
 | `description` | 否 | ≤500 字符 |
 | `entry` | 否 | 包内入口 HTML 相对路径，缺省 `index.html`；必须是包内真实存在的文件 |
-| `size` | 否 | 微应用卡片尺寸：`1x1`（默认）、`2x1`、`1x2`、`2x2`、`2x4`、`full`；当前用于「应用中心 → 便签与微应用」中的卡片 |
+| `size` | 否 | 微应用卡片尺寸：`1x1`（默认）、`2x1`、`1x2`、`2x2`、`2x4`、`full`；当前用于「系统管理 → 应用」中的微应用卡片 |
 | `icon` | 否 | ≤64 字符，可用 emoji 或文本 |
 | `author` / `homepage` | 否 | 作者 ≤120 字符；主页需为 http/https URL |
 | `permissions` | 否 | 能力声明白名单：`dashboard.read`、`notes.read`、`notes.write`、`micro_app.storage`，最多 8 项。只有声明并通过宿主的微应用才能调用对应的平台 API（见下文「平台 API」） |
 | `min_platform_version` | 否 | 例如 `1.2.0`，高于当前平台版本时拒绝上传 |
 | `manifest_version` | 否 | 清单版本，缺省为 1；只有 `2` 可以声明下面四个 v2 字段，v1 清单声明它们会被拒绝 |
-| `forms` | 否（v2） | 呈现形态，取值 `widget`（应用中心微应用卡片，默认）/ `page`，最多 2 项且不可重复；当前宿主只渲染 `widget` 区域，未提供独立 `page` 页面 |
+| `forms` | 否（v2） | 呈现形态，取值 `widget`（「系统管理 → 应用」中的微应用卡片，默认）/ `page`，最多 2 项且不可重复；当前宿主只渲染 `widget` 区域，未提供独立 `page` 页面 |
 | `sizes` | 否（v2） | 可选尺寸列表（同 `size` 取值集合），必须包含默认 `size`，默认 `[size]` |
 | `settings` | 否（v2） | 每用户设置 schema，最多 12 项：`{key,label,type,default,options}`；`key` 为 `^[a-z][a-z0-9-]{0,39}$`，`type` 为 `string`/`number`/`boolean`/`select`，默认值必须与类型匹配（`select` 的默认值必须在 `options` 内），`select` 选项 1–20 个，`label` ≤80 字符 |
 
@@ -228,15 +217,11 @@ docker compose logs --tail=200 sun-panel
 
 **初始化返回 401 `invalid_bootstrap_token`。** `BOOTSTRAP_TOKEN` 不匹配，检查 `.env` 与实际容器环境变量是否一致（修改 `.env` 后需要重建容器）。
 
-**管理员忘记密码。** 管理员可调用 `PUT /api/v1/admin/users/:id/password`（需 `system.admin` 权限，body `{"password":"至少12位"}`）重置其他账号的密码，被重置账号的现有会话会立即失效；管理界面暂未提供按钮。若连一个可用管理员都没有，只能通过直接修改数据库恢复，请务必提前保留至少两个管理员账号。
+**管理员忘记密码。** 管理员可在「系统管理 → 用户与角色」中点击目标账号的「重置密码」按钮重置（也可用 `PUT /api/v1/admin/users/:id/password`，需 `system.admin` 权限，body `{"password":"至少12位"}`），被重置账号的现有会话会立即失效。若连一个可用管理员都没有，只能通过直接修改数据库恢复，请务必提前保留至少两个管理员账号。
 
 **容器启动失败，日志提示 `permission denied`。** `./data` 所有者不对，执行 `sudo chown -R 10001:10001 data`。
 
-**Docker 页面加载失败。** 403 表示未在系统设置中开启 Docker Integration；提示无法连接引擎时，确认宿主机存在 `/var/run/docker.sock`、compose 已挂载它，并且显式设置的 `DOCKER_GID` 与宿主机 socket 组一致。容器会以非 root 用户运行，日志中的 `permission denied` 通常也是 socket 组权限问题。
-
 **端口被占用。** 修改 `PUBLISH_PORT`（或 `HTTP_PORT`），默认 `3002`。
-
-**反向代理后所有客户端 IP 都是 127.0.0.1。** 设置 `TRUSTED_PROXIES` 为代理的真实 IP/CIDR；不要使用 `0.0.0.0/0`。
 
 **微应用上传被拒绝。** 检查是否包含 `manifest.json` 与 `index.html`、`permissions` 是否只包含白名单权限且不超过 8 项、是否混入不允许的文件类型或符号链接、是否超出大小与数量限制。
 
@@ -248,15 +233,13 @@ docker compose logs --tail=200 sun-panel
 
 - 不支持导入旧版 Sun-Panel 的数据库或配置，两者不能共用数据目录；V1 仅支持通过 JSON 导入导航数据。
 - 微应用仅支持静态包，没有后端运行时；平台能力通过宿主 `postMessage` 桥接按声明权限开放（存储、自身设置、便签与工作台只读数据）。`forms: ["page"]` 尚未提供独立页面宿主，`sizes` 仅保存元数据，当前没有用户切换卡片尺寸的界面。
-- 界面英文翻译覆盖工作台，管理面板仍为中文。
-- Docker 集成覆盖全部容器与镜像，不提供容器创建/删除、网络、卷与 Compose 项目管理。
+- 界面英文翻译覆盖工作台与「系统管理」面板外壳，管理员分区的具体内容仍为中文。
 - 系统状态小组件是容器视角（`/proc`、容器根文件系统、容器网络累计流量）加 Go 进程指标，不等同于宿主机完整监控。
 - 面向单实例部署，没有集群与高可用；MySQL 模式下微应用文件仍保存在本地卷，多实例共享存储未做验证。
 - 没有组织/多租户模型：用户数据按所有者隔离，管理员统一管理用户与系统设置。
 - 登录限速是进程内计数：单实例有效，多副本时每个副本各自计数。
 - 数据库迁移在启动时执行，没有跨进程锁；MySQL 模式下请避免多个副本同时首次启动。
 - 用户与便签列表没有分页，数据量很大时响应会变慢。
-- Docker 集成把 Docker socket 的 root 等价权限代理给面板管理员，只在你信任所有管理员时才启用。
 
 ## 开发
 
@@ -286,7 +269,7 @@ cd frontend && npm run build
 
 ```text
 backend/                 Go 服务（cmd/server、internal/{config,database,httpapi,security}）
-frontend/                Vue 3 前端（src/{App.vue,AdminPanel.vue,PasswordPanel.vue,api.ts}）
+frontend/                Vue 3 前端（src/{App.vue,AdminSections.vue,api.ts,i18n.ts}）
 deploy/                  面向 NAS 的部署文件（compose.yml、Dockerfile.backend）
 scripts/                 backup.sh、restore.sh、smoke-test.sh
 docs/                    部署与微应用开发文档（micro-app-development.md）
@@ -302,7 +285,7 @@ docker-compose.mysql.yml MySQL 覆盖文件
 - Session 使用随机 opaque token，数据库只存 hash；密码使用安全哈希。
 - 登录限速、跨来源写请求拦截、HttpOnly/Secure/SameSite Cookie。
 - 后端强制 RBAC；用户、便签与导航数据按所有者隔离。
-- 公开访问默认关闭；Docker 集成默认关闭；微应用仅在 sandbox iframe 中运行。
+- 公开访问默认关闭；微应用仅在 sandbox iframe 中运行。
 - 建议始终通过 HTTPS 反向代理访问，并限制管理端网络范围。
 
 ## 许可与致谢

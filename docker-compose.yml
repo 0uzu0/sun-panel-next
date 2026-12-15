@@ -1,10 +1,9 @@
-# Default single-container deployment: SQLite by default, Docker socket mounted.
+# Default single-container deployment: SQLite by default.
 #
 #   - Start:                   docker compose up -d
 #   - MySQL instead of SQLite: docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 #   - One-file SQLite deploy:  docker compose -f docker-compose.sqlite.yml up -d
 #
-# Docker integration is off by default; the host socket is mounted so it can be enabled in the settings.
 services:
   sun-panel:
     image: ${SUN_PANEL_IMAGE:-ghcr.io/0uzu0/sun-panel-next:latest}
@@ -23,10 +22,6 @@ services:
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3002}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}
-      # Path the backend dials inside the container.
-      DOCKER_SOCKET_PATH: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
-      # Optional socket group override; the entrypoint detects it automatically when empty.
-      DOCKER_GID: ${DOCKER_GID:-}
       # Optional: create the first administrator on startup (ignored once any user exists).
       SUN_PANEL_ADMIN_USERNAME: ${SUN_PANEL_ADMIN_USERNAME:-}
       SUN_PANEL_ADMIN_PASSWORD: ${SUN_PANEL_ADMIN_PASSWORD:-}
@@ -34,15 +29,9 @@ services:
       - "${PUBLISH_ADDRESS:-127.0.0.1}:${PUBLISH_PORT:-3002}:3002"
     volumes:
       - "./data:/app/data"
-      # Docker integration (high privilege): the socket is mounted by default. Docker
-      # API access equals host root, and the backend still refuses every Docker endpoint
-      # until an administrator enables Docker Integration in the settings. The
-      # entrypoint detects the socket's group id and drops root before starting.
-      - "${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH:-/var/run/docker.sock}"
     read_only: true
     tmpfs: ["/tmp:size=64m,noexec,nosuid"]
     cap_drop: [ALL]
-    cap_add: [SETUID, SETGID]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:3002/api/v1/health"]

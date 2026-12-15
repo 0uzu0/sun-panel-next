@@ -2,7 +2,6 @@ package config
 
 import (
 	"fmt"
-	"net"
 	"net/mail"
 	"net/url"
 	"os"
@@ -28,10 +27,8 @@ type Config struct {
 	SessionTTLHours    int
 	CookieSecure       bool
 	CookieSameSite     string
-	DockerSocketPath   string
 	MicroAppStorageDir string
 	IconStorageDir     string
-	TrustedProxies     []string
 	AdminUsername      string
 	AdminPassword      string
 }
@@ -53,10 +50,8 @@ func Load() (Config, error) {
 		MySQLParams:        env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
 		CookieSecure:       env("COOKIE_SECURE", "false") == "true",
 		CookieSameSite:     strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
-		DockerSocketPath:   env("DOCKER_SOCKET_PATH", "/var/run/docker.sock"),
 		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
 		IconStorageDir:     env("ICON_STORAGE_DIR", ""),
-		TrustedProxies:     []string{},
 		AdminUsername:      strings.TrimSpace(os.Getenv("SUN_PANEL_ADMIN_USERNAME")),
 		AdminPassword:      os.Getenv("SUN_PANEL_ADMIN_PASSWORD"),
 	}
@@ -104,26 +99,6 @@ func Load() (Config, error) {
 		if length := len([]rune(cfg.AdminPassword)); length < 12 || length > 128 {
 			return Config{}, fmt.Errorf("SUN_PANEL_ADMIN_PASSWORD must contain between 12 and 128 characters")
 		}
-	}
-	proxyValues := strings.Split(env("TRUSTED_PROXIES", ""), ",")
-	for _, raw := range proxyValues {
-		value := strings.TrimSpace(raw)
-		if value == "" {
-			continue
-		}
-		if _, _, err := net.ParseCIDR(value); err == nil {
-			cfg.TrustedProxies = append(cfg.TrustedProxies, value)
-			continue
-		}
-		if ip := net.ParseIP(value); ip != nil {
-			if ip.To4() != nil {
-				cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/32")
-			} else {
-				cfg.TrustedProxies = append(cfg.TrustedProxies, ip.String()+"/128")
-			}
-			continue
-		}
-		return Config{}, fmt.Errorf("TRUSTED_PROXIES must contain IP addresses or CIDRs")
 	}
 	baseURL, baseErr := url.Parse(cfg.AppBaseURL)
 	if baseErr != nil || (baseURL.Scheme != "http" && baseURL.Scheme != "https") || baseURL.Host == "" || baseURL.User != nil || (baseURL.Path != "" && baseURL.Path != "/") || baseURL.RawQuery != "" || baseURL.Fragment != "" {

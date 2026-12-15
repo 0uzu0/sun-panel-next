@@ -42,11 +42,13 @@ func (h *PublicDashboardHandler) Get(c *gin.Context) {
 		for _, card := range cards {
 			// Visitors outside the owner's network must only ever receive the
 			// public address, and the private note stays behind the login.
+			// Text cards (kind=note) carry no URL: publish only their
+			// description, never the private note field.
 			publicURL := card.URLWan
 			if publicURL == "" {
 				publicURL = card.URL
 			}
-			if publicURL == "" {
+			if publicURL == "" && card.Kind != "note" {
 				continue
 			}
 			safe = append(safe, gin.H{

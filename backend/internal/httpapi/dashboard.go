@@ -34,7 +34,7 @@ type cardInput struct {
 	Description string `json:"description" binding:"omitempty,max=500"`
 	Note        string `json:"note" binding:"omitempty,max=500"`
 	Icon        string `json:"icon" binding:"omitempty,max=512"`
-	Kind        string `json:"kind" binding:"omitempty,oneof=link note docker"`
+	Kind        string `json:"kind" binding:"omitempty,oneof=link note"`
 	Size        string `json:"size" binding:"omitempty,oneof=1x1 2x1 1x2 2x2 2x4 full"`
 	IsPublic    bool   `json:"is_public"`
 	// Addresses carries every address of a link card. When omitted the legacy

@@ -63,6 +63,7 @@ var schemaMigrations = []schemaMigration{
 	{15, "widen_dashboard_card_icon", migrateWidenCardIcon},
 	{16, "remove_share_links", migrateRemoveShareLinks},
 	{17, "dashboard_monitor_layout", migrateMonitorLayout},
+	{18, "remove_docker_integration", migrateRemoveDockerIntegration},
 }
 
 // Migrate applies ordered, application-owned schema versions. It deliberately

@@ -1,4 +1,4 @@
-# Standalone all-in-one deployment: SQLite + Docker socket in a single file.
+# Standalone all-in-one deployment: SQLite in a single file.
 #
 # No .env file, no overlay file and no source checkout are required - the published
 # image is used as-is, so the file can be pasted into a NAS Compose UI as well.
@@ -24,30 +24,19 @@ services:
       # Optional: create the first administrator on startup (ignored once any user exists).
       SUN_PANEL_ADMIN_USERNAME: ${SUN_PANEL_ADMIN_USERNAME:-}
       SUN_PANEL_ADMIN_PASSWORD: ${SUN_PANEL_ADMIN_PASSWORD:-}
-      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       DB_DRIVER: sqlite
       DB_SQLITE_PATH: /app/data/sun-panel-next.db
       MICRO_APP_STORAGE_DIR: /app/data/micro-apps
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}
-      # Path the backend dials inside the container.
-      DOCKER_SOCKET_PATH: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
-      # Optional socket group override; the entrypoint detects it automatically when empty.
-      DOCKER_GID: ${DOCKER_GID:-}
     ports:
       - "${PUBLISH_ADDRESS:-127.0.0.1}:${PUBLISH_PORT:-3002}:3002"
     volumes:
       - "${SUN_PANEL_DATA_DIR:-./data}:/app/data"
-      # Docker integration (high privilege): the socket is mounted by default. Docker
-      # API access equals host root, and the backend still refuses every Docker endpoint
-      # until an administrator enables Docker Integration in the settings. The
-      # entrypoint detects the socket's group id and drops root before starting.
-      - "${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH:-/var/run/docker.sock}"
     read_only: true
     tmpfs: ["/tmp:size=64m,noexec,nosuid"]
     cap_drop: [ALL]
-    cap_add: [SETUID, SETGID]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:3002/api/v1/health"]

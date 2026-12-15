@@ -38,23 +38,6 @@ func TestLoadRejectsInvalidPortAndCookiePolicy(t *testing.T) {
 		t.Fatal("SameSite=None requires Secure cookie")
 	}
 }
-func TestTrustedProxyParsing(t *testing.T) {
-	t.Setenv("APP_ENV", "test")
-	t.Setenv("BOOTSTRAP_TOKEN", "0123456789abcdef0123456789abcdef")
-	t.Setenv("TRUSTED_PROXIES", "127.0.0.1,10.10.0.0/16")
-	cfg, err := Load()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(cfg.TrustedProxies) != 2 || cfg.TrustedProxies[0] != "127.0.0.1/32" || cfg.TrustedProxies[1] != "10.10.0.0/16" {
-		t.Fatalf("unexpected trusted proxies: %v", cfg.TrustedProxies)
-	}
-	t.Setenv("TRUSTED_PROXIES", "all")
-	if _, err := Load(); err == nil {
-		t.Fatal("invalid trusted proxy input must fail")
-	}
-}
-
 func TestLoadRejectsWeakBootstrapTokenOutsideTest(t *testing.T) {
 	t.Setenv("APP_ENV", "production")
 	t.Setenv("BOOTSTRAP_TOKEN", "short")

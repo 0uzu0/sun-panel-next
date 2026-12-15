@@ -9,16 +9,13 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(cat VERSI
 
 FROM alpine:3.21
 # UID/GID are pinned so the named volume keeps working across image rebuilds.
-RUN apk add --no-cache ca-certificates tzdata su-exec \
+RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 100 app \
     && adduser -S -u 100 -G app app
 WORKDIR /app
 COPY --from=build /out/server /app/server
-COPY --chown=0:0 deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh
 RUN mkdir -p /app/data && chown -R 100:100 /app
-ENV APP_UID=100 APP_GID=100
+USER app
 EXPOSE 3002
 VOLUME ["/app/data"]
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["/app/server"]

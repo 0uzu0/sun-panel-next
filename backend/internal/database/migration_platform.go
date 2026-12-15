@@ -49,7 +49,6 @@ func migratePlatform(db *gorm.DB) error {
 	}
 	defaults := []SystemSetting{
 		{Key: "public_access_enabled", Value: "false"},
-		{Key: "docker_integration_enabled", Value: "false"},
 		{Key: "micro_app_upload_enabled", Value: "true"},
 	}
 	for _, setting := range defaults {

@@ -2,15 +2,14 @@
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue'
 import type {ComponentPublicInstance} from 'vue'
-import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,networkRulesApi,adminApi,describeError,isAuthError,ApiError,type TrustedSource,type Dashboard,type Group,type Card,type CardAddress,type CardInput,type CardSize,type MonitorWidget,type MonitorWidgetId,type AppEntry,type QuickNote,type MicroApp,type Appearance,type NetworkRule,type DockerContainer} from './api'
-import AdminPanel from './AdminPanel.vue'
-import PasswordPanel from './PasswordPanel.vue'
+import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,networkRulesApi,adminApi,describeError,isAuthError,ApiError,type TrustedSource,type Dashboard,type Group,type Card,type CardAddress,type CardInput,type CardSize,type MonitorWidget,type MonitorWidgetId,type AppEntry,type QuickNote,type MicroApp,type Appearance,type NetworkRule} from './api'
+import AdminSections from './AdminSections.vue'
 import IconPicker from './components/IconPicker.vue'
 import { useI18n } from './i18n'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[];permissions:string[]}|null>(null)
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
-const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
+const showSystem=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
 const microSettings=ref<Record<number,Record<string,any>>>({}),microSettingBusy=ref<number|null>(null)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),notesComposerOpen=ref(false),searchText=ref('')
 /** 与原版一致：搜索框默认使用 Google，可切换 Baidu/Bing，偏好保存在本机。 */
@@ -23,10 +22,10 @@ type SearchEngine=typeof SEARCH_ENGINES[number]
 const savedSearchEngine=localStorage.getItem('sunpanel.searchEngine')
 const searchEngine=ref<SearchEngine>(SEARCH_ENGINES.find(x=>x.id===savedSearchEngine)||SEARCH_ENGINES[0])
 const searchNewWindow=ref(localStorage.getItem('sunpanel.searchNewWindow')==='1')
-const engineMenu=ref(false),appsTab=ref<'account'|'manage'|'widgets'>('account')
+const engineMenu=ref(false),systemSection=ref<'account'|'apps'|'settings'|'users'|'import'>('account')
 const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
 let clockTimer:number|undefined,loadSeq=0,appsSeq=0
-const email=ref(''),password=ref(''),bootstrapToken=ref(''),bootstrapName=ref(''),loginMode=ref(false),bootstrapMode=ref(false),showPassword=ref(false),showGroup=ref(false),showCard=ref(false),forgotMode=ref(false)
+const email=ref(''),password=ref(''),bootstrapToken=ref(''),bootstrapName=ref(''),loginMode=ref(false),bootstrapMode=ref(false),showGroup=ref(false),showCard=ref(false),forgotMode=ref(false)
 const groupTitle=ref(''),cardTitle=ref(''),cardDescription=ref(''),cardNote=ref(''),cardIcon=ref('↗')
 const cardKind=ref<CardInput['kind']>('link')
 const cardAddresses=ref<CardAddress[]>([])
@@ -48,7 +47,6 @@ const endpointMode=ref<'auto'|'lan'|'wan'>(localStorage.getItem('sunpanel.endpoi
 const privateNetwork=ref(false)
 const networkRules=ref<NetworkRule[]>([])
 const showRules=ref(false),rulesBusy=ref(false),rulesDraft=ref<Array<{pattern:string;target_scope:string;enabled:boolean}>>([])
-const dockerPanel=ref(false),dockerContainers=ref<DockerContainer[]>([]),dockerError=ref(''),dockerLoading=ref(false),dockerBusy=ref(false)
 const iframePreview=ref<{url:string;title:string}|null>(null)
 const contextMenu=ref<{x:number;y:number;card:Card;group:Group}|null>(null)
 const toast=ref(''),iconPickerOpen=ref(false)
@@ -139,12 +137,12 @@ const searchActive=computed(()=>Boolean(searchText.value.trim())&&(searchEnabled
 const notesAppEnabled=computed(()=>apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))
 const activeMicroApps=computed(()=>microApps.value.filter(x=>x.installed&&x.installation_enabled))
 const endpointLabel=computed(()=>endpointMode.value==='auto'?t('endpoint.auto'):endpointMode.value==='lan'?t('endpoint.lan'):t('endpoint.wan'))
-function openSystemApps(tab:'account'|'manage'|'widgets'='account'){appsTab.value=tab;showApps.value=true;engineMenu.value=false;void loadApps()}
+function openSystem(section:'account'|'apps'|'settings'|'users'|'import'='account'){systemSection.value=section;showSystem.value=true;engineMenu.value=false;void loadApps();void loadAdminMicroApps()}
 function selectEngine(engine:SearchEngine){searchEngine.value=engine;localStorage.setItem('sunpanel.searchEngine',engine.id);engineMenu.value=false}
 function saveSearchNewWindow(){localStorage.setItem('sunpanel.searchNewWindow',searchNewWindow.value?'1':'0')}
 function cycleEndpoint(){setEndpointMode(endpointMode.value==='auto'?'lan':endpointMode.value==='lan'?'wan':'auto')}
 function goLogin(){window.location.href='/'}
-function fail(e:unknown){error.value=describeError(e);if(isAuthError(e)){const hadSession=user.value!==null;user.value=null;dashboard.value=null;showApps.value=false;showAdmin.value=false;if(hadSession){bootstrapMode.value=false;loginMode.value=true}}}
+function fail(e:unknown){error.value=describeError(e);if(isAuthError(e)){const hadSession=user.value!==null;user.value=null;dashboard.value=null;showSystem.value=false;if(hadSession){bootstrapMode.value=false;loginMode.value=true}}}
 function safeUrl(raw:string):string{const value=(raw||'').trim();if(!value)return '';try{const parsed=new URL(value,window.location.origin);return parsed.protocol==='http:'||parsed.protocol==='https:'?value:''}catch{return ''}}
 /** RFC1918 / 回环 / 链路本地地址说明访客就在内网，可优先使用内网地址。 */
 function isPrivateHost(host:string):boolean{
@@ -223,27 +221,66 @@ async function saveRules(){
   }catch(e){fail(e)}finally{rulesBusy.value=false}
 }
 const isAdmin=computed(()=>!!user.value?.permissions?.includes('system.admin'))
-const hasDockerCard=computed(()=>!!dashboard.value?.groups.some(group=>group.cards?.some(card=>card.kind==='docker')))
-const dockerSummary=computed(()=>{
-  if(dockerError.value)return t('docker.unavailable')
-  const running=dockerContainers.value.filter(item=>item.state==='running').length
-  return t('docker.summary',{running,total:dockerContainers.value.length})
-})
-async function loadDockerContainers(){
-  if(!isAdmin.value){dockerError.value=t('docker.adminOnly');dockerContainers.value=[];return}
-  dockerLoading.value=true;dockerError.value=''
-  try{dockerContainers.value=await adminApi.dockerContainers()}
-  catch(e){dockerError.value=describeError(e);dockerContainers.value=[]}
-  finally{dockerLoading.value=false}
+/** 系统管理面板的分区：account/apps 由 App.vue 自身渲染，其余交给 AdminSections。 */
+const adminSection=computed<'settings'|'users'|'import'>(()=>systemSection.value==='users'?'users':systemSection.value==='import'?'import':'settings')
+/** 修改当前账户密码：新密码至少 12 位，修改成功后其他登录会话会被撤销。 */
+const passwordDraft=ref({current:'',next:'',confirm:''}),passwordBusy=ref(false),passwordError=ref(''),passwordNotice=ref('')
+async function changeOwnPassword(){
+  if(passwordBusy.value)return
+  passwordError.value=''
+  passwordNotice.value=''
+  if(passwordDraft.value.next!==passwordDraft.value.confirm){passwordError.value=t('apps.passwordMismatch');return}
+  if(passwordDraft.value.next.length<12){passwordError.value=t('apps.passwordShort');return}
+  passwordBusy.value=true
+  try{
+    await api.changePassword(passwordDraft.value.current,passwordDraft.value.next)
+    passwordDraft.value={current:'',next:'',confirm:''}
+    passwordNotice.value=t('apps.passwordDone')
+  }catch(e){passwordError.value=describeError(e)}
+  finally{passwordBusy.value=false}
 }
-function maybeLoadDocker(){if(isAdmin.value&&hasDockerCard.value)void loadDockerContainers()}
-function openDockerPanel(){dockerPanel.value=true;void loadDockerContainers()}
-async function dockerAction(id:string,action:'start'|'stop'|'restart'){
-  if(dockerBusy.value)return
-  dockerBusy.value=true
-  try{await adminApi.dockerAction(id,action);await loadDockerContainers()}
-  catch(e){dockerError.value=describeError(e)}finally{dockerBusy.value=false}
+/** 管理员：微应用包发布与可信应用源维护。 */
+const adminPackages=ref<MicroApp[]>([]),adminSources=ref<TrustedSource[]>([]),packageFile=ref<File|null>(null),packageBusy=ref(false),sourceDraft=ref({name:'',url:''}),sourceBusy=ref(false)
+function onPackageSelected(event:Event){const input=event.target as HTMLInputElement;packageFile.value=input.files&&input.files[0]?input.files[0]:null}
+async function loadAdminMicroApps(){if(!isAdmin.value)return;try{const [packages,sources]=await Promise.all([adminApi.microApps(),adminApi.sources()]);adminPackages.value=packages;adminSources.value=sources}catch(e){fail(e)}}
+async function uploadMicroPackage(){
+  if(packageBusy.value||!packageFile.value)return
+  packageBusy.value=true
+  try{await adminApi.uploadMicroApp(packageFile.value);packageFile.value=null;await loadAdminMicroApps();await loadApps();showToast(t('apps.uploadDone'))}
+  catch(e){fail(e)}
+  finally{packageBusy.value=false}
 }
+async function togglePackage(item:MicroApp){
+  if(packageBusy.value)return
+  packageBusy.value=true
+  try{await adminApi.updateMicroApp(item.id,!item.enabled);await loadAdminMicroApps();await loadApps()}
+  catch(e){fail(e)}
+  finally{packageBusy.value=false}
+}
+async function deletePackage(item:MicroApp){
+  if(packageBusy.value||!confirm(t('confirm.deleteMicroApp',{name:item.name})))return
+  packageBusy.value=true
+  try{await adminApi.deleteMicroApp(item.id);await loadAdminMicroApps();await loadApps()}
+  catch(e){fail(e)}
+  finally{packageBusy.value=false}
+}
+async function addTrustedSource(){
+  if(sourceBusy.value||!sourceDraft.value.name.trim()||!sourceDraft.value.url.trim())return
+  sourceBusy.value=true
+  try{await adminApi.createSource(sourceDraft.value.name.trim(),sourceDraft.value.url.trim());sourceDraft.value={name:'',url:''};await loadAdminMicroApps();await loadApps()}
+  catch(e){fail(e)}
+  finally{sourceBusy.value=false}
+}
+async function removeTrustedSource(source:TrustedSource){
+  if(sourceBusy.value||!confirm(t('confirm.deleteSource',{name:source.name})))return
+  sourceBusy.value=true
+  try{await adminApi.deleteSource(source.id);await loadAdminMicroApps();await loadApps()}
+  catch(e){fail(e)}
+  finally{sourceBusy.value=false}
+}
+/** 文本卡片：点击打开详情弹窗，说明与备注在弹窗里完整展示。 */
+const noteDetail=ref<Card|null>(null)
+function openNoteCard(c:Card){noteDetail.value=c}
 /** 图标可以是图片地址（图标库/外链）或 icon:集合:名称（Iconify），其余按纯文本渲染。 */
 function iconSrc(icon:string):string{
   const value=(icon||'').trim()
@@ -255,7 +292,7 @@ function iconSrc(icon:string):string{
   return ''
 }
 function closeDialogs(){showGroup.value=false;showCard.value=false;loginMode.value=false;forgotMode.value=false}
-async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board,rules]=await Promise.all([api.me(),api.dashboard(),networkRulesApi.list().catch(()=>[] as NetworkRule[])]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board;applyMonitorLayout(board);networkRules.value=rules;maybeLoadDocker();loadApps()}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
+async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board,rules]=await Promise.all([api.me(),api.dashboard(),networkRulesApi.list().catch(()=>[] as NetworkRule[])]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board;applyMonitorLayout(board);networkRules.value=rules;loadApps()}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
 async function loadApps(){const seq=++appsSeq;appsLoading.value=true;try{const [appList,microList,sourceList]=await Promise.all([api.apps(),microAppsApi.list(),trustedSourcesApi.list()]);if(seq!==appsSeq)return;apps.value=appList;microApps.value=microList;trustedSources.value=sourceList;const seeded:Record<number,Record<string,any>>={};for(const item of microList){if(item.installed)seeded[item.id]={...(item.settings_values||{})}}microSettings.value=seeded;if(appList.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(appList.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){if(seq===appsSeq)fail(e)}finally{if(seq===appsSeq)appsLoading.value=false}}
 async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){fail(e)}}
 async function addNote(){const title=noteTitle.value.trim(),content=noteContent.value.trim();if(!title||!content||notesBusy.value)return;notesBusy.value=true;try{await notesApi.create(title,content);noteTitle.value='';noteContent.value='';notesComposerOpen.value=false;await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
@@ -269,7 +306,7 @@ function runSearch(){
   window.open(url,'_blank','noopener,noreferrer')
 }
 function clearSearch(){searchText.value='';engineMenu.value=false}
-async function toggleApps(){showApps.value=!showApps.value;engineMenu.value=false;if(showApps.value){appsTab.value='account';await loadApps()}}
+async function toggleSystem(){showSystem.value=!showSystem.value;engineMenu.value=false;if(showSystem.value){systemSection.value='account';await loadApps();void loadAdminMicroApps()}}
 async function installApp(key:string){if(busy.value)return;busy.value=true;try{await api.installApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function uninstallApp(key:string){if(busy.value||!confirm(t('confirm.uninstallApp')))return;busy.value=true;try{await api.uninstallApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function toggleApp(item:AppEntry){if(busy.value)return;busy.value=true;try{await api.updateApp(item.app.key,!item.enabled);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
@@ -317,9 +354,18 @@ async function saveMicroSettings(item:MicroApp){
 
 async function login(){if(busy.value)return;busy.value=true;error.value='';try{await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
 async function bootstrap(){if(busy.value)return;busy.value=true;error.value='';try{await api.bootstrap(bootstrapToken.value,email.value,bootstrapName.value,password.value);await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;bootstrapToken.value='';password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
-async function logout(){try{await api.logout()}catch{/* 本地状态必须清除，否则会停留在已失效的会话界面上 */}user.value=null;dashboard.value=null;networkRules.value=[];dockerContainers.value=[];dockerError.value='';dockerPanel.value=false;showApps.value=false;showAdmin.value=false;searchText.value='';error.value=''}
+async function logout(){try{await api.logout()}catch{/* 本地状态必须清除，否则会停留在已失效的会话界面上 */}user.value=null;dashboard.value=null;networkRules.value=[];noteDetail.value=null;showSystem.value=false;searchText.value='';error.value=''}
 async function addGroup(){const title=groupTitle.value.trim();if(!title||busy.value)return;busy.value=true;error.value='';try{await api.createGroup(title);showGroup.value=false;groupTitle.value='';dashboard.value=await api.dashboard()}catch(e){fail(e)}finally{busy.value=false}}
 function emptyAddress():CardAddress{return {label:'',scope:'default',url:''}}
+/** 作用域下拉：default/lan/wan 为预设，其他值归入“自定义”并展开输入框。 */
+const SCOPE_PRESETS=['default','lan','wan']
+function scopePreset(scope:string):string{return SCOPE_PRESETS.includes(scope)?scope:'custom'}
+function isCustomScope(scope:string):boolean{return !SCOPE_PRESETS.includes(scope)}
+function onScopePresetChange(addr:CardAddress,event:Event){
+  const value=(event.target as HTMLSelectElement).value
+  if(value==='custom'){if(!isCustomScope(addr.scope))addr.scope=''}
+  else addr.scope=value
+}
 function resetCard(){editingCard.value=null;cardTitle.value='';cardKind.value='link';cardAddresses.value=[emptyAddress()];cardDescription.value='';cardNote.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
 function openAddCard(groupId:number){target.value=groupId;resetCard();showCard.value=true}
 function loadCardAddresses(card:Card){
@@ -328,7 +374,7 @@ function loadCardAddresses(card:Card){
 }
 function addCardAddress(){if(cardAddresses.value.length>=20)return;cardAddresses.value.push(emptyAddress())}
 function removeCardAddress(index:number){cardAddresses.value.splice(index,1)}
-function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardKind.value=c.kind==='docker'?'docker':c.kind==='note'?'note':'link';loadCardAddresses(c);cardDescription.value=c.description;cardNote.value=c.note||'';cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];cardPublic.value=c.is_public;showCard.value=true}
+function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardKind.value=c.kind==='note'?'note':'link';loadCardAddresses(c);cardDescription.value=c.description;cardNote.value=c.note||'';cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];cardPublic.value=c.is_public;showCard.value=true}
 const SCOPE_RE=/^[a-z0-9][a-z0-9_-]{0,31}$/
 async function saveCard(){
   if(!target.value||!cardTitle.value.trim()||busy.value)return
@@ -353,15 +399,19 @@ async function saveCard(){
     const primary=addresses[0]?.url||'',lan=addresses.find(a=>a.scope==='lan')?.url||'',wan=addresses.find(a=>a.scope==='wan')?.url||''
     const input:CardInput={title:cardTitle.value.trim(),url:primary,url_lan:lan,url_wan:wan,description:cardDescription.value.trim(),note:cardNote.value.trim(),icon:cardIcon.value.trim(),kind,size:cardSize.value,is_public:cardPublic.value,addresses}
     await api.saveCard(target.value,input,editingCard.value||undefined)
-    showCard.value=false;resetCard();dashboard.value=await api.dashboard();maybeLoadDocker()
+    showCard.value=false;resetCard();dashboard.value=await api.dashboard()
   }catch(e){fail(e)}finally{busy.value=false}
 }
 function openCard(c:Card,newTab=true){
-  if(c.kind==='docker'){openDockerPanel();return}
+  if(c.kind==='note'){openNoteCard(c);return}
   const url=resolveCardURL(c)
   if(!url)return
   if(newTab)window.open(url,'_blank','noopener,noreferrer');else window.location.href=url
 }
+/** 卡片正面摘要：1x1 只显示图标和标题，更大的尺寸直接展示说明（文本卡片回落到备注）。 */
+function cardFaceText(c:Card):string{if(!c.size||c.size==='1x1')return '';return c.description||c.note||''}
+/** 悬停提示：文本卡片显示摘要，链接卡片显示解析后的访问地址。 */
+function cardHint(c:Card):string{if(c.kind==='note')return c.description||c.note||t('kind.note');return resolveCardURL(c)||c.title}
 function openContextMenu(event:MouseEvent,c:Card,g:Group){event.preventDefault();contextMenu.value={x:event.clientX,y:event.clientY,card:c,group:g}}
 function closeContextMenu(){contextMenu.value=null}
 async function copyCardLink(c:Card){const url=resolveCardURL(c);if(!url)return;try{await navigator.clipboard.writeText(url);showToast(t('toast.copied'))}catch{fail(new Error(t('toast.copyFailed')))}closeContextMenu()}
@@ -578,6 +628,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
               <span class="sun-card-icon"><img v-if="iconSrc(card.icon)" :src="iconSrc(card.icon)" alt=""><template v-else>{{card.icon||'↗'}}</template></span>
             </span>
             <span class="sun-card-label">{{card.title}}</span>
+            <span v-if="card.size&&card.size!=='1x1'&&card.description" class="sun-card-desc">{{card.description}}</span>
           </a>
         </div>
       </section>
@@ -663,7 +714,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             </div>
           </div>
           <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
-            <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'docker-card':c.kind==='docker'}]" tabindex="0" role="link" draggable="true" :title="c.kind==='docker'?dockerSummary:resolveCardURL(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
+            <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note'}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
               <span class="sun-card-shell">
                 <span class="sun-card-icon"><img v-if="iconSrc(c.icon)" :src="iconSrc(c.icon)" alt=""><template v-else>{{c.icon||'↗'}}</template></span>
                 <span class="sun-card-actions">
@@ -673,6 +724,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
                 <button type="button" class="sun-card-resize" draggable="false" :title="t('card.resize',{size:sizeLabel(c.size)})" :aria-label="t('card.resize',{size:sizeLabel(c.size)})" @pointerdown.stop.prevent="startCardSizeDrag($event,c,g)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleCardSize(c,g)" @keydown.space.prevent.stop="cycleCardSize(c,g)">⤢</button>
               </span>
               <span class="sun-card-label">{{c.title}}</span>
+              <span v-if="cardFaceText(c)" class="sun-card-desc">{{cardFaceText(c)}}</span>
             </article>
             <button v-if="!g.cards?.length" type="button" class="sun-add-card" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)">＋</button>
           </div>
@@ -689,30 +741,32 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
   </div>
   <div v-if="!publicMode" class="sun-floating">
     <button type="button" class="sun-fab sun-fab-pill" :title="endpointLabel" :aria-label="endpointLabel" @click="cycleEndpoint"><span aria-hidden="true">⇄</span><span class="sun-fab-dot" :class="'mode-'+endpointMode"></span></button>
-    <button type="button" class="sun-fab" :title="t('nav.apps')" :aria-label="t('nav.apps')" @click="toggleApps"><span aria-hidden="true">▦</span></button>
+    <button type="button" class="sun-fab" :title="t('nav.system')" :aria-label="t('nav.system')" @click="toggleSystem"><span aria-hidden="true">▦</span></button>
   </div>
   <div v-else class="sun-floating">
     <button type="button" class="sun-fab" :title="t('app.login')" :aria-label="t('app.login')" @click="goLogin"><span aria-hidden="true">◉</span></button>
   </div>
 </main>
-<div v-if="showApps && user" class="sun-apps-layer" @click.self="showApps=false" @keydown.esc.stop="showApps=false">
+<div v-if="showSystem && user" class="sun-apps-layer" @click.self="showSystem=false" @keydown.esc.stop="showSystem=false">
   <section class="sun-apps-dialog" role="dialog" aria-modal="true" :aria-label="t('apps.title')">
     <header class="sun-apps-top">
       <div><p class="overline">{{t('apps.overline')}}</p><h2>{{t('apps.title')}}</h2><p class="subheading">{{t('apps.subtitle')}}</p></div>
-      <button type="button" class="sun-apps-close" :aria-label="t('apps.collapse')" @click="showApps=false">×</button>
+      <button type="button" class="sun-apps-close" :aria-label="t('apps.collapse')" @click="showSystem=false">×</button>
     </header>
     <div class="sun-apps-body">
       <aside class="sun-apps-nav">
-        <button type="button" :class="{active:appsTab==='account'}" @click="appsTab='account'">{{t('apps.tabAccount')}}</button>
-        <button type="button" :class="{active:appsTab==='manage'}" @click="appsTab='manage'">{{t('apps.tabManage')}}</button>
-        <button type="button" :class="{active:appsTab==='widgets'}" @click="appsTab='widgets'">{{t('apps.tabWidgets')}}</button>
+        <button type="button" :class="{active:systemSection==='account'}" @click="systemSection='account'">{{t('apps.tabAccount')}}</button>
+        <button type="button" :class="{active:systemSection==='apps'}" @click="systemSection='apps'">{{t('apps.tabApps')}}</button>
+        <template v-if="isAdmin">
+          <button type="button" :class="{active:systemSection==='settings'}" @click="systemSection='settings'">{{t('apps.tabSettings')}}</button>
+          <button type="button" :class="{active:systemSection==='users'}" @click="systemSection='users'">{{t('apps.tabUsers')}}</button>
+          <button type="button" :class="{active:systemSection==='import'}" @click="systemSection='import'">{{t('apps.tabImport')}}</button>
+        </template>
         <span class="sun-apps-nav-spacer"></span>
-        <button v-if="user.permissions?.includes('system.admin')" type="button" @click="showApps=false;showAdmin=true">{{t('nav.admin')}}</button>
-        <button type="button" @click="showApps=false;showPassword=true">{{t('nav.password')}}</button>
         <button type="button" @click="logout">{{t('nav.logout')}}</button>
       </aside>
       <div class="sun-apps-content">
-        <template v-if="appsTab==='account'">
+        <template v-if="systemSection==='account'">
           <div class="sun-account-card">
             <span class="sun-account-avatar">{{(user.display_name||user.email).slice(0,1).toUpperCase()}}</span>
             <div><strong>{{user.display_name||user.email}}</strong><p>{{user.email}}</p></div>
@@ -721,7 +775,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           <div class="sun-preference-grid">
             <button type="button" @click="toggleTheme">{{theme==='light'?t('theme.toDark'):t('theme.toLight')}}</button>
             <button type="button" @click="setLang(lang==='zh'?'en':'zh')">{{lang==='zh'?t('lang.switchToEn'):t('lang.switchToZh')}}</button>
-            <button type="button" @click="showApps=false;openRules()">{{t('nav.rules')}}</button>
+            <button type="button" @click="showSystem=false;openRules()">{{t('nav.rules')}}</button>
           </div>
           <h3 class="sun-apps-section">{{t('nav.endpointGroup')}}</h3>
           <div class="sun-preference-grid endpoint-choice" role="group" :aria-label="t('nav.endpointGroup')">
@@ -730,22 +784,18 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             <button type="button" :class="{active:endpointMode==='wan'}" :title="t('endpoint.wanHint')" @click="setEndpointMode('wan')">{{t('endpoint.wan')}}</button>
           </div>
           <p class="sun-apps-hint">{{t('apps.accountHint')}}</p>
+          <h3 class="sun-apps-section">{{t('apps.passwordTitle')}}</h3>
+          <form class="sun-panel-form" @submit.prevent="changeOwnPassword">
+            <input v-model="passwordDraft.current" type="password" required autocomplete="current-password" :placeholder="t('apps.passwordCurrent')" :aria-label="t('apps.passwordCurrent')">
+            <input v-model="passwordDraft.next" type="password" required minlength="12" autocomplete="new-password" :placeholder="t('apps.passwordNew')" :aria-label="t('apps.passwordNew')">
+            <input v-model="passwordDraft.confirm" type="password" required minlength="12" autocomplete="new-password" :placeholder="t('apps.passwordConfirm')" :aria-label="t('apps.passwordConfirm')">
+            <button type="submit" class="primary-button" :disabled="passwordBusy">{{passwordBusy?t('apps.passwordSaving'):t('apps.passwordSubmit')}}</button>
+          </form>
+          <p v-if="passwordError" class="admin-error">{{passwordError}}</p>
+          <p v-if="passwordNotice" class="admin-notice">{{passwordNotice}}</p>
+          <p class="sun-apps-hint">{{t('apps.passwordHint')}}</p>
         </template>
-        <template v-else-if="appsTab==='manage'">
-          <section class="sun-group-manage">
-            <h3 class="sun-apps-section">{{t('dialog.overlineOrganize')}}</h3>
-            <form class="sun-group-manage-form" @submit.prevent="addGroup">
-              <input v-model="groupTitle" required maxlength="100" :placeholder="t('placeholder.groupName')" :aria-label="t('field.groupName')">
-              <button type="submit" :disabled="busy||!groupTitle.trim()">＋ {{t('group.addGroup')}}</button>
-            </form>
-            <ul v-if="dashboard?.groups.length" class="sun-group-manage-list">
-              <li v-for="g in dashboard.groups" :key="g.id">
-                <span>{{g.title}}</span>
-                <button type="button" :title="t('group.renameTitle')" :aria-label="t('group.renameTitle')" @click="renameGroup(g)">✎</button>
-                <button type="button" :title="t('group.deleteTitle')" :aria-label="t('group.deleteTitle')" @click="delGroup(g)">×</button>
-              </li>
-            </ul>
-          </section>
+        <template v-else-if="systemSection==='apps'">
           <div v-if="appsLoading" class="sun-apps-empty">{{t('apps.loading')}}</div>
           <div v-else class="apps-grid">
             <article v-for="item in apps" :key="item.app.key" class="app-tile">
@@ -754,7 +804,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
               <div class="app-tile-actions"><button v-if="!item.installed" type="button" :disabled="busy" @click="installApp(item.app.key)">{{t('apps.install')}}</button><template v-else><button type="button" :disabled="busy" @click="toggleApp(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">{{t('apps.uninstall')}}</button></template></div>
             </article>
           </div>
-          <div v-if="trustedSources.length" class="trusted-sources"><p class="overline">{{t('apps.trustedOverline')}}</p><a v-for="source in trustedSources" :key="source.id" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">{{t('apps.trustedHint')}}</p></div>
+          <h3 class="sun-apps-section">{{t('apps.microTitle')}}</h3>
           <div v-if="microApps.length" class="micro-app-grid">
             <article v-for="item in microApps" :key="item.id" class="app-tile">
               <div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div>
@@ -763,16 +813,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
               <details v-if="item.installed&&item.settings?.length" class="micro-app-settings"><summary>{{t('micro.settings')}}</summary><label v-for="spec in item.settings" :key="spec.key"><span>{{spec.label}}</span><select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select><input v-else-if="spec.type==='boolean'" type="checkbox" v-model="microSettingValues(item)[spec.key]"><input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]"><input v-else type="text" v-model="microSettingValues(item)[spec.key]"></label><button type="button" class="primary-button" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button></details>
             </article>
           </div>
-          <p class="apps-footnote">{{t('apps.footnote')}}</p>
-        </template>
-        <template v-else>
-          <h3 class="sun-apps-section">{{t('apps.notesTitle')}}</h3>
-          <div v-if="notesAppEnabled" class="notes-widget">
-            <form class="note-form" @submit.prevent="addNote"><input v-model="noteTitle" maxlength="120" required :placeholder="t('notes.titlePlaceholder')"><textarea v-model="noteContent" maxlength="4000" required :placeholder="t('notes.contentPlaceholder')"></textarea><button type="submit" class="primary-button" :disabled="notesBusy">{{notesBusy?t('notes.saving'):t('notes.save')}}</button></form>
-            <div v-if="notes.length" class="notes-list"><article v-for="note in notes" :key="note.id" class="note-item"><div><strong>{{note.title}}</strong><p>{{note.content}}</p><small>{{new Date(note.updated_at).toLocaleString(locale)}}</small></div><button type="button" @click="deleteNote(note.id)" :disabled="notesBusy" :title="t('notes.delete')" :aria-label="t('notes.delete')">×</button></article></div>
-            <p v-else class="widget-muted">{{t('notes.empty')}}</p>
-          </div>
-          <p v-else class="sun-apps-empty">{{t('apps.notesDisabled')}}</p>
+          <p v-else class="sun-apps-empty">{{t('apps.microEmpty')}}</p>
           <template v-if="activeMicroApps.length">
             <h3 class="sun-apps-section">{{t('apps.microWidgets')}}</h3>
             <div class="sun-micro-widgets">
@@ -785,14 +826,38 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           <template v-else>
             <p class="sun-apps-empty">{{t('apps.microDisabled')}}</p>
           </template>
+          <div v-if="trustedSources.length" class="trusted-sources"><p class="overline">{{t('apps.trustedOverline')}}</p><a v-for="source in trustedSources" :key="source.id" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">{{t('apps.trustedHint')}}</p></div>
+          <template v-if="isAdmin">
+            <h3 class="sun-apps-section">{{t('apps.adminApps')}}</h3>
+            <form class="sun-panel-form" @submit.prevent="uploadMicroPackage">
+              <input type="file" accept=".zip,application/zip" required :aria-label="t('apps.uploadMicro')" @change="onPackageSelected">
+              <button type="submit" class="primary-button" :disabled="packageBusy||!packageFile">{{packageBusy?t('apps.uploading'):t('apps.uploadMicro')}}</button>
+            </form>
+            <p class="sun-apps-hint">{{t('apps.uploadHint')}}</p>
+            <h4 class="sun-apps-subtitle">{{t('apps.packagesTitle')}}</h4>
+            <ul class="sun-panel-list">
+              <li v-for="item in adminPackages" :key="item.id"><span><strong>{{item.name}}</strong><small>{{item.key}} · {{item.version}}</small></span><span class="sun-panel-list-actions"><button type="button" :disabled="packageBusy" @click="togglePackage(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="danger" :disabled="packageBusy" @click="deletePackage(item)">{{t('apps.delete')}}</button></span></li>
+            </ul>
+            <h4 class="sun-apps-subtitle">{{t('apps.sourcesTitle')}}</h4>
+            <form class="sun-panel-form" @submit.prevent="addTrustedSource">
+              <input v-model="sourceDraft.name" required maxlength="80" :placeholder="t('apps.sourceName')" :aria-label="t('apps.sourceName')">
+              <input v-model="sourceDraft.url" type="url" required :placeholder="t('apps.sourceUrl')" :aria-label="t('apps.sourceUrl')">
+              <button type="submit" :disabled="sourceBusy">{{t('apps.sourceAdd')}}</button>
+            </form>
+            <ul class="sun-panel-list">
+              <li v-for="source in adminSources" :key="source.id"><span><strong>{{source.name}}</strong><small>{{source.url}}</small></span><button type="button" class="danger" :disabled="sourceBusy" @click="removeTrustedSource(source)">{{t('apps.delete')}}</button></li>
+            </ul>
+          </template>
+          <p class="apps-footnote">{{t('apps.footnote')}}</p>
         </template>
+        <AdminSections v-else :section="adminSection" @appearance-changed="loadAppearance" />
       </div>
     </div>
   </section>
 </div>
 <div v-if="contextMenu" class="context-menu" role="menu" :style="{left:contextMenu.x+'px',top:contextMenu.y+'px'}" @click.stop>
 <p class="context-title">{{contextMenu.card.title}}</p>
-<template v-if="contextMenu.card.kind==='docker'"><button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()">{{t('docker.title')}}</button></template>
+<template v-if="contextMenu.card.kind==='note'"><button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()">{{t('menu.viewDetail')}}</button></template>
 <template v-else>
 <button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()">{{t('menu.openNewTab')}}</button>
 <button role="menuitem" @click="openCard(contextMenu.card,false);closeContextMenu()">{{t('menu.openHere')}}</button>
@@ -813,8 +878,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <button role="menuitem" class="danger" @click="delCard(contextMenu.card);closeContextMenu()">{{t('menu.delete')}}</button>
 </div>
 <div v-if="toast" class="toast" role="status">{{toast}}</div>
-<AdminPanel v-if="showAdmin" @close="showAdmin=false" @appearance-changed="loadAppearance" />
-<PasswordPanel v-if="showPassword" @close="showPassword=false" />
 <IconPicker v-if="iconPickerOpen" :model-value="cardIcon" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
 <datalist id="scope-options"><option value="default"></option><option value="lan"></option><option value="wan"></option></datalist>
 <div v-if="showRules" class="modal-backdrop modal-top" @click.self="showRules=false">
@@ -833,20 +896,13 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <button class="primary-button" :disabled="rulesBusy">{{rulesBusy?t('rules.saving'):t('rules.save')}}</button>
 </form>
 </div>
-<div v-if="dockerPanel" class="modal-backdrop modal-top" @click.self="dockerPanel=false">
-<div class="dialog dialog-wide" role="dialog" aria-modal="true">
-<button type="button" class="dialog-close" :aria-label="t('dialog.close')" @click="dockerPanel=false">×</button>
-<p class="overline">DOCKER</p><h2>{{t('docker.title')}}</h2>
-<div class="docker-toolbar"><button type="button" class="secondary-button" :disabled="dockerLoading" @click="loadDockerContainers">{{dockerLoading?t('docker.loading'):t('docker.refresh')}}</button></div>
-<p v-if="dockerError" class="field-hint">{{dockerError}}</p>
-<p v-else-if="dockerLoading&&!dockerContainers.length" class="field-hint">{{t('docker.loading')}}</p>
-<p v-else-if="!dockerContainers.length" class="field-hint">{{t('docker.empty')}}</p>
-<ul v-else class="docker-list">
-<li v-for="c in dockerContainers" :key="c.id">
-<div class="docker-meta"><strong>{{(c.names&&c.names[0]?c.names[0]:c.id.slice(0,12)).replace(/^\//,'')}}</strong><span :class="['docker-state',c.state]">{{c.state}}</span><small>{{c.image}}</small></div>
-<div class="docker-actions"><button type="button" :disabled="dockerBusy" @click="dockerAction(c.id,'start')">{{t('docker.start')}}</button><button type="button" :disabled="dockerBusy" @click="dockerAction(c.id,'stop')">{{t('docker.stop')}}</button><button type="button" :disabled="dockerBusy" @click="dockerAction(c.id,'restart')">{{t('docker.restart')}}</button></div>
-</li>
-</ul>
+<div v-if="noteDetail" class="modal-backdrop modal-top" @click.self="noteDetail=null">
+<div class="dialog dialog-wide note-detail" role="dialog" aria-modal="true">
+<button type="button" class="dialog-close" :aria-label="t('dialog.close')" @click="noteDetail=null">×</button>
+<p class="overline">{{t('kind.note')}}</p><h2>{{noteDetail.title}}</h2>
+<p v-if="noteDetail.description" class="note-detail-text">{{noteDetail.description}}</p>
+<template v-if="noteDetail.note"><p class="overline note-detail-sub">{{t('field.note')}}</p><p class="note-detail-text">{{noteDetail.note}}</p></template>
+<p v-if="!noteDetail.description&&!noteDetail.note" class="field-hint">{{t('noteDetail.empty')}}</p>
 </div>
 </div>
 <div v-if="iframePreview" class="modal-backdrop modal-top" @click.self="iframePreview=null">
@@ -863,7 +919,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <p class="overline">{{loginMode?t('dialog.overlineAccount'):showGroup?t('dialog.overlineOrganize'):t('dialog.overlineLink')}}</p><h2 id="dialog-title">{{loginMode?(bootstrapMode?t('dialog.bootstrapTitle'):t('dialog.loginTitle')):showGroup?t('dialog.groupTitle'):editingCard?t('dialog.editCardTitle'):t('dialog.addCardTitle')}}</h2>
 <template v-if="loginMode"><label>{{t('field.email')}}<input v-model="email" type="email" autocomplete="username" required></label><label v-if="bootstrapMode">{{t('field.displayName')}}<input v-model="bootstrapName" maxlength="100" required></label><label v-if="bootstrapMode">{{t('field.bootstrapToken')}}<input v-model="bootstrapToken" type="password" required autocomplete="off"></label><label>{{t('field.password')}}<input v-model="password" type="password" :minlength="bootstrapMode?12:1" :autocomplete="bootstrapMode?'new-password':'current-password'" required></label><p v-if="bootstrapMode" class="widget-muted">{{t('field.passwordHint')}}</p><button v-if="!bootstrapMode" type="button" class="link-button" @click="forgotMode=!forgotMode">{{t('login.forgot')}}</button><p v-if="!bootstrapMode&&forgotMode" class="field-hint">{{t('login.forgotHint')}}</p></template>
 <template v-else-if="showGroup"><label>{{t('field.groupName')}}<input v-model="groupTitle" required maxlength="100" :placeholder="t('placeholder.groupName')"></label></template>
-<template v-else><label>{{t('field.cardName')}}<input v-model="cardTitle" required maxlength="120" :placeholder="t('placeholder.cardName')"></label><label>{{t('field.kind')}}<select v-model="cardKind"><option value="link">{{t('kind.link')}}</option><option value="docker">{{t('kind.docker')}}</option><option value="note">{{t('kind.note')}}</option></select></label><p v-if="cardKind==='docker'" class="field-hint">{{t('field.kindHint')}}</p><template v-if="cardKind==='link'"><p class="field-label">{{t('field.addresses')}}</p><div v-for="(addr,idx) in cardAddresses" :key="idx" class="address-row"><input v-model="addr.label" maxlength="100" :placeholder="t('field.addressLabel')" :aria-label="t('field.addressLabel')"><input v-model="addr.scope" maxlength="32" list="scope-options" :placeholder="t('field.addressScope')" :aria-label="t('field.addressScope')"><input v-model="addr.url" type="url" placeholder="https://…" :aria-label="t('field.addressUrl')"><button type="button" class="secondary-button" :disabled="cardAddresses.length<=1" :title="t('field.removeAddress')" :aria-label="t('field.removeAddress')" @click="removeCardAddress(idx)">×</button></div><button type="button" class="secondary-button" @click="addCardAddress">{{t('field.addAddress')}}</button><p class="field-hint">{{t('field.scopeHint')}}</p></template><label>{{t('field.description')}}<input v-model="cardDescription" maxlength="500" :placeholder="t('placeholder.description')"></label><label>{{t('field.note')}}<input v-model="cardNote" maxlength="500" :placeholder="t('placeholder.note')"></label><label>{{t('field.icon')}}<div class="icon-field"><span class="icon-preview"><img v-if="iconSrc(cardIcon)" :src="iconSrc(cardIcon)" alt=""><template v-else>{{cardIcon||'↗'}}</template></span><input v-model="cardIcon" maxlength="512" :placeholder="t('placeholder.icon')"><button type="button" class="secondary-button" @click="iconPickerOpen=true">{{t('field.pickIcon')}}</button></div></label><label class="public-card-toggle"><input v-model="cardPublic" type="checkbox"> {{t('field.publicCard')}}</label><label>{{t('field.cardSize')}}<select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">{{t('field.sizeFull')}}</option></select></label></template>
+<template v-else><label>{{t('field.cardName')}}<input v-model="cardTitle" required maxlength="120" :placeholder="t('placeholder.cardName')"></label><label>{{t('field.kind')}}<select v-model="cardKind"><option value="link">{{t('kind.link')}}</option><option value="note">{{t('kind.note')}}</option></select></label><p v-if="cardKind==='note'" class="field-hint">{{t('field.noteKindHint')}}</p><template v-if="cardKind==='link'"><p class="field-label">{{t('field.addresses')}}</p><div v-for="(addr,idx) in cardAddresses" :key="idx" class="address-row"><input v-model="addr.label" maxlength="100" :placeholder="t('field.addressLabel')" :aria-label="t('field.addressLabel')"><select class="address-scope" :value="scopePreset(addr.scope)" :aria-label="t('field.addressScope')" @change="onScopePresetChange(addr,$event)"><option value="default">{{t('scope.default')}}</option><option value="lan">{{t('scope.lan')}}</option><option value="wan">{{t('scope.wan')}}</option><option value="custom">{{t('scope.custom')}}</option></select><input v-if="isCustomScope(addr.scope)" v-model="addr.scope" maxlength="32" class="address-scope-custom" :placeholder="t('field.addressScope')" :aria-label="t('field.addressScope')"><input v-model="addr.url" type="url" placeholder="https://…" :aria-label="t('field.addressUrl')"><button type="button" class="secondary-button" :disabled="cardAddresses.length<=1" :title="t('field.removeAddress')" :aria-label="t('field.removeAddress')" @click="removeCardAddress(idx)">×</button></div><button type="button" class="secondary-button" @click="addCardAddress">{{t('field.addAddress')}}</button><p class="field-hint">{{t('field.scopeHint')}}</p></template><label>{{t('field.description')}}<textarea v-model="cardDescription" maxlength="500" rows="2" :placeholder="t('placeholder.description')"></textarea></label><label>{{t('field.note')}}<textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label><label>{{t('field.icon')}}<div class="icon-field"><span class="icon-preview"><img v-if="iconSrc(cardIcon)" :src="iconSrc(cardIcon)" alt=""><template v-else>{{cardIcon||'↗'}}</template></span><input v-model="cardIcon" maxlength="512" :placeholder="t('placeholder.icon')"><button type="button" class="secondary-button" @click="iconPickerOpen=true">{{t('field.pickIcon')}}</button></div></label><label class="public-card-toggle"><input v-model="cardPublic" type="checkbox"> {{t('field.publicCard')}}</label><label>{{t('field.cardSize')}}<select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">{{t('field.sizeFull')}}</option></select></label></template>
 <button class="primary-button" :disabled="busy">{{busy?t('dialog.processing'):loginMode?(bootstrapMode?t('dialog.bootstrapSubmit'):t('dialog.login')):showGroup?t('dialog.groupSubmit'):editingCard?t('dialog.saveChanges'):t('dialog.addCardSubmit')}}</button>
 </form></div></div>
 </template>

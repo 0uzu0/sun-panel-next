@@ -15,7 +15,6 @@ cp ../.env.example .env
 | `BOOTSTRAP_TOKEN` | 首次管理员初始化令牌，`openssl rand -hex 32` 生成，未设置时 Compose 直接报错 |
 | `APP_BASE_URL` | 用户实际访问的完整地址（如 `https://panel.example.com`）。微应用资源与严格 CSP 都锚定这个来源，填错会导致微应用白屏 |
 | `COOKIE_SECURE` | 通过 HTTPS 访问时保持 `true`；纯 HTTP 内网测试时改为 `false`，否则登录后 Cookie 不会回传 |
-| `TRUSTED_PROXIES` | 前面还有反向代理时填写其固定 IP/CIDR，用于识别真实客户端 IP；不要填 `0.0.0.0/0` |
 | `HTTP_PORT` | 前端容器对外端口，默认 `8080` |
 
 ## SQLite（默认）
@@ -50,15 +49,6 @@ docker compose --env-file .env -f compose.yml --profile mysql up -d --build
   ```
 
   升级前先备份。脚本在 SQLite 模式下会短暂停止 `backend` 服务以保证文件一致。
-
-## Docker 集成（高权限）
-
-`backend.volumes` 默认挂载宿主机 `/var/run/docker.sock`。后端镜像以 root 启动，入口脚本自动识别 socket 所属组并降权到 `app` 用户，因此通常无需手动设置组号；需要覆盖时可设置 `DOCKER_GID`。
-
-1. `docker compose --env-file .env -f compose.yml up -d --build`。
-2. 管理员在系统设置中开启 Docker Integration。
-
-开启后可查看并管理宿主机上的全部容器与镜像（不再依赖 `sunpanel.managed` 标签）。Docker API 权限等同宿主机 root，只读挂载 socket 并不能限制写操作，请仅在可信管理环境启用。
 
 ## 升级
 

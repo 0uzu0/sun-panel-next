@@ -18,16 +18,14 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$(cat VERSI
 
 FROM alpine:3.21 AS runtime
 # tzdata keeps DB_TIMEZONE and MySQL loc values resolvable.
-RUN apk add --no-cache ca-certificates tzdata su-exec \
+RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 sunpanel \
     && adduser -S -u 10001 -G sunpanel -h /app sunpanel \
     && mkdir -p /app/data /app/data/micro-apps && chown -R 10001:10001 /app
 WORKDIR /app
 COPY --from=backend-build --chown=10001:10001 /out/sun-panel /usr/local/bin/sun-panel
-COPY --chown=0:0 deploy/docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-RUN chmod 0755 /usr/local/bin/docker-entrypoint.sh
 ENV APP_ENV=production APP_PORT=3002 DB_DRIVER=sqlite DB_SQLITE_PATH=/app/data/sun-panel-next.db MICRO_APP_STORAGE_DIR=/app/data/micro-apps
+USER sunpanel
 EXPOSE 3002
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:3002/api/v1/health || exit 1
-ENTRYPOINT ["/usr/local/bin/docker-entrypoint.sh"]
 CMD ["/usr/local/bin/sun-panel"]

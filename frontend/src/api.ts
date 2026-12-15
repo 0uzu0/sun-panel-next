@@ -6,7 +6,7 @@ export interface MonitorWidget { id:MonitorWidgetId; size:CardSize }
 export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:CardSize; sort_order:number; is_public:boolean; addresses?:CardAddress[] }
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
 export interface Dashboard { id:number; name:string; groups:Group[]; monitor_widgets?:MonitorWidget[] }
-export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'|'docker'; size:CardSize; is_public:boolean; addresses?:CardAddress[] }
+export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'; size:CardSize; is_public:boolean; addresses?:CardAddress[] }
 const API_BASE='/api/v1'
 const DEFAULT_TIMEOUT_MS=20000
 const UPLOAD_TIMEOUT_MS=120000
@@ -35,14 +35,6 @@ const ERROR_MESSAGES:Record<string,string>={
   invalid_pagination:'分页参数无效',
   rate_limited:'请求过于频繁，请稍后再试',
   audit_failed:'操作记录写入失败，本次操作未生效',
-  docker_integration_disabled:'Docker 集成未开启，请先在系统设置中启用',
-  docker_engine_unavailable:'无法连接 Docker 引擎，请确认已挂载 /var/run/docker.sock 且容器有权访问',
-  docker_engine_invalid_response:'Docker 返回了无法解析的数据',
-  docker_action_failed:'Docker 容器操作失败',
-  docker_logs_unavailable:'Docker 容器日志加载失败',
-  docker_stats_unavailable:'Docker 容器资源信息加载失败',
-  docker_images_unavailable:'Docker 镜像列表加载失败',
-  docker_container_not_found:'未找到 Docker 容器',
   network_rules_load_failed:'加载网络规则失败',
   network_rules_save_failed:'保存网络规则失败',
   svg_not_allowed:'出于安全原因不接受 SVG 图标',
@@ -158,7 +150,6 @@ export const microAppsApi = {
 }
 export interface AdminUser {id:number;email:string;display_name:string;status:string;roles:string[];created_at:string}
 export interface AdminRole {id:number;code:string;name:string;description:string;permissions:string[]}
-export interface DockerContainer {id:string;names:string[];image:string;state:string;status:string}
 export type SettingValue=boolean|string
 export const adminApi = {
  settings:()=>request<Record<string,SettingValue>>('/admin/settings'),
@@ -192,11 +183,6 @@ export const adminApi = {
    return (body as {data:MicroApp}).data
   }finally{window.clearTimeout(timer)}
  },
- dockerContainers:()=>request<DockerContainer[]>('/admin/docker/containers'),
- dockerImages:()=>request<Array<{id:string;repo_tags:string[];size:number;created:number}>>('/admin/docker/images'),
- dockerAction:(id:string,action:'start'|'stop'|'restart')=>request<void>('/admin/docker/containers/'+id+'/'+action,{method:'POST'}),
- dockerLogs:(id:string)=>request<string>('/admin/docker/containers/'+id+'/logs'),
- dockerStats:(id:string)=>request<Record<string,unknown>>('/admin/docker/containers/'+id+'/stats')
 }
 
 export interface TrustedSource {id:number;name:string;url:string;enabled:boolean;created_at:string}

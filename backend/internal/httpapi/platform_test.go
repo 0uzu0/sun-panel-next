@@ -33,14 +33,6 @@ func TestPlatformDefaultsAndAppRegistry(t *testing.T) {
 	if public.Value != "false" {
 		t.Fatalf("public access must default off, got %q", public.Value)
 	}
-	var docker database.SystemSetting
-	if err := db.First(&docker, "key = ?", "docker_integration_enabled").Error; err != nil {
-		t.Fatal(err)
-	}
-	if docker.Value != "false" {
-		t.Fatalf("Docker integration must default off, got %q", docker.Value)
-	}
-
 	h := &AppHandler{DB: db}
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
