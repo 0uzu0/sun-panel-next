@@ -25,19 +25,17 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
-      # Path the backend dials; only usable once the socket volume below is uncommented.
+      # Path the backend dials inside the container.
       DOCKER_SOCKET_PATH: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
+      # Optional socket group override; the entrypoint detects it automatically when empty.
+      DOCKER_GID: ${DOCKER_GID:-}
     volumes:
       - sun_panel_data:/app/data
-      # Docker integration (high privilege, off by default): uncomment the line below to
-      # mount the host socket. API access equals host root, and the backend still refuses
-      # every Docker endpoint until an administrator enables Docker Integration.
-      # - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
-    # Always active so enabling the socket needs only the one uncommented line above.
-    # 100 is the image's own `app` group gid, i.e. a no-op; set DOCKER_GID to the socket's
-    # group id (`stat -c '%g' /var/run/docker.sock`) when it is not world-accessible.
-    group_add:
-      - "${DOCKER_GID:-100}"
+      # Docker integration (high privilege): the socket is mounted by default. API
+      # access equals host root, and the backend still refuses every Docker endpoint
+      # until an administrator enables Docker Integration. The entrypoint detects the
+      # socket's group id and drops root before starting.
+      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
     expose:
       - "3002"
     restart: unless-stopped

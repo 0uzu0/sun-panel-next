@@ -1,4 +1,4 @@
-# Standalone all-in-one deployment: SQLite + optional Docker socket in a single file.
+# Standalone all-in-one deployment: SQLite + Docker socket in a single file.
 #
 # No .env file, no overlay file and no source checkout are required - the published
 # image is used as-is, so the file can be pasted into a NAS Compose UI as well.
@@ -31,25 +31,23 @@ services:
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}
-      # Path the backend dials; only usable once the socket volume below is uncommented.
+      # Path the backend dials inside the container.
       DOCKER_SOCKET_PATH: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
+      # Optional socket group override; the entrypoint detects it automatically when empty.
+      DOCKER_GID: ${DOCKER_GID:-}
     ports:
       - "${PUBLISH_ADDRESS:-127.0.0.1}:${PUBLISH_PORT:-3002}:3002"
     volumes:
       - "${SUN_PANEL_DATA_DIR:-./data}:/app/data"
-      # Docker integration (high privilege, off by default): uncomment the line below to
-      # mount the host socket. Docker API access equals host root, and the backend still
-      # refuses every Docker endpoint until an administrator enables Docker Integration
-      # in the settings.
-      # - "${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH:-/var/run/docker.sock}"
-    # Always active so enabling the socket needs only the one uncommented line above.
-    # 10001 is the container user's own gid, i.e. a no-op; set DOCKER_GID to the socket's
-    # group id (`stat -c '%g' /var/run/docker.sock`) when it is not world-accessible.
-    group_add:
-      - "${DOCKER_GID:-10001}"
+      # Docker integration (high privilege): the socket is mounted by default. Docker
+      # API access equals host root, and the backend still refuses every Docker endpoint
+      # until an administrator enables Docker Integration in the settings. The
+      # entrypoint detects the socket's group id and drops root before starting.
+      - "${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:${DOCKER_SOCKET_PATH:-/var/run/docker.sock}"
     read_only: true
     tmpfs: ["/tmp:size=64m,noexec,nosuid"]
     cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]
     security_opt: ["no-new-privileges:true"]
     healthcheck:
       test: ["CMD","wget","-q","-O","/dev/null","http://127.0.0.1:3002/api/v1/health"]

@@ -31,7 +31,7 @@ const (
 	importGroupTitleLimit    = 100
 	importCardTitleLimit     = 120
 	importCardDescLimit      = 500
-	importIconLimit          = 32
+	importIconLimit          = 512
 )
 
 // ImportHandler serves the data import endpoints. Every import runs in a single
@@ -186,8 +186,9 @@ func (h *ImportHandler) V1(c *gin.Context) {
 	for _, item := range items {
 		icon := item.iconValue()
 		if utf8.RuneCountInString(icon) > importIconLimit {
-			// V1 logos are frequently data URIs; the card icon column is a short
-			// icon name, so an oversized value is dropped instead of truncated.
+			// V1 logos are frequently data URIs; the card icon column holds an
+			// icon name or an uploaded icon URL, so an oversized value is
+			// dropped instead of truncated.
 			icon = ""
 		}
 		links = append(links, importLink{Title: item.title(), URL: item.target(), Description: item.description(), Icon: icon})

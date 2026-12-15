@@ -32,6 +32,13 @@ const ERROR_MESSAGES:Record<string,string>={
   invalid_pagination:'分页参数无效',
   rate_limited:'请求过于频繁，请稍后再试',
   audit_failed:'操作记录写入失败，本次操作未生效',
+  docker_integration_disabled:'Docker 集成未开启，请先在系统设置中启用',
+  docker_engine_unavailable:'无法连接 Docker 引擎，请确认已挂载 /var/run/docker.sock 且容器有权访问',
+  docker_engine_invalid_response:'Docker 返回了无法解析的数据',
+  docker_action_failed:'Docker 容器操作失败',
+  docker_logs_unavailable:'Docker 容器日志加载失败',
+  docker_stats_unavailable:'Docker 容器资源信息加载失败',
+  docker_images_unavailable:'Docker 镜像列表加载失败',
   docker_container_not_found:'未找到 Docker 容器',
   network_rules_load_failed:'加载网络规则失败',
   network_rules_save_failed:'保存网络规则失败'

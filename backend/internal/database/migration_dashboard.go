@@ -38,7 +38,7 @@ type DashboardCard struct {
 	// Note is shown only to signed-in users and is never part of a public or
 	// share-link response.
 	Note      string    `json:"note" gorm:"size:500"`
-	Icon      string    `json:"icon" gorm:"size:32"`
+	Icon      string    `json:"icon" gorm:"size:512"`
 	Kind      string    `json:"kind" gorm:"size:24;not null;default:link"`
 	Size      string    `json:"size" gorm:"size:8;not null;default:1x1"`
 	SortOrder int       `json:"sort_order" gorm:"not null;default:0"`

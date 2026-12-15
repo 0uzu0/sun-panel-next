@@ -51,16 +51,14 @@ docker compose --env-file .env -f compose.yml --profile mysql up -d --build
 
   升级前先备份。脚本在 SQLite 模式下会短暂停止 `backend` 服务以保证文件一致。
 
-## Docker 集成（可选，高权限）
+## Docker 集成（高权限）
 
-socket 挂载在 `backend.volumes` 中以注释形式保留：取消注释即启用，重新注释即关闭，不需要额外的部署文件。
+`backend.volumes` 默认挂载宿主机 `/var/run/docker.sock`。后端镜像以 root 启动，入口脚本自动识别 socket 所属组并降权到 `app` 用户，因此通常无需手动设置组号；需要覆盖时可设置 `DOCKER_GID`。
 
-1. 宿主机执行 `stat -c '%g' /var/run/docker.sock` 取得 socket 组 GID（socket 为 `0666` 时可跳过）。
-2. 在 `deploy/.env` 设置 `DOCKER_GID=<该 GID>`。
-3. 取消 `deploy/compose.yml` 中 socket 挂载那一行的注释，`docker compose --env-file .env -f compose.yml up -d`。
-4. 管理员在系统设置中开启 Docker Integration。
+1. `docker compose --env-file .env -f compose.yml up -d --build`。
+2. 管理员在系统设置中开启 Docker Integration。
 
-`group_add` 常驻文件，默认值 `100` 是镜像内 `app` 组自身的 GID（等同不额外授权）。开启后可查看并管理宿主机上的全部容器与镜像（不再依赖 `sunpanel.managed` 标签）。Docker API 权限等同宿主机 root，只读挂载 socket 并不能限制写操作，请仅在可信管理环境启用。
+开启后可查看并管理宿主机上的全部容器与镜像（不再依赖 `sunpanel.managed` 标签）。Docker API 权限等同宿主机 root，只读挂载 socket 并不能限制写操作，请仅在可信管理环境启用。
 
 ## 升级
 

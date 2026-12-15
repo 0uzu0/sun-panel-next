@@ -95,18 +95,16 @@ docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
 
 MySQL 覆盖文件要求 `DB_MYSQL_PASSWORD` 与 `DB_MYSQL_ROOT_PASSWORD` 必填，并等待数据库健康后再启动后端。SQLite 与 MySQL 使用同一套 GORM 模型和版本化 migration，首次部署自动建表。
 
-## Docker 集成（高权限，默认关闭）
+## Docker 集成（高权限，功能默认关闭）
 
-Docker 集成不占用额外文件：socket 挂载以注释形式写在 `docker-compose.yml`、`docker-compose.sqlite.yml` 与 `deploy/compose.yml` 的 `volumes` 中，取消注释即启用，重新注释即关闭。
+Docker 集成不占用额外文件：`docker-compose.yml`、`docker-compose.sqlite.yml` 与 `deploy/compose.yml` 已将宿主机 `/var/run/docker.sock` 挂载进容器。镜像以 root 启动，入口脚本自动识别 socket 所属组并把进程降权到非 root 用户，因此正常部署无需手动设置 `DOCKER_GID`。需要调整 socket 路径或组号时可设置 `DOCKER_SOCKET_PATH`、`DOCKER_GID`。
 
 Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管理员于系统设置中开启 Docker Integration 之前，对所有 Docker 接口一律返回 403；开启后可查看并管理宿主机上的全部容器与镜像（启动、停止、重启、资源、日志），不再依赖 `sunpanel.managed` 标签。启用步骤：
 
-1. 宿主机执行 `stat -c '%g' /var/run/docker.sock` 取得 socket 组 GID（socket 为 `0666` 时可跳过）。
-2. 在 `.env` 中设置 `DOCKER_GID=<该 GID>`。
-3. 取消 compose 文件中 socket 挂载那一行的注释，然后 `docker compose up -d`。
-4. 管理员在系统设置中主动开启 Docker Integration。
+1. `docker compose up -d`（或 `docker compose -f docker-compose.sqlite.yml up -d`）。
+2. 管理员在系统设置中主动开启 Docker Integration。
 
-`group_add` 常驻在文件中，默认值 `10001` 是容器用户自身的 GID，等同于不额外授权；只有设置 `DOCKER_GID` 或取消挂载后才真正生效。只读挂载 socket 并不会限制 Docker API 的写操作，请只在可信的管理环境启用。
+compose 为降权保留了 `SETUID`/`SETGID` 能力（`cap_add`）。若宿主机没有 Docker socket，挂载路径可能以空目录形式出现，此时 Docker 页面会提示无法连接引擎；不需要该功能时可将 `volumes` 中的 socket 行注释掉。只读挂载 socket 并不会限制 Docker API 的写操作，请只在可信的管理环境启用。
 
 ## 微应用包
 
@@ -235,7 +233,7 @@ docker compose logs --tail=200 sun-panel
 
 **容器启动失败，日志提示 `permission denied`。** `./data` 所有者不对，执行 `sudo chown -R 10001:10001 data`。
 
-**Docker 页面全部 403。** 三种原因：未在系统设置中开启 Docker Integration；未取消 socket 挂载注释；`DOCKER_GID` 与宿主机 socket 组不一致导致容器无权访问。
+**Docker 页面加载失败。** 403 表示未在系统设置中开启 Docker Integration；提示无法连接引擎时，确认宿主机存在 `/var/run/docker.sock`、compose 已挂载它，并且显式设置的 `DOCKER_GID` 与宿主机 socket 组一致。容器会以非 root 用户运行，日志中的 `permission denied` 通常也是 socket 组权限问题。
 
 **端口被占用。** 修改 `PUBLISH_PORT`（或 `HTTP_PORT`），默认 `3002`。
 
