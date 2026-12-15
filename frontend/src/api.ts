@@ -27,6 +27,10 @@ const ERROR_MESSAGES:Record<string,string>={
   public_access_disabled:'公开访问已关闭',
   invalid_url:'网址无效，仅支持 http/https 链接',
   setting_not_found:'未知的系统设置项',
+  invalid_setting_value:'设置值无效',
+  invalid_pagination:'分页参数无效',
+  rate_limited:'请求过于频繁，请稍后再试',
+  audit_failed:'操作记录写入失败，本次操作未生效',
   managed_container_not_found:'未找到受控容器'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
@@ -67,7 +71,7 @@ async function request<T>(path:string,init:RequestInit={},timeoutMs=DEFAULT_TIME
     const body=await readJson(r)
     if(!r.ok)throw errorFrom(r,body)
     if(r.status===204||body===undefined)return undefined as T
-    return (body as {data:T}).data
+    return (body&&typeof body==='object'&&'data' in body?(body as {data:T}).data:body) as T
   }finally{
     window.clearTimeout(timer)
     external?.removeEventListener('abort',forward)
@@ -121,9 +125,10 @@ export const microAppsApi = {
 export interface AdminUser {id:number;email:string;display_name:string;status:string;roles:string[];created_at:string}
 export interface AdminRole {id:number;code:string;name:string;description:string;permissions:string[]}
 export interface DockerContainer {id:string;names:string[];image:string;state:string;status:string}
+export type SettingValue=boolean|string
 export const adminApi = {
- settings:()=>request<Record<string,boolean>>('/admin/settings'),
- updateSetting:(key:string,value:boolean)=>request('/admin/settings/'+key,json('PUT',{value})),
+ settings:()=>request<Record<string,SettingValue>>('/admin/settings'),
+ updateSetting:(key:string,value:SettingValue)=>request('/admin/settings/'+key,json('PUT',{value})),
  users:()=>request<AdminUser[]>('/admin/users'),
  createUser:(data:{email:string;display_name:string;password:string;role_code:string})=>request('/admin/users',json('POST',data)),
  setUserStatus:(id:number,status:string)=>request<void>('/admin/users/'+id+'/status',json('PATCH',{status})),
@@ -167,6 +172,11 @@ export const trustedSourcesApi = {
 
 export interface IconAsset { id:number; hash:string; url:string; name:string; size:number; mime_type:string; created_at:string }
 export interface IconList { items:IconAsset[]; total:number; page:number; page_size:number }
+export interface Appearance { wallpaper_type:'none'|'image'|'gradient'|string; wallpaper_url:string }
+/** 外观设置：匿名可读，供导航页与分享页应用壁纸。 */
+export const appearanceApi = {
+  get:()=>request<Appearance>('/public/settings')
+}
 /** 图标库：上传/浏览/删除。上传走 multipart，不能复用 JSON 请求封装。 */
 export const iconsApi = {
   list:(page=1,pageSize=60,q='')=>request<IconList>('/icons?page='+page+'&page_size='+pageSize+(q?'&q='+encodeURIComponent(q):'')),

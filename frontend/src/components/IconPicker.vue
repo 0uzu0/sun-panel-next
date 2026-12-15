@@ -14,7 +14,9 @@ const page = ref(1)
 const total = ref(0)
 const loading = ref(false)
 const uploading = ref(false)
+const deleting = ref(false)
 const error = ref('')
+const selected = ref<string[]>([])
 const fileInput = ref<HTMLInputElement | null>(null)
 
 /** 常用入口图标，覆盖 NAS/媒体/开发/生活几类高频场景。 */
@@ -32,10 +34,32 @@ async function loadLibrary() {
     const result = await iconsApi.list(page.value, 60, query.value.trim())
     assets.value = result.items || []
     total.value = result.total || 0
+    selected.value = selected.value.filter(hash => assets.value.some(asset => asset.hash === hash))
   } catch (e) {
     error.value = describeError(e)
   } finally {
     loading.value = false
+  }
+}
+function toggleSelect(hash: string) {
+  selected.value = selected.value.includes(hash) ? selected.value.filter(item => item !== hash) : [...selected.value, hash]
+}
+function selectAllVisible() {
+  selected.value = assets.value.map(asset => asset.hash)
+}
+async function removeSelected() {
+  if (!selected.value.length || deleting.value) return
+  if (!confirm(`确定删除选中的 ${selected.value.length} 个图标？引用这些图标的卡片会回退为纯文本显示。`)) return
+  deleting.value = true
+  error.value = ''
+  try {
+    await iconsApi.remove(selected.value)
+    selected.value = []
+    await loadLibrary()
+  } catch (e) {
+    error.value = describeError(e)
+  } finally {
+    deleting.value = false
   }
 }
 function choose(value: string) {
@@ -113,14 +137,21 @@ onMounted(() => {
         <div class="library-toolbar">
           <input v-model="query" placeholder="搜索图标名称" @keydown.enter.prevent="page = 1; loadLibrary()">
           <button class="secondary-button" @click="page = 1; loadLibrary()">搜索</button>
+          <button class="secondary-button" :disabled="!assets.length" @click="selectAllVisible">全选</button>
+          <button class="danger-button" :disabled="!selected.length || deleting" @click="removeSelected">{{ deleting ? '删除中…' : `删除选中 (${selected.length})` }}</button>
         </div>
         <p v-if="error" class="icon-error">{{ error }}</p>
         <div v-if="loading" class="icon-hint">加载中…</div>
         <div v-else-if="!assets.length" class="icon-hint">图标库还是空的，先在上传页添加一张图片。</div>
         <div v-else class="library-grid">
-          <button v-for="asset in assets" :key="asset.hash" :title="asset.name" @click="choose(asset.url)">
-            <img :src="asset.url" :alt="asset.name" loading="lazy">
-          </button>
+          <div v-for="asset in assets" :key="asset.hash" class="library-item" :class="{ selected: selected.includes(asset.hash) }">
+            <button class="library-pick" :title="asset.name" @click="choose(asset.url)">
+              <img :src="asset.url" :alt="asset.name" loading="lazy">
+            </button>
+            <label class="library-check" :title="selected.includes(asset.hash) ? '取消选中' : '选中以批量删除'">
+              <input type="checkbox" :checked="selected.includes(asset.hash)" @change="toggleSelect(asset.hash)">
+            </label>
+          </div>
         </div>
         <div v-if="total > 60" class="library-pager">
           <button :disabled="page <= 1" @click="prevPage">上一页</button>
@@ -155,8 +186,14 @@ onMounted(() => {
 .icon-hint{font-size:12px;color:#7f96bd;margin:12px 0 0}
 .icon-error{font-size:12px;color:#ff9b9b;margin:10px 0 0}
 .library-toolbar{display:flex;gap:8px;margin-bottom:12px}
+.danger-button{border:1px solid #ff9b9b55;border-radius:8px;background:#ff9b9b14;color:#ffb4b4;padding:5px 10px;cursor:pointer;font-size:12px}
+.danger-button:disabled{opacity:.45;cursor:not-allowed}
 .library-grid{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
-.library-grid button{padding:6px;border-radius:10px;border:1px solid #9eb4d81f;background:#ffffff08;cursor:pointer;display:grid;place-items:center}
+.library-item{position:relative;border-radius:10px;border:1px solid #9eb4d81f;background:#ffffff08}
+.library-item.selected{border-color:#2f6bff;background:#2f6bff18}
+.library-pick{width:100%;padding:6px;border:0;border-radius:10px;background:transparent;cursor:pointer;display:grid;place-items:center}
+.library-check{position:absolute;top:4px;right:4px;display:grid;place-items:center;cursor:pointer}
+.library-check input{width:14px;height:14px;accent-color:#2f6bff;cursor:pointer}
 .library-grid img{width:36px;height:36px;object-fit:contain}
 .library-pager{display:flex;align-items:center;justify-content:center;gap:12px;margin-top:14px;font-size:12px;color:#a9bee5}
 .library-pager button{border:1px solid #9eb4d833;border-radius:8px;background:#ffffff08;color:#a9bee5;padding:5px 10px;cursor:pointer}

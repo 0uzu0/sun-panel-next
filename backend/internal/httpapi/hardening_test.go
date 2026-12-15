@@ -185,3 +185,16 @@ func TestNormalizeSettingValueKeepsBooleanContract(t *testing.T) {
 		t.Fatalf("unknown key must be rejected, got %q", code)
 	}
 }
+
+func TestSecurityHeadersAllowHttpsImages(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	router.Use(SecurityHeaders(false))
+	router.GET("/", func(c *gin.Context) { c.Status(http.StatusNoContent) })
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "img-src 'self' data: https:") {
+		t.Fatalf("CSP must allow https images for iconify icons and wallpapers: %s", csp)
+	}
+}

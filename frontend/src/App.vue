@@ -1,7 +1,7 @@
 
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue'
-import {api,notesApi,systemApi,microAppsApi,trustedSourcesApi,describeError,isAuthError,type TrustedSource,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp} from './api'
+import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,describeError,isAuthError,type TrustedSource,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp,type Appearance} from './api'
 import AdminPanel from './AdminPanel.vue'
 import PasswordPanel from './PasswordPanel.vue'
 import IconPicker from './components/IconPicker.vue'
@@ -27,8 +27,37 @@ const privateNetwork=ref(false)
 const contextMenu=ref<{x:number;y:number;card:Card;group:Group}|null>(null)
 const toast=ref(''),iconPickerOpen=ref(false)
 const theme=ref<'dark'|'light'>(localStorage.getItem('sunpanel.theme')==='light'?'light':'dark')
-function applyTheme(){document.documentElement.dataset.theme=theme.value;localStorage.setItem('sunpanel.theme',theme.value)}
+const wallpaper=ref<Appearance>({wallpaper_type:'none',wallpaper_url:''})
+/** 内置渐变壁纸：颜色与后端 gradientWallpaperPresets 的键保持一致。 */
+const WALLPAPER_GRADIENTS:Record<string,string>={
+  aurora:'radial-gradient(ellipse at 20% 0%, rgba(64,196,190,.22), transparent 55%), radial-gradient(ellipse at 80% 10%, rgba(138,92,255,.20), transparent 55%)',
+  sunset:'radial-gradient(ellipse at 15% 5%, rgba(255,122,89,.22), transparent 55%), radial-gradient(ellipse at 85% 0%, rgba(255,196,90,.20), transparent 55%)',
+  ocean:'radial-gradient(ellipse at 20% 10%, rgba(47,107,255,.24), transparent 55%), radial-gradient(ellipse at 85% 20%, rgba(0,194,203,.18), transparent 50%)',
+  forest:'radial-gradient(ellipse at 18% 0%, rgba(70,180,120,.22), transparent 55%), radial-gradient(ellipse at 82% 15%, rgba(180,200,90,.16), transparent 50%)'
+}
+/** 壁纸只接受 HTTPS 外链或同源路径，避免混合内容与 CSS 注入。 */
+function imageWallpaperUrl(raw:string):string{
+  const value=(raw||'').trim()
+  if(/^https:\/\//i.test(value))return value
+  if(/^\/(?!\/)/.test(value)){const resolved=safeUrl(value);return resolved&&resolved.startsWith(window.location.origin)?resolved:''}
+  return ''
+}
+function applyWallpaper(){
+  const root=document.documentElement
+  const type=wallpaper.value.wallpaper_type
+  const image=type==='image'?imageWallpaperUrl(wallpaper.value.wallpaper_url):''
+  if(image){
+    const overlay=theme.value==='light'?'rgba(242,244,248,.78)':'rgba(6,10,18,.70)'
+    root.style.setProperty('--bg-shell',`linear-gradient(${overlay}, ${overlay}), url("${image.replace(/"/g,'%22')}") center / cover no-repeat fixed`)
+    return
+  }
+  const preset=WALLPAPER_GRADIENTS[wallpaper.value.wallpaper_url]
+  if(type==='gradient'&&preset){root.style.setProperty('--bg-shell',preset+', var(--bg)');return}
+  root.style.removeProperty('--bg-shell')
+}
+function applyTheme(){document.documentElement.dataset.theme=theme.value;localStorage.setItem('sunpanel.theme',theme.value);applyWallpaper()}
 function toggleTheme(){theme.value=theme.value==='light'?'dark':'light';applyTheme()}
+async function loadAppearance(){try{const data=await appearanceApi.get();if(!data)return;wallpaper.value={wallpaper_type:data.wallpaper_type||'none',wallpaper_url:data.wallpaper_url||''};applyWallpaper()}catch{/* 外观设置加载失败时保留默认背景 */}}
 const {lang,t,setLang}=useI18n()
 /** 日期/时间格式跟随界面语言；中文仍为 zh-CN，显示与之前完全一致。 */
 const locale=computed(()=>lang.value==='zh'?'zh-CN':'en-US')
@@ -138,7 +167,7 @@ async function onCardDropIntoGroup(group:Group){
   }catch(e){fail(e);await reloadDashboard()}
 }
 async function onGroupDrop(targetGroup:Group){if(draggedGroup.value===null||draggedGroup.value===targetGroup.id||!dashboard.value)return;const groups=[...dashboard.value.groups];const from=groups.findIndex(x=>x.id===draggedGroup.value),to=groups.findIndex(x=>x.id===targetGroup.id);if(from<0||to<0)return;const [moved]=groups.splice(from,1);groups.splice(to,0,moved);dashboard.value.groups=groups;draggedGroup.value=null;try{await api.reorderGroups(groups.map(x=>x.id))}catch(e){fail(e);await reloadDashboard()}}
-onMounted(()=>{applyTheme();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true)})
+onMounted(()=>{applyTheme();loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true)})
 onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true)})
 </script>
 <template>
@@ -194,7 +223,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 </div>
 <div v-if="toast" class="toast" role="status">{{toast}}</div>
 <footer class="footer">SUN-PANEL NEXT · PERSONAL WORKSPACE</footer>
-<AdminPanel v-if="showAdmin" @close="showAdmin=false" />
+<AdminPanel v-if="showAdmin" @close="showAdmin=false" @appearance-changed="loadAppearance" />
 <PasswordPanel v-if="showPassword" @close="showPassword=false" />
 <IconPicker v-if="iconPickerOpen" :model-value="cardIcon" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
 <ShareDialog v-if="shareTarget" :scope="shareTarget.scope" :target-id="shareTarget.targetId" :title="shareTarget.title" @close="shareTarget=null" />
