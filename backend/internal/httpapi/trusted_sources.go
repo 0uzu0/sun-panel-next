@@ -74,7 +74,7 @@ func (h *TrustedSourceHandler) Create(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "trusted_source_exists"})
 		return
 	}
-	RecordAudit(h.DB, c, "micro_app_source.create", sourceURL)
+	if !auditOK(c, h.DB, "micro_app_source.create", sourceURL) { return }
 	c.JSON(http.StatusCreated, gin.H{"data": item})
 }
 func (h *TrustedSourceHandler) Delete(c *gin.Context) {
@@ -92,6 +92,6 @@ func (h *TrustedSourceHandler) Delete(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "source_not_found"})
 		return
 	}
-	RecordAudit(h.DB, c, "micro_app_source.delete", strconv.FormatUint(id, 10))
+	if !auditOK(c, h.DB, "micro_app_source.delete", strconv.FormatUint(id, 10)) { return }
 	c.Status(http.StatusNoContent)
 }

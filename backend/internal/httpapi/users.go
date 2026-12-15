@@ -31,6 +31,10 @@ var (
 )
 
 func (h *UserManagementHandler) ListUsers(c *gin.Context) {
+	page, ok := parsePageQuery(c)
+	if !ok {
+		return
+	}
 	type userRow struct {
 		ID          uint      `json:"id"`
 		Email       string    `json:"email"`
@@ -38,8 +42,13 @@ func (h *UserManagementHandler) ListUsers(c *gin.Context) {
 		Status      string    `json:"status"`
 		CreatedAt   time.Time `json:"created_at"`
 	}
+	var total int64
+	if err := h.DB.Model(&database.User{}).Count(&total).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "users_load_failed"})
+		return
+	}
 	var users []userRow
-	if err := h.DB.Model(&database.User{}).Select("id,email,display_name,status,created_at").Order("id asc").Scan(&users).Error; err != nil {
+	if err := h.DB.Model(&database.User{}).Select("id,email,display_name,status,created_at").Order("id asc").Offset(page.offset()).Limit(page.PerPage).Scan(&users).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "users_load_failed"})
 		return
 	}
@@ -52,7 +61,7 @@ func (h *UserManagementHandler) ListUsers(c *gin.Context) {
 		}
 		out = append(out, gin.H{"id": u.ID, "email": u.Email, "display_name": u.DisplayName, "status": u.Status, "created_at": u.CreatedAt, "roles": roles})
 	}
-	c.JSON(http.StatusOK, gin.H{"data": out})
+	c.JSON(http.StatusOK, gin.H{"data": out, "total": total, "page": page.Page, "per_page": page.PerPage})
 }
 func (h *UserManagementHandler) CreateUser(c *gin.Context) {
 	var input createUserInput
@@ -106,7 +115,7 @@ func (h *UserManagementHandler) CreateUser(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "user_create_failed"})
 		return
 	}
-	RecordAudit(h.DB, c, "user.create", strconv.FormatUint(uint64(user.ID), 10))
+	if !auditOK(c, h.DB, "user.create", strconv.FormatUint(uint64(user.ID), 10)) { return }
 	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"id": user.ID, "email": user.Email, "display_name": user.DisplayName, "status": user.Status, "role": roleCode}})
 }
 
@@ -205,7 +214,7 @@ func (h *UserManagementHandler) UpdateUserStatus(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "user_status_update_failed"})
 		return
 	}
-	RecordAudit(h.DB, c, "user.status.update", strconv.FormatUint(id, 10)+":"+input.Status)
+	if !auditOK(c, h.DB, "user.status.update", strconv.FormatUint(id, 10)+":"+input.Status) { return }
 	c.Status(http.StatusNoContent)
 }
 
@@ -252,7 +261,7 @@ func (h *UserManagementHandler) ResetUserPassword(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "password_reset_failed"})
 		return
 	}
-	RecordAudit(h.DB, c, "user.password.reset", strconv.FormatUint(id, 10))
+	if !auditOK(c, h.DB, "user.password.reset", strconv.FormatUint(id, 10)) { return }
 	c.Status(http.StatusNoContent)
 }
 
@@ -318,7 +327,7 @@ func (h *UserManagementHandler) AssignUserRole(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "role_assignment_failed"})
 		return
 	}
-	RecordAudit(h.DB, c, "user.role.assign", strconv.FormatUint(id, 10)+":"+role.Code)
+	if !auditOK(c, h.DB, "user.role.assign", strconv.FormatUint(id, 10)+":"+role.Code) { return }
 	c.Status(http.StatusNoContent)
 }
 func (h *UserManagementHandler) ListRoles(c *gin.Context) {
@@ -373,7 +382,7 @@ func (h *UserManagementHandler) CreateRole(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "role_create_conflict"})
 		return
 	}
-	RecordAudit(h.DB, c, "role.create", role.Code)
+	if !auditOK(c, h.DB, "role.create", role.Code) { return }
 	c.JSON(http.StatusCreated, gin.H{"data": gin.H{"id": role.ID, "code": role.Code, "name": role.Name}})
 }
 
@@ -447,7 +456,7 @@ func (h *UserManagementHandler) UpdateRolePermissions(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "role_permissions_update_failed"})
 		return
 	}
-	RecordAudit(h.DB, c, "role.permissions.update", role.Code)
+	if !auditOK(c, h.DB, "role.permissions.update", role.Code) { return }
 	c.Status(http.StatusNoContent)
 }
 func uniqueStrings(values []string) []string {
@@ -503,7 +512,7 @@ func (h *UserManagementHandler) RevokeSession(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "session_not_found"})
 		return
 	}
-	RecordAudit(h.DB, c, "session.revoke", strconv.FormatUint(id, 10))
+	if !auditOK(c, h.DB, "session.revoke", strconv.FormatUint(id, 10)) { return }
 	c.Status(http.StatusNoContent)
 }
 func (h *UserManagementHandler) DeleteRole(c *gin.Context) {
@@ -539,6 +548,6 @@ func (h *UserManagementHandler) DeleteRole(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "role_delete_failed"})
 		return
 	}
-	RecordAudit(h.DB, c, "role.delete", role.Code)
+	if !auditOK(c, h.DB, "role.delete", role.Code) { return }
 	c.Status(http.StatusNoContent)
 }

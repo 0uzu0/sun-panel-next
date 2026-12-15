@@ -25,9 +25,9 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	}
 	r.Use(gin.Logger(), gin.Recovery(), SecurityHeaders(cfg.CookieSecure), RequestBodyLimit(12<<20))
 	publicDashboard := &PublicDashboardHandler{DB: db}
-	r.GET("/api/v1/public/dashboard", publicDashboard.Get)
+	r.GET("/api/v1/public/dashboard", PublicRateLimit(120, time.Minute), publicDashboard.Get)
 	shares := NewShareHandler(db)
-	r.GET("/api/v1/share/:token", shares.Public)
+	r.GET("/api/v1/share/:token", PublicRateLimit(120, time.Minute), shares.Public)
 	icons := &IconHandler{DB: db, StorageDir: cfg.IconStorageDir}
 	r.GET("/api/v1/uploads/icons/:name", icons.Serve)
 	r.GET("/api/v1/health", func(c *gin.Context) {
@@ -68,6 +68,7 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.DELETE("/apps/:key", RequirePermission(db, "dashboard.write"), apps.Uninstall)
 	protected.PATCH("/apps/:key", RequirePermission(db, "dashboard.write"), apps.Update)
 	protected.GET("/system/status", RequirePermission(db, "system.read"), apps.SystemStatus)
+	r.GET("/api/v1/public/settings", PublicRateLimit(120, time.Minute), apps.PublicSettings)
 	protected.POST("/uploads/icons", icons.Upload)
 	protected.GET("/icons", icons.List)
 	protected.DELETE("/icons", icons.Delete)

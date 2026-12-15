@@ -169,13 +169,95 @@ func (h *AppHandler) Settings(c *gin.Context) {
 }
 
 type settingInput struct {
-	Value bool `json:"value"`
+	Value json.RawMessage `json:"value"`
+}
+
+// settingBoolKeys toggle features and are stored as the literal strings
+// "true"/"false".
+var settingBoolKeys = map[string]bool{
+	"public_access_enabled":     true,
+	"docker_integration_enabled": true,
+	"micro_app_upload_enabled":  true,
+}
+
+// settingStringKeys are validated free-form appearance values.
+var settingStringKeys = map[string]bool{
+	"wallpaper_type": true,
+	"wallpaper_url":  true,
+}
+
+var gradientWallpaperPresets = map[string]bool{
+	"aurora": true,
+	"sunset": true,
+	"ocean":  true,
+	"forest": true,
+}
+
+// normalizeSettingValue validates and canonicalises the stored representation
+// of a setting. It returns the error code to report, or "" when the value is
+// acceptable.
+func normalizeSettingValue(key string, raw json.RawMessage) (string, string) {
+	if settingBoolKeys[key] {
+		var value bool
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return "", "invalid_request"
+		}
+		if value {
+			return "true", ""
+		}
+		return "false", ""
+	}
+	if settingStringKeys[key] {
+		var value string
+		if err := json.Unmarshal(raw, &value); err != nil {
+			return "", "invalid_request"
+		}
+		value = strings.TrimSpace(value)
+		switch key {
+		case "wallpaper_type":
+			if value != "" && value != "none" && value != "image" && value != "gradient" {
+				return "", "invalid_setting_value"
+			}
+			if value == "" {
+				value = "none"
+			}
+		case "wallpaper_url":
+			if len(value) > 2048 {
+				return "", "invalid_setting_value"
+			}
+			if value != "" {
+				lower := strings.ToLower(value)
+				isURL := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+				if !isURL && !gradientWallpaperPresets[value] {
+					return "", "invalid_setting_value"
+				}
+			}
+		}
+		return value, ""
+	}
+	return "", "setting_not_found"
+}
+
+// PublicSettings exposes the non-sensitive appearance settings that any
+// visitor needs to render the page (including the anonymous public dashboard).
+func (h *AppHandler) PublicSettings(c *gin.Context) {
+	appearance := map[string]string{"wallpaper_type": "none", "wallpaper_url": ""}
+	var settings []database.SystemSetting
+	if err := h.DB.Where("`key` IN ?", []string{"wallpaper_type", "wallpaper_url"}).Find(&settings).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "settings_load_failed"})
+		return
+	}
+	for _, item := range settings {
+		if _, ok := appearance[item.Key]; ok {
+			appearance[item.Key] = item.Value
+		}
+	}
+	c.JSON(http.StatusOK, gin.H{"data": appearance})
 }
 
 func (h *AppHandler) UpdateSetting(c *gin.Context) {
 	key := c.Param("key")
-	allowed := map[string]bool{"public_access_enabled": true, "docker_integration_enabled": true, "micro_app_upload_enabled": true}
-	if !allowed[key] {
+	if !settingBoolKeys[key] && !settingStringKeys[key] {
 		c.JSON(http.StatusNotFound, gin.H{"error": "setting_not_found"})
 		return
 	}
@@ -184,9 +266,10 @@ func (h *AppHandler) UpdateSetting(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_request"})
 		return
 	}
-	value := "false"
-	if input.Value {
-		value = "true"
+	value, code := normalizeSettingValue(key, input.Value)
+	if code != "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": code})
+		return
 	}
 	var setting database.SystemSetting
 	if err := h.DB.Where("`key` = ?", key).First(&setting).Error; err != nil {
@@ -202,6 +285,8 @@ func (h *AppHandler) UpdateSetting(c *gin.Context) {
 		return
 	}
 	setting.Value = value
-	_ = h.DB.Create(&database.AuditEvent{UserID: c.GetUint("user_id"), Action: "system.setting.update", Resource: key + "=" + value, IPAddress: c.ClientIP()}).Error
+	if !auditOK(c, h.DB, "system.setting.update", key+"="+value) {
+		return
+	}
 	c.JSON(http.StatusOK, gin.H{"data": setting})
 }

@@ -471,7 +471,7 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "micro_app_save_failed"})
 		return
 	}
-	RecordAudit(h.DB, c, "micro_app.upload", manifest.Key+"@"+manifest.Version)
+	if !auditOK(c, h.DB, "micro_app.upload", manifest.Key+"@"+manifest.Version) { return }
 	c.JSON(http.StatusCreated, gin.H{"data": newMicroAppPackageOutput(pkg)})
 }
 func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.FileHeader) (microAppManifest, string, string, error) {
@@ -600,7 +600,7 @@ func (h *MicroAppHandler) Delete(c *gin.Context) {
 		return
 	}
 	_ = os.RemoveAll(pkg.StoragePath)
-	RecordAudit(h.DB, c, "micro_app.delete", pkg.Key+"@"+pkg.Version)
+	if !auditOK(c, h.DB, "micro_app.delete", pkg.Key+"@"+pkg.Version) { return }
 	c.Status(http.StatusNoContent)
 }
 func (h *MicroAppHandler) ServeContent(c *gin.Context) {
@@ -706,6 +706,6 @@ func (h *MicroAppHandler) UpdatePackage(c *gin.Context) {
 	if *input.Enabled {
 		state = "enabled"
 	}
-	RecordAudit(h.DB, c, "micro_app.status.update", strconv.FormatUint(uint64(id), 10)+":"+state)
+	if !auditOK(c, h.DB, "micro_app.status.update", strconv.FormatUint(uint64(id), 10)+":"+state) { return }
 	c.Status(http.StatusNoContent)
 }

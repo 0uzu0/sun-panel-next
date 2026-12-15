@@ -19,6 +19,18 @@ type loginAttempt struct {
 // LoginRateLimit applies a per-client-IP request window to the public login endpoint.
 // It deliberately limits all attempts, including successful ones, to bound password guessing.
 func LoginRateLimit(limit int, window time.Duration) gin.HandlerFunc {
+	return ipRateLimit(limit, window, "login_rate_limited")
+}
+
+// PublicRateLimit bounds anonymous read traffic (public dashboard, share
+// links) from a single client IP. Like LoginRateLimit it is an in-process
+// window, so it protects a single instance; a reverse proxy should add its own
+// limit for multi-replica deployments.
+func PublicRateLimit(limit int, window time.Duration) gin.HandlerFunc {
+	return ipRateLimit(limit, window, "rate_limited")
+}
+
+func ipRateLimit(limit int, window time.Duration, errorCode string) gin.HandlerFunc {
 	var mu sync.Mutex
 	attempts := make(map[string]loginAttempt)
 	lastSweep := time.Now()
@@ -32,7 +44,7 @@ func LoginRateLimit(limit int, window time.Duration) gin.HandlerFunc {
 		}
 		if entry.count >= limit {
 			mu.Unlock()
-			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": "login_rate_limited"})
+			c.AbortWithStatusJSON(http.StatusTooManyRequests, gin.H{"error": errorCode})
 			return
 		}
 		entry.count++

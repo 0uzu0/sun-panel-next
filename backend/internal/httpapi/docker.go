@@ -218,7 +218,7 @@ func (h *DockerHandler) ContainerAction(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_action_failed"})
 		return
 	}
-	RecordAudit(h.DB, c, "docker.container."+action, id)
+	if !auditOK(c, h.DB, "docker.container."+action, id) { return }
 	c.Status(http.StatusNoContent)
 }
 

@@ -147,7 +147,7 @@ func (h *ImportHandler) Bookmarks(c *gin.Context) {
 		return
 	}
 	summary.Skipped += skipped
-	RecordAudit(h.DB, c, "import.bookmarks", fmt.Sprintf("groups=%d,cards=%d,skipped=%d", summary.GroupsCreated, summary.CardsCreated, summary.Skipped))
+	if !auditOK(c, h.DB, "import.bookmarks", fmt.Sprintf("groups=%d,cards=%d,skipped=%d", summary.GroupsCreated, summary.CardsCreated, summary.Skipped)) { return }
 	c.JSON(http.StatusOK, gin.H{
 		"groups_created": summary.GroupsCreated,
 		"cards_created":  summary.CardsCreated,
@@ -197,7 +197,7 @@ func (h *ImportHandler) V1(c *gin.Context) {
 		return
 	}
 	summary.Skipped += skipped
-	RecordAudit(h.DB, c, "import.v1", fmt.Sprintf("groups=%d,cards=%d,skipped=%d", summary.GroupsCreated, summary.CardsCreated, summary.Skipped))
+	if !auditOK(c, h.DB, "import.v1", fmt.Sprintf("groups=%d,cards=%d,skipped=%d", summary.GroupsCreated, summary.CardsCreated, summary.Skipped)) { return }
 	c.JSON(http.StatusOK, gin.H{
 		"groups_created": summary.GroupsCreated,
 		"cards_created":  summary.CardsCreated,

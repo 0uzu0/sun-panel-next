@@ -19,12 +19,21 @@ type quickNoteInput struct {
 }
 
 func (h *QuickNotesHandler) List(c *gin.Context) {
-	var notes []database.QuickNote
-	if err := h.DB.Where("user_id = ?", c.GetUint("user_id")).Order("updated_at desc, id desc").Find(&notes).Error; err != nil {
+	page, ok := parsePageQuery(c)
+	if !ok {
+		return
+	}
+	var total int64
+	if err := h.DB.Model(&database.QuickNote{}).Where("user_id = ?", c.GetUint("user_id")).Count(&total).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "notes_load_failed"})
 		return
 	}
-	c.JSON(http.StatusOK, gin.H{"data": notes})
+	var notes []database.QuickNote
+	if err := h.DB.Where("user_id = ?", c.GetUint("user_id")).Order("updated_at desc, id desc").Offset(page.offset()).Limit(page.PerPage).Find(&notes).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "notes_load_failed"})
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"data": notes, "total": total, "page": page.Page, "per_page": page.PerPage})
 }
 
 func (h *QuickNotesHandler) Create(c *gin.Context) {
