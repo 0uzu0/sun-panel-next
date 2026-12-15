@@ -1331,3 +1331,35 @@ body {
   width: auto;
   justify-self: start;
 }
+
+/* v1.5.0 additions: wide dialogs, address editor, network rules, docker panel, iframe preview */
+.modal-top { z-index: 75; }
+.dialog-wide { max-width: 640px; max-height: 86vh; overflow-y: auto; }
+.field-label { display: block; margin: 15px 0 0; font-size: 13px; color: var(--text-soft); font-weight: 600; }
+.address-row, .rule-row { display: grid; grid-template-columns: 1fr 0.7fr 1.6fr auto; gap: 8px; align-items: center; margin-top: 8px; }
+.rule-row { grid-template-columns: 1.6fr 0.7fr auto auto; }
+.address-row input, .rule-row input, .rule-row select { margin-top: 0 !important; width: 100%; min-width: 0; }
+.rule-enabled { display: inline-flex !important; align-items: center; gap: 6px; margin: 0 !important; white-space: nowrap; font-size: 13px; }
+.rule-enabled input { width: auto !important; margin: 0 !important; }
+.link-button { background: none; border: none; color: var(--accent); cursor: pointer; padding: 0; margin-top: 10px; font-size: 13px; text-decoration: underline; }
+.context-addresses { border-top: 1px solid var(--border); margin: 4px 0; padding-top: 4px; max-height: 220px; overflow-y: auto; }
+.context-address { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 0; }
+.context-address-label { font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 150px; text-align: left; }
+.context-address-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.context-menu .context-address-actions button { width: 26px; height: 26px; padding: 0; margin: 0; text-align: center; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); font-size: 13px; line-height: 1; }
+.docker-toolbar { display: flex; justify-content: flex-end; margin-top: 10px; }
+.docker-list { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
+.docker-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--bg-elevated); }
+.docker-meta { display: grid; grid-template-columns: auto auto; gap: 2px 8px; align-items: center; min-width: 0; }
+.docker-meta strong { font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docker-meta small { grid-column: 1 / -1; color: var(--text-muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.docker-state { font-size: 11px; padding: 1px 6px; border-radius: 999px; background: var(--bg-tile); color: var(--text-muted); }
+.docker-state.running { color: var(--success); background: color-mix(in srgb, var(--success) 15%, transparent); }
+.docker-actions { display: flex; gap: 4px; flex-shrink: 0; }
+.docker-actions button { padding: 3px 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); cursor: pointer; }
+.embed-frame { width: 100%; height: 70vh; margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: #fff; }
+.docker-card { border-style: dashed; }
+@media (max-width: 640px) {
+  .address-row, .rule-row { grid-template-columns: 1fr; }
+  .dialog-wide { width: calc(100vw - 24px); }
+}

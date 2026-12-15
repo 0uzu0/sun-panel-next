@@ -45,6 +45,9 @@ type DashboardCard struct {
 	IsPublic  bool      `json:"is_public" gorm:"not null;default:false;index"`
 	CreatedAt time.Time `json:"created_at"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Addresses holds every configured address of a link card; the three URL
+	// columns above mirror the first address of scope default/lan/wan.
+	Addresses []DashboardCardAddress `json:"addresses,omitempty" gorm:"foreignKey:CardID"`
 }
 
 func migrateDashboard(db *gorm.DB) error {

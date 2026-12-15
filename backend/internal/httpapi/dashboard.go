@@ -6,6 +6,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 	"net/url"
+	"regexp"
 	"strings"
 )
 
@@ -20,6 +21,11 @@ type moveCardInput struct {
 	GroupID  uint `json:"group_id" binding:"required"`
 	Position int  `json:"position"`
 }
+type cardAddressInput struct {
+	Label string `json:"label" binding:"omitempty,max=100"`
+	Scope string `json:"scope" binding:"omitempty,max=32"`
+	URL   string `json:"url" binding:"omitempty,max=2048"`
+}
 type cardInput struct {
 	Title       string `json:"title" binding:"required,min=1,max=120"`
 	URL         string `json:"url" binding:"omitempty,max=2048"`
@@ -28,15 +34,129 @@ type cardInput struct {
 	Description string `json:"description" binding:"omitempty,max=500"`
 	Note        string `json:"note" binding:"omitempty,max=500"`
 	Icon        string `json:"icon" binding:"omitempty,max=32"`
-	Kind        string `json:"kind" binding:"omitempty,oneof=link note"`
+	Kind        string `json:"kind" binding:"omitempty,oneof=link note docker"`
 	Size        string `json:"size" binding:"omitempty,oneof=1x1 2x1 1x2 2x2 2x4 full"`
 	IsPublic    bool   `json:"is_public"`
+	// Addresses carries every address of a link card. When omitted the legacy
+	// url/url_lan/url_wan fields are used, so older clients keep working.
+	Addresses []cardAddressInput `json:"addresses" binding:"omitempty,dive"`
+}
+
+const maxCardAddresses = 20
+
+var cardScopePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
+func normalizeCardScope(raw string) string {
+	scope := strings.ToLower(strings.TrimSpace(raw))
+	if scope == "" {
+		return "default"
+	}
+	return scope
+}
+
+func defaultScopeLabel(scope string) string {
+	switch scope {
+	case "default":
+		return "默认"
+	case "lan":
+		return "内网"
+	case "wan":
+		return "外网"
+	}
+	return scope
+}
+
+// legacyCardAddresses rebuilds the address list for a card that predates the
+// card_addresses table (for example a card created by the import handler).
+func legacyCardAddresses(card *database.DashboardCard) []database.DashboardCardAddress {
+	if len(card.Addresses) > 0 {
+		return card.Addresses
+	}
+	out := make([]database.DashboardCardAddress, 0, 3)
+	add := func(scope, raw string) {
+		raw = strings.TrimSpace(raw)
+		if raw == "" {
+			return
+		}
+		out = append(out, database.DashboardCardAddress{
+			CardID: card.ID, UserID: card.UserID, Label: defaultScopeLabel(scope),
+			Scope: scope, URL: raw, SortOrder: len(out),
+		})
+	}
+	add("default", card.URL)
+	add("lan", card.URLLan)
+	add("wan", card.URLWan)
+	return out
+}
+
+// resolveCardAddresses validates the submitted addresses and returns the rows
+// to store plus the legacy url/url_lan/url_wan mirrors. Non-link cards carry no
+// addresses.
+func resolveCardAddresses(kind string, in cardInput) ([]database.DashboardCardAddress, string, string, string, bool) {
+	if kind != "link" {
+		return nil, "", "", "", true
+	}
+	items := in.Addresses
+	if items == nil {
+		if raw := strings.TrimSpace(in.URL); raw != "" {
+			items = append(items, cardAddressInput{Scope: "default", URL: raw})
+		}
+		if raw := strings.TrimSpace(in.URLLan); raw != "" {
+			items = append(items, cardAddressInput{Scope: "lan", URL: raw})
+		}
+		if raw := strings.TrimSpace(in.URLWan); raw != "" {
+			items = append(items, cardAddressInput{Scope: "wan", URL: raw})
+		}
+	}
+	if len(items) == 0 || len(items) > maxCardAddresses {
+		return nil, "", "", "", false
+	}
+	addresses := make([]database.DashboardCardAddress, 0, len(items))
+	primary, lan, wan := "", "", ""
+	for _, item := range items {
+		raw := strings.TrimSpace(item.URL)
+		if raw == "" || !validCardURL("link", raw) {
+			return nil, "", "", "", false
+		}
+		scope := normalizeCardScope(item.Scope)
+		if !cardScopePattern.MatchString(scope) {
+			return nil, "", "", "", false
+		}
+		label := strings.TrimSpace(item.Label)
+		if len([]rune(label)) > 100 {
+			return nil, "", "", "", false
+		}
+		if label == "" {
+			label = defaultScopeLabel(scope)
+		}
+		addresses = append(addresses, database.DashboardCardAddress{
+			Label: label, Scope: scope, URL: raw, SortOrder: len(addresses),
+		})
+		switch scope {
+		case "default":
+			if primary == "" {
+				primary = raw
+			}
+		case "lan":
+			if lan == "" {
+				lan = raw
+			}
+		case "wan":
+			if wan == "" {
+				wan = raw
+			}
+		}
+	}
+	if primary == "" {
+		primary = addresses[0].URL
+	}
+	return addresses, primary, lan, wan, true
 }
 
 func (h *DashboardHandler) Get(c *gin.Context) {
 	uid := c.GetUint("user_id")
 	var d database.Dashboard
-	err := h.DB.Where("user_id = ?", uid).Order("sort_order asc, id asc").Preload("Groups", func(q *gorm.DB) *gorm.DB { return q.Where("user_id = ?", uid).Order("sort_order asc, id asc") }).Preload("Groups.Cards", func(q *gorm.DB) *gorm.DB { return q.Where("user_id = ?", uid).Order("sort_order asc, id asc") }).First(&d).Error
+	err := h.DB.Where("user_id = ?", uid).Order("sort_order asc, id asc").Preload("Groups", func(q *gorm.DB) *gorm.DB { return q.Where("user_id = ?", uid).Order("sort_order asc, id asc") }).Preload("Groups.Cards", func(q *gorm.DB) *gorm.DB { return q.Where("user_id = ?", uid).Order("sort_order asc, id asc") }).Preload("Groups.Cards.Addresses", func(q *gorm.DB) *gorm.DB { return q.Where("user_id = ?", uid).Order("sort_order asc, id asc") }).First(&d).Error
 	if err == gorm.ErrRecordNotFound {
 		d = database.Dashboard{UserID: uid, Name: "我的工作台"}
 		if err = h.DB.Create(&d).Error; err != nil {
@@ -52,6 +172,12 @@ func (h *DashboardHandler) Get(c *gin.Context) {
 	} else if err != nil {
 		c.JSON(500, gin.H{"error": "dashboard_load_failed"})
 		return
+	}
+	for gi := range d.Groups {
+		for ci := range d.Groups[gi].Cards {
+			card := &d.Groups[gi].Cards[ci]
+			card.Addresses = legacyCardAddresses(card)
+		}
 	}
 	c.JSON(200, gin.H{"data": d})
 }
@@ -108,6 +234,15 @@ func (h *DashboardHandler) DeleteGroup(c *gin.Context) {
 		if e := tx.Where("id = ? AND user_id = ?", c.Param("id"), c.GetUint("user_id")).First(&g).Error; e != nil {
 			return e
 		}
+		var cardIDs []uint
+		if e := tx.Model(&database.DashboardCard{}).Where("group_id = ? AND user_id = ?", g.ID, g.UserID).Pluck("id", &cardIDs).Error; e != nil {
+			return e
+		}
+		if len(cardIDs) > 0 {
+			if e := tx.Where("card_id IN ? AND user_id = ?", cardIDs, g.UserID).Delete(&database.DashboardCardAddress{}).Error; e != nil {
+				return e
+			}
+		}
 		if e := tx.Where("group_id = ? AND user_id = ?", g.ID, g.UserID).Delete(&database.DashboardCard{}).Error; e != nil {
 			return e
 		}
@@ -156,7 +291,8 @@ func (h *DashboardHandler) CreateCard(c *gin.Context) {
 	if kind == "" {
 		kind = "link"
 	}
-	if !validCardEndpoints(kind, in.URL, in.URLLan, in.URLWan) {
+	addresses, primary, lan, wan, ok := resolveCardAddresses(kind, in)
+	if !ok {
 		c.JSON(400, gin.H{"error": "invalid_url"})
 		return
 	}
@@ -177,15 +313,29 @@ func (h *DashboardHandler) CreateCard(c *gin.Context) {
 	}
 	card := database.DashboardCard{
 		GroupID: g.ID, UserID: uid, Title: strings.TrimSpace(in.Title),
-		URL: strings.TrimSpace(in.URL), URLLan: strings.TrimSpace(in.URLLan),
-		URLWan: strings.TrimSpace(in.URLWan), Description: strings.TrimSpace(in.Description),
+		URL: primary, URLLan: lan, URLWan: wan, Description: strings.TrimSpace(in.Description),
 		Note: strings.TrimSpace(in.Note), Icon: in.Icon, Kind: kind, Size: size,
 		SortOrder: int(n), IsPublic: in.IsPublic,
 	}
-	if e := h.DB.Create(&card).Error; e != nil {
+	if e := h.DB.Transaction(func(tx *gorm.DB) error {
+		if e := tx.Create(&card).Error; e != nil {
+			return e
+		}
+		for i := range addresses {
+			addresses[i].CardID = card.ID
+			addresses[i].UserID = uid
+		}
+		if len(addresses) > 0 {
+			if e := tx.Create(&addresses).Error; e != nil {
+				return e
+			}
+		}
+		return nil
+	}); e != nil {
 		c.JSON(500, gin.H{"error": "card_create_failed"})
 		return
 	}
+	card.Addresses = addresses
 	c.JSON(201, gin.H{"data": card})
 }
 func (h *DashboardHandler) UpdateCard(c *gin.Context) {
@@ -197,13 +347,14 @@ func (h *DashboardHandler) UpdateCard(c *gin.Context) {
 	if in.Kind == "" {
 		in.Kind = "link"
 	}
-	if !validCardEndpoints(in.Kind, in.URL, in.URLLan, in.URLWan) {
+	addresses, primary, lan, wan, ok := resolveCardAddresses(in.Kind, in)
+	if !ok {
 		c.JSON(400, gin.H{"error": "invalid_url"})
 		return
 	}
 	u := map[string]any{
-		"title": strings.TrimSpace(in.Title), "url": strings.TrimSpace(in.URL),
-		"url_lan": strings.TrimSpace(in.URLLan), "url_wan": strings.TrimSpace(in.URLWan),
+		"title": strings.TrimSpace(in.Title), "url": primary,
+		"url_lan": lan, "url_wan": wan,
 		"description": strings.TrimSpace(in.Description), "note": strings.TrimSpace(in.Note),
 		"icon": in.Icon, "is_public": in.IsPublic,
 	}
@@ -222,20 +373,44 @@ func (h *DashboardHandler) UpdateCard(c *gin.Context) {
 		c.JSON(500, gin.H{"error": "card_update_failed"})
 		return
 	}
-	if e := h.DB.Model(&card).Updates(u).Error; e != nil {
+	if e := h.DB.Transaction(func(tx *gorm.DB) error {
+		if e := tx.Model(&card).Updates(u).Error; e != nil {
+			return e
+		}
+		if e := tx.Where("card_id = ? AND user_id = ?", card.ID, card.UserID).Delete(&database.DashboardCardAddress{}).Error; e != nil {
+			return e
+		}
+		for i := range addresses {
+			addresses[i].CardID = card.ID
+			addresses[i].UserID = card.UserID
+		}
+		if len(addresses) > 0 {
+			return tx.Create(&addresses).Error
+		}
+		return nil
+	}); e != nil {
 		c.JSON(500, gin.H{"error": "card_update_failed"})
 		return
 	}
 	c.Status(204)
 }
 func (h *DashboardHandler) DeleteCard(c *gin.Context) {
-	r := h.DB.Where("id = ? AND user_id = ?", c.Param("cardId"), c.GetUint("user_id")).Delete(&database.DashboardCard{})
-	if r.Error != nil {
-		c.JSON(500, gin.H{"error": "card_delete_failed"})
+	err := h.DB.Transaction(func(tx *gorm.DB) error {
+		r := tx.Where("id = ? AND user_id = ?", c.Param("cardId"), c.GetUint("user_id")).Delete(&database.DashboardCard{})
+		if r.Error != nil {
+			return r.Error
+		}
+		if r.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		return tx.Where("card_id = ?", c.Param("cardId")).Delete(&database.DashboardCardAddress{}).Error
+	})
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		c.JSON(404, gin.H{"error": "card_not_found"})
 		return
 	}
-	if r.RowsAffected == 0 {
-		c.JSON(404, gin.H{"error": "card_not_found"})
+	if err != nil {
+		c.JSON(500, gin.H{"error": "card_delete_failed"})
 		return
 	}
 	c.Status(204)

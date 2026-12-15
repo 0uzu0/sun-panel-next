@@ -7,6 +7,9 @@ services:
       APP_ENV: production
       APP_PORT: "3002"
       BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN in deploy/.env}
+      # Optional: create the first administrator on startup (ignored once any user exists).
+      SUN_PANEL_ADMIN_USERNAME: ${SUN_PANEL_ADMIN_USERNAME:-}
+      SUN_PANEL_ADMIN_PASSWORD: ${SUN_PANEL_ADMIN_PASSWORD:-}
       # Must be the URL users actually browse: micro-app assets are served under it and the
       # strict CSP allows only that origin.
       APP_BASE_URL: ${APP_BASE_URL:?Set APP_BASE_URL to the public URL, e.g. https://panel.example.com}

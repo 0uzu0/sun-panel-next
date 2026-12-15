@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"net"
+	"net/mail"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -31,6 +32,8 @@ type Config struct {
 	MicroAppStorageDir string
 	IconStorageDir     string
 	TrustedProxies     []string
+	AdminUsername      string
+	AdminPassword      string
 }
 
 func Load() (Config, error) {
@@ -54,6 +57,8 @@ func Load() (Config, error) {
 		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
 		IconStorageDir:     env("ICON_STORAGE_DIR", ""),
 		TrustedProxies:     []string{},
+		AdminUsername:      strings.TrimSpace(os.Getenv("SUN_PANEL_ADMIN_USERNAME")),
+		AdminPassword:      os.Getenv("SUN_PANEL_ADMIN_PASSWORD"),
 	}
 	port, portErr := strconv.Atoi(cfg.AppPort)
 	if portErr != nil || port < 1 || port > 65535 {
@@ -87,6 +92,17 @@ func Load() (Config, error) {
 		}
 		if len([]byte(cfg.BootstrapToken)) < 32 {
 			return Config{}, fmt.Errorf("BOOTSTRAP_TOKEN must contain at least 32 bytes; generate it with openssl rand -hex 32")
+		}
+	}
+	if cfg.AdminUsername != "" || strings.TrimSpace(cfg.AdminPassword) != "" {
+		if cfg.AdminUsername == "" || strings.TrimSpace(cfg.AdminPassword) == "" {
+			return Config{}, fmt.Errorf("SUN_PANEL_ADMIN_USERNAME and SUN_PANEL_ADMIN_PASSWORD must be set together")
+		}
+		if !validAdminEmail(cfg.AdminUsername) {
+			return Config{}, fmt.Errorf("SUN_PANEL_ADMIN_USERNAME must be a valid email address")
+		}
+		if length := len([]rune(cfg.AdminPassword)); length < 12 || length > 128 {
+			return Config{}, fmt.Errorf("SUN_PANEL_ADMIN_PASSWORD must contain between 12 and 128 characters")
 		}
 	}
 	proxyValues := strings.Split(env("TRUSTED_PROXIES", ""), ",")
@@ -130,4 +146,12 @@ func env(key, fallback string) string {
 		return value
 	}
 	return fallback
+}
+
+func validAdminEmail(raw string) bool {
+	address, err := mail.ParseAddress(raw)
+	if err != nil {
+		return false
+	}
+	return strings.EqualFold(address.Address, raw)
 }

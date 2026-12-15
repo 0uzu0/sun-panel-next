@@ -25,6 +25,9 @@ services:
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}
       # Path the backend dials; only usable once the socket volume below is uncommented.
       DOCKER_SOCKET_PATH: ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}
+      # Optional: create the first administrator on startup (ignored once any user exists).
+      SUN_PANEL_ADMIN_USERNAME: ${SUN_PANEL_ADMIN_USERNAME:-}
+      SUN_PANEL_ADMIN_PASSWORD: ${SUN_PANEL_ADMIN_PASSWORD:-}
     ports:
       - "${PUBLISH_ADDRESS:-127.0.0.1}:${PUBLISH_PORT:-3002}:3002"
     volumes:

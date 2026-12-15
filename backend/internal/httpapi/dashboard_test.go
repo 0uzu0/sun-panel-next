@@ -19,7 +19,7 @@ func testDashboardDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&database.Dashboard{}, &database.DashboardGroup{}, &database.DashboardCard{}); err != nil {
+	if err = db.AutoMigrate(&database.Dashboard{}, &database.DashboardGroup{}, &database.DashboardCard{}, &database.DashboardCardAddress{}, &database.NetworkRule{}); err != nil {
 		t.Fatal(err)
 	}
 	return db

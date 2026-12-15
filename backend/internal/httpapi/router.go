@@ -60,6 +60,9 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PATCH("/dashboard/cards/:cardId", RequirePermission(db, "dashboard.write"), dashboard.UpdateCard)
 	protected.PATCH("/dashboard/cards/:cardId/move", RequirePermission(db, "dashboard.write"), dashboard.MoveCard)
 	protected.DELETE("/dashboard/cards/:cardId", RequirePermission(db, "dashboard.write"), dashboard.DeleteCard)
+	networkRules := &NetworkRulesHandler{DB: db}
+	protected.GET("/network-rules", RequirePermission(db, "dashboard.read"), networkRules.List)
+	protected.PUT("/network-rules", RequirePermission(db, "dashboard.write"), networkRules.Replace)
 	protected.GET("/quick-notes", RequirePermission(db, "dashboard.read"), notes.List)
 	protected.POST("/quick-notes", RequirePermission(db, "dashboard.write"), notes.Create)
 	protected.DELETE("/quick-notes/:id", RequirePermission(db, "dashboard.write"), notes.Delete)
@@ -171,7 +174,7 @@ func SecurityHeaders(secure bool) gin.HandlerFunc {
 		c.Header("Referrer-Policy", "strict-origin-when-cross-origin")
 		c.Header("X-Frame-Options", "SAMEORIGIN")
 		c.Header("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
-	c.Header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'self'")
+		c.Header("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; frame-src 'self' http: https:; object-src 'none'; base-uri 'self'; frame-ancestors 'self'")
 		if secure {
 			c.Header("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
 		}

@@ -21,6 +21,9 @@ services:
       # strict CSP are pinned to this origin, so a mismatch breaks micro-app rendering.
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3002}
       BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN, generate it with openssl rand -hex 32}
+      # Optional: create the first administrator on startup (ignored once any user exists).
+      SUN_PANEL_ADMIN_USERNAME: ${SUN_PANEL_ADMIN_USERNAME:-}
+      SUN_PANEL_ADMIN_PASSWORD: ${SUN_PANEL_ADMIN_PASSWORD:-}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-}
       DB_DRIVER: sqlite
       DB_SQLITE_PATH: /app/data/sun-panel-next.db

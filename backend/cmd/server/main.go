@@ -35,6 +35,11 @@ func main() {
 	if err := database.Migrate(db); err != nil {
 		log.Fatal(err)
 	}
+	if created, err := httpapi.EnsureAdminFromEnv(db, cfg); err != nil {
+		log.Fatal(err)
+	} else if created {
+		log.Printf("administrator %s initialized from SUN_PANEL_ADMIN_USERNAME", cfg.AdminUsername)
+	}
 	httpapi.Version = version
 
 	server := &http.Server{

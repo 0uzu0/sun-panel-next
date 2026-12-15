@@ -106,7 +106,7 @@ func newMicroAppTestEnv(t *testing.T) *microAppTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&database.MicroAppPackage{}, &database.MicroAppInstallation{}, &database.MicroAppData{}, &database.QuickNote{}, &database.Dashboard{}, &database.DashboardGroup{}, &database.DashboardCard{}, &database.SystemSetting{}, &database.AuditEvent{}); err != nil {
+	if err = db.AutoMigrate(&database.MicroAppPackage{}, &database.MicroAppInstallation{}, &database.MicroAppData{}, &database.QuickNote{}, &database.Dashboard{}, &database.DashboardGroup{}, &database.DashboardCard{}, &database.DashboardCardAddress{}, &database.NetworkRule{}, &database.SystemSetting{}, &database.AuditEvent{}); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Create(&database.SystemSetting{Key: "micro_app_upload_enabled", Value: "true"}).Error; err != nil {

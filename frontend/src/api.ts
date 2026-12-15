@@ -1,8 +1,9 @@
 
-export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:string; sort_order:number; is_public:boolean }
+export interface CardAddress { label:string; scope:string; url:string }
+export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:string; sort_order:number; is_public:boolean; addresses?:CardAddress[] }
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
 export interface Dashboard { id:number; name:string; groups:Group[] }
-export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'; size:'1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'; is_public:boolean }
+export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'|'docker'; size:'1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'; is_public:boolean; addresses?:CardAddress[] }
 const API_BASE='/api/v1'
 const DEFAULT_TIMEOUT_MS=20000
 const UPLOAD_TIMEOUT_MS=120000
@@ -31,7 +32,9 @@ const ERROR_MESSAGES:Record<string,string>={
   invalid_pagination:'分页参数无效',
   rate_limited:'请求过于频繁，请稍后再试',
   audit_failed:'操作记录写入失败，本次操作未生效',
-  docker_container_not_found:'未找到 Docker 容器'
+  docker_container_not_found:'未找到 Docker 容器',
+  network_rules_load_failed:'加载网络规则失败',
+  network_rules_save_failed:'保存网络规则失败'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
 function messageForCode(code:string,status:number):string{
@@ -103,6 +106,12 @@ export const api={
 export interface AppEntry {
   app: { key:string; name:string; description:string; icon:string; version:string; category:string; permissions:string[]; built_in:boolean };
   installed:boolean; enabled:boolean; config:Record<string,unknown>;
+}
+
+export interface NetworkRule { id?:number; pattern:string; target_scope:string; enabled:boolean; sort_order?:number }
+export const networkRulesApi = {
+  list:()=>request<NetworkRule[]>('/network-rules'),
+  save:(rules:Array<{pattern:string;target_scope:string;enabled:boolean}>)=>request<NetworkRule[]>('/network-rules',json('PUT',{rules}))
 }
 
 export interface QuickNote { id:number; title:string; content:string; created_at:string; updated_at:string }

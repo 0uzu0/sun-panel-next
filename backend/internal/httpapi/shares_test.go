@@ -23,7 +23,7 @@ func shareTestDB(t *testing.T) *gorm.DB {
 	}
 	// migrateShares is unexported in internal/database; AutoMigrate the same
 	// model here so this package can build its own schema.
-	if err = db.AutoMigrate(&database.ShareLink{}, &database.DashboardGroup{}, &database.DashboardCard{}); err != nil {
+	if err = db.AutoMigrate(&database.ShareLink{}, &database.DashboardGroup{}, &database.DashboardCard{}, &database.DashboardCardAddress{}); err != nil {
 		t.Fatal(err)
 	}
 	return db

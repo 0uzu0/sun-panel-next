@@ -60,6 +60,7 @@ var schemaMigrations = []schemaMigration{
 	{11, "dashboard_card_endpoints_and_note", migrateDashboardCardEndpoints},
 	{12, "appearance_settings", migrateAppearance},
 	{13, "micro_app_manifest_v2_and_data", migrateMicroAppPlatform},
+	{14, "card_addresses_and_network_rules", migrateNetworkCards},
 }
 
 // Migrate applies ordered, application-owned schema versions. It deliberately
