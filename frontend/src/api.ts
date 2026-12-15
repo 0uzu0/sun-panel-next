@@ -31,7 +31,7 @@ const ERROR_MESSAGES:Record<string,string>={
   invalid_pagination:'分页参数无效',
   rate_limited:'请求过于频繁，请稍后再试',
   audit_failed:'操作记录写入失败，本次操作未生效',
-  managed_container_not_found:'未找到受控容器'
+  docker_container_not_found:'未找到 Docker 容器'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
 function messageForCode(code:string,status:number):string{

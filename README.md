@@ -19,7 +19,7 @@
 - **公开工作台**：`/public` 默认关闭，管理员开启后只展示被明确勾选为公开的卡片，无需登录即可访问。
 - **微应用**：管理员上传 ZIP 静态包（manifest.json + index.html），校验路径、符号链接、文件类型、数量与展开大小，运行时以 sandbox iframe + 严格 CSP 隔离；manifest 可声明卡片尺寸、入口文件、图标与能力清单。
 - **数据导入**：导入浏览器书签 HTML（Chrome/Edge/Firefox 导出）或 Sun-Panel V1 JSON，自动创建分组与卡片并跳过重复链接。
-- **Docker 集成**（默认关闭）：挂载 socket 后在系统设置中主动开启，只管理带 `sunpanel.managed=true` 标签的容器与镜像。
+- **Docker 集成**（默认关闭）：挂载 socket 后在系统设置中主动开启，可管理宿主机上的全部容器与镜像。
 - **持久化**：SQLite 单文件或 MySQL 8.4，统一 GORM 模型与版本化 migration，首次启动自动建表。
 - **运维**：健康检查 `/api/v1/health`、备份/恢复脚本、CI 校验与 GHCR amd64/arm64 镜像。
 
@@ -98,7 +98,7 @@ MySQL 覆盖文件要求 `DB_MYSQL_PASSWORD` 与 `DB_MYSQL_ROOT_PASSWORD` 必填
 
 Docker 集成不占用额外文件：socket 挂载以注释形式写在 `docker-compose.yml`、`docker-compose.sqlite.yml` 与 `deploy/compose.yml` 的 `volumes` 中，取消注释即启用，重新注释即关闭。
 
-Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管理员于系统设置中开启 Docker Integration 之前，对所有 Docker 接口一律返回 403；开启后也只管理带 Docker label `sunpanel.managed=true` 的容器与镜像。启用步骤：
+Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管理员于系统设置中开启 Docker Integration 之前，对所有 Docker 接口一律返回 403；开启后可查看并管理宿主机上的全部容器与镜像（启动、停止、重启、资源、日志），不再依赖 `sunpanel.managed` 标签。启用步骤：
 
 1. 宿主机执行 `stat -c '%g' /var/run/docker.sock` 取得 socket 组 GID（socket 为 `0666` 时可跳过）。
 2. 在 `.env` 中设置 `DOCKER_GID=<该 GID>`。
@@ -251,7 +251,7 @@ docker compose logs --tail=200 sun-panel
 - 不支持导入旧版 Sun-Panel 的数据库或配置，两者不能共用数据目录；V1 仅支持通过 JSON 导入导航数据。
 - 微应用仅支持静态包，没有后端运行时；平台能力通过宿主 `postMessage` 桥接按声明权限开放（存储、自身设置、便签与工作台只读数据）。
 - 界面英文翻译覆盖工作台与分享页，管理面板仍为中文。
-- Docker 集成只覆盖带 `sunpanel.managed=true` 标签的容器与镜像，不提供网络、卷、Compose 项目管理。
+- Docker 集成覆盖全部容器与镜像，不提供容器创建/删除、网络、卷与 Compose 项目管理。
 - 系统状态小组件是容器视角（`/proc`、容器根文件系统、容器网络累计流量）加 Go 进程指标，不等同于宿主机完整监控。
 - 面向单实例部署，没有集群与高可用；MySQL 模式下微应用文件仍保存在本地卷，多实例共享存储未做验证。
 - 没有组织/多租户模型：用户数据按所有者隔离，管理员统一管理用户与系统设置。

@@ -60,7 +60,7 @@ socket 挂载在 `backend.volumes` 中以注释形式保留：取消注释即启
 3. 取消 `deploy/compose.yml` 中 socket 挂载那一行的注释，`docker compose --env-file .env -f compose.yml up -d`。
 4. 管理员在系统设置中开启 Docker Integration。
 
-`group_add` 常驻文件，默认值 `100` 是镜像内 `app` 组自身的 GID（等同不额外授权）。Docker API 权限等同宿主机 root，只读挂载 socket 并不能限制写操作，请仅在可信管理环境启用。
+`group_add` 常驻文件，默认值 `100` 是镜像内 `app` 组自身的 GID（等同不额外授权）。开启后可查看并管理宿主机上的全部容器与镜像（不再依赖 `sunpanel.managed` 标签）。Docker API 权限等同宿主机 root，只读挂载 socket 并不能限制写操作，请仅在可信管理环境启用。
 
 ## 升级
 

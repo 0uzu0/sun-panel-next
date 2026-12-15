@@ -20,8 +20,6 @@ import (
 	"gorm.io/gorm"
 )
 
-const managedDockerLabel = "sunpanel.managed"
-
 // dockerResponseLimit bounds how much of a Docker Engine response is buffered.
 const dockerResponseLimit = int64(2 << 20)
 
@@ -148,16 +146,14 @@ func (h *DockerHandler) ListContainers(c *gin.Context) {
 		c.JSON(http.StatusBadGateway, gin.H{"error": "docker_engine_invalid_response"})
 		return
 	}
-	managed := make([]dockerContainerSummary, 0, len(all))
+	containers := make([]dockerContainerSummary, 0, len(all))
 	for _, item := range all {
-		if item.Labels[managedDockerLabel] == "true" {
-			managed = append(managed, dockerContainerSummary{ID: item.ID, Names: item.Names, Image: item.Image, State: item.State, Status: item.Status})
-		}
+		containers = append(containers, dockerContainerSummary{ID: item.ID, Names: item.Names, Image: item.Image, State: item.State, Status: item.Status})
 	}
-	c.JSON(http.StatusOK, gin.H{"data": managed})
+	c.JSON(http.StatusOK, gin.H{"data": containers})
 }
 
-func (h *DockerHandler) inspectManaged(ctx context.Context, id string) (map[string]any, error) {
+func (h *DockerHandler) inspectContainer(ctx context.Context, id string) (map[string]any, error) {
 	if !dockerIDPattern.MatchString(id) {
 		return nil, fmt.Errorf("invalid container id")
 	}
@@ -169,11 +165,6 @@ func (h *DockerHandler) inspectManaged(ctx context.Context, id string) (map[stri
 	if err := json.Unmarshal(raw, &inspect); err != nil {
 		return nil, err
 	}
-	config, _ := inspect["Config"].(map[string]any)
-	labels, _ := config["Labels"].(map[string]any)
-	if labels[managedDockerLabel] != "true" {
-		return nil, fmt.Errorf("container is not managed by this application")
-	}
 	return inspect, nil
 }
 
@@ -181,9 +172,9 @@ func (h *DockerHandler) ContainerDetails(c *gin.Context) {
 	if !h.enabled(c) {
 		return
 	}
-	item, err := h.inspectManaged(c.Request.Context(), c.Param("id"))
+	item, err := h.inspectContainer(c.Request.Context(), c.Param("id"))
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
+		c.JSON(http.StatusNotFound, gin.H{"error": "docker_container_not_found"})
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"data": gin.H{
@@ -200,8 +191,8 @@ func (h *DockerHandler) ContainerAction(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	if _, err := h.inspectManaged(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
+	if _, err := h.inspectContainer(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "docker_container_not_found"})
 		return
 	}
 	action := c.Param("action")
@@ -227,8 +218,8 @@ func (h *DockerHandler) ContainerLogs(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	if _, err := h.inspectManaged(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
+	if _, err := h.inspectContainer(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "docker_container_not_found"})
 		return
 	}
 	tail := c.DefaultQuery("tail", "100")
@@ -250,8 +241,8 @@ func (h *DockerHandler) ContainerStats(c *gin.Context) {
 		return
 	}
 	id := c.Param("id")
-	if _, err := h.inspectManaged(c.Request.Context(), id); err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "managed_container_not_found"})
+	if _, err := h.inspectContainer(c.Request.Context(), id); err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "docker_container_not_found"})
 		return
 	}
 	raw, _, err := h.request(c.Request.Context(), http.MethodGet, "/containers/"+url.PathEscape(id)+"/stats?stream=false")
@@ -283,9 +274,7 @@ func (h *DockerHandler) ListImages(c *gin.Context) {
 	}
 	images := make([]dockerImageSummary, 0, len(all))
 	for _, item := range all {
-		if item.Labels[managedDockerLabel] == "true" {
-			images = append(images, dockerImageSummary{ID: item.ID, RepoTags: item.RepoTags, Size: item.Size, Created: item.Created})
-		}
+		images = append(images, dockerImageSummary{ID: item.ID, RepoTags: item.RepoTags, Size: item.Size, Created: item.Created})
 	}
 	c.JSON(http.StatusOK, gin.H{"data": images})
 }

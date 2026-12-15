@@ -61,7 +61,7 @@ func TestDockerIntegrationDisabledIsEnforcedServerSide(t *testing.T) {
 	}
 }
 
-func TestDockerOnlyExposesManagedContainers(t *testing.T) {
+func TestDockerListsAllContainers(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	mock := &dockerMock{body: `[{"Id":"aaaaaaaaaaaa","Names":["/owned"],"Image":"nginx","State":"running","Status":"Up","Labels":{"sunpanel.managed":"true"}},{"Id":"bbbbbbbbbbbb","Names":["/other"],"Image":"redis","State":"running","Status":"Up","Labels":{"sunpanel.managed":"false"}}]`}
 	router := gin.New()
@@ -69,8 +69,34 @@ func TestDockerOnlyExposesManagedContainers(t *testing.T) {
 	router.GET("/containers", h.ListContainers)
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/containers", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "owned") || strings.Contains(rec.Body.String(), "other") {
-		t.Fatalf("unexpected managed container response: %d %s", rec.Code, rec.Body.String())
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "owned") || !strings.Contains(rec.Body.String(), "other") {
+		t.Fatalf("expected every container to be listed: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDockerListsAllImages(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	mock := &dockerMock{body: `[{"Id":"sha256:aaa","RepoTags":["nginx:latest"],"Size":1,"Created":1,"Labels":{}},{"Id":"sha256:bbb","RepoTags":["redis:latest"],"Size":2,"Created":2,"Labels":{"sunpanel.managed":"true"}}]`}
+	router := gin.New()
+	h := &DockerHandler{DB: dockerTestDB(t, true), Client: mock}
+	router.GET("/images", h.ListImages)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/images", nil))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "nginx:latest") || !strings.Contains(rec.Body.String(), "redis:latest") {
+		t.Fatalf("expected every image to be listed: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestDockerInspectsUnlabeledContainer(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	mock := &dockerMock{body: `{"Id":"bbbbbbbbbbbb","Name":"/other","Created":"2026-01-01T00:00:00Z","Config":{"Image":"redis","Labels":{}},"State":{"Status":"running","Running":true}}`}
+	h := &DockerHandler{DB: dockerTestDB(t, true), Client: mock}
+	item, err := h.inspectContainer(context.Background(), "bbbbbbbbbbbb")
+	if err != nil {
+		t.Fatalf("unlabeled container should be inspectable: %v", err)
+	}
+	if item["Name"] != "/other" {
+		t.Fatalf("unexpected inspect payload: %v", item)
 	}
 }
 
@@ -78,7 +104,7 @@ func TestDockerContainerIDValidation(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	mock := &dockerMock{body: `{}`}
 	h := &DockerHandler{DB: dockerTestDB(t, true), Client: mock}
-	if _, err := h.inspectManaged(context.Background(), "../../etc/passwd"); err == nil || len(mock.calls) != 0 {
+	if _, err := h.inspectContainer(context.Background(), "../../etc/passwd"); err == nil || len(mock.calls) != 0 {
 		t.Fatal("invalid IDs must be rejected before contacting Docker")
 	}
 }
