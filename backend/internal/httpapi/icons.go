@@ -45,7 +45,7 @@ const (
 var (
 	// iconNamePattern is the only shape ever accepted for a stored file name:
 	// a sha256 hex digest plus one of the raster extensions we detect.
-	iconNamePattern = regexp.MustCompile(`^[a-f0-9]{64}\.(png|jpg|jpeg|webp|gif)$`)
+	iconNamePattern = regexp.MustCompile(`^[a-f0-9]{64}\.(png|jpg|jpeg|webp|gif|ico)$`)
 	iconHashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
@@ -55,6 +55,10 @@ var (
 type IconHandler struct {
 	DB         *gorm.DB
 	StorageDir string
+	// FetchClient overrides the guarded HTTP client used to discover site
+	// icons. Tests inject a client that can reach their loopback server; the
+	// production path always builds the guarded client in icon_fetch.go.
+	FetchClient *http.Client
 }
 
 type iconUploadResponse struct {
@@ -119,14 +123,53 @@ func (h *IconHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_icon_upload", "message": "icon file is empty"})
 		return
 	}
-	if looksLikeSVG(data) {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "svg_not_allowed", "message": iconSVGMessage})
+	response, created, failure := h.storeIcon(c, data, header.Filename, "icon.upload")
+	if failure != nil {
+		writeIconStoreFailure(c, failure)
 		return
+	}
+	if created {
+		c.JSON(http.StatusCreated, response)
+		return
+	}
+	c.JSON(http.StatusOK, response)
+}
+
+type iconStoreFailure struct {
+	status  int
+	code    string
+	message string
+}
+
+// writeIconStoreFailure writes the failure response unless the failure was
+// already answered (the audit helper does that on its own).
+func writeIconStoreFailure(c *gin.Context, failure *iconStoreFailure) {
+	if failure == nil || failure.status == 0 {
+		return
+	}
+	body := gin.H{"error": failure.code}
+	if failure.message != "" {
+		body["message"] = failure.message
+	}
+	c.JSON(failure.status, body)
+}
+
+// storeIcon validates bytes and persists them into the shared icon library.
+// Upload and Fetch share it so both paths enforce the same type, size, SVG,
+// dedupe and audit rules.
+func (h *IconHandler) storeIcon(c *gin.Context, data []byte, rawName, auditAction string) (iconUploadResponse, bool, *iconStoreFailure) {
+	if h.DB == nil || h.StorageDir == "" {
+		return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusInternalServerError, code: "icon_storage_unavailable"}
+	}
+	if looksLikeSVG(data) {
+		return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusBadRequest, code: "svg_not_allowed", message: iconSVGMessage}
 	}
 	ext, mimeType, ok := detectIconKind(data)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "unsupported_icon_type", "message": "icon must be a png, jpeg, webp, or gif image"})
-		return
+		return iconUploadResponse{}, false, &iconStoreFailure{
+			status: http.StatusBadRequest, code: "unsupported_icon_type",
+			message: "icon must be a png, jpeg, webp, gif, or ico image",
+		}
 	}
 	sum := sha256.Sum256(data)
 	hash := hex.EncodeToString(sum[:])
@@ -138,51 +181,45 @@ func (h *IconHandler) Upload(c *gin.Context) {
 		// canonical URL. Repair a row whose file went missing on disk.
 		if _, statErr := os.Stat(h.iconPath(existing)); statErr != nil {
 			if writeErr := h.writeIconFile(existing, data); writeErr != nil {
-				c.JSON(http.StatusInternalServerError, gin.H{"error": "icon_storage_failed"})
-				return
+				return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusInternalServerError, code: "icon_storage_failed"}
 			}
 		}
-		c.JSON(http.StatusOK, iconUploadResponse{
+		return iconUploadResponse{
 			Hash: existing.Hash, URL: iconAssetURL(existing.Hash, existing.Ext),
 			Name: existing.Name, Size: existing.Size,
-		})
-		return
+		}, false, nil
 	case !errors.Is(err, gorm.ErrRecordNotFound):
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "icon_save_failed"})
-		return
+		return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusInternalServerError, code: "icon_save_failed"}
 	}
 
 	asset := database.IconAsset{
-		Hash: hash, Ext: ext, Name: sanitizeIconName(header.Filename, hash+"."+ext),
+		Hash: hash, Ext: ext, Name: sanitizeIconName(rawName, hash+"."+ext),
 		Size: int64(len(data)), MimeType: mimeType,
 		CreatedBy: c.GetUint("user_id"), CreatedAt: time.Now().UTC(),
 	}
 	if err := h.writeIconFile(asset, data); err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "icon_storage_failed"})
-		return
+		return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusInternalServerError, code: "icon_storage_failed"}
 	}
 	if err := h.DB.Create(&asset).Error; err != nil {
 		// A concurrent upload can win the unique hash index between the lookup
 		// above and this insert; in that case the stored bytes are still valid.
 		var raced database.IconAsset
 		if findErr := h.DB.Where("hash = ?", hash).First(&raced).Error; findErr == nil {
-			c.JSON(http.StatusOK, iconUploadResponse{
+			return iconUploadResponse{
 				Hash: raced.Hash, URL: iconAssetURL(raced.Hash, raced.Ext),
 				Name: raced.Name, Size: raced.Size,
-			})
-			return
+			}, false, nil
 		}
 		_ = os.Remove(h.iconPath(asset))
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "icon_save_failed"})
-		return
+		return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusInternalServerError, code: "icon_save_failed"}
 	}
-	if !auditOK(c, h.DB, "icon.upload", hash) {
-		return
+	if !auditOK(c, h.DB, auditAction, hash) {
+		return iconUploadResponse{}, false, &iconStoreFailure{status: 0}
 	}
-	c.JSON(http.StatusCreated, iconUploadResponse{
+	return iconUploadResponse{
 		Hash: asset.Hash, URL: iconAssetURL(asset.Hash, asset.Ext),
 		Name: asset.Name, Size: asset.Size,
-	})
+	}, true, nil
 }
 
 // Serve streams a stored icon. The route is public (icons are referenced by the
@@ -439,6 +476,8 @@ func sanitizeIconName(raw, fallback string) string {
 // extensions are never trusted for this decision.
 func detectIconKind(data []byte) (string, string, bool) {
 	switch {
+	case len(data) >= 6 && data[0] == 0 && data[1] == 0 && data[2] == 1 && data[3] == 0 && (data[4] != 0 || data[5] != 0):
+		return "ico", "image/x-icon", true
 	case bytes.HasPrefix(data, []byte("\x89PNG\r\n\x1a\n")):
 		return "png", "image/png", true
 	case bytes.HasPrefix(data, []byte("\xff\xd8\xff")):

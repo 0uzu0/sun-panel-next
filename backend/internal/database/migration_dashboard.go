@@ -35,8 +35,8 @@ type DashboardCard struct {
 	URLLan      string `json:"url_lan" gorm:"size:2048"`
 	URLWan      string `json:"url_wan" gorm:"size:2048"`
 	Description string `json:"description" gorm:"size:500"`
-	// Note is shown only to signed-in users and is never part of a public or
-	// share-link response.
+	// Note is shown only to signed-in users and is never part of a public
+	// dashboard response.
 	Note      string    `json:"note" gorm:"size:500"`
 	Icon      string    `json:"icon" gorm:"size:512"`
 	Kind      string    `json:"kind" gorm:"size:24;not null;default:link"`

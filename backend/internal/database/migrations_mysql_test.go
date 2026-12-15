@@ -46,7 +46,10 @@ func TestMySQLVersionedMigrations(t *testing.T) {
 			t.Fatalf("dashboard card column %s was not created", column)
 		}
 	}
-	if !db.Migrator().HasTable(&ShareLink{}) || !db.Migrator().HasTable(&IconAsset{}) {
-		t.Fatal("share-link or icon-asset table missing")
+	if !db.Migrator().HasTable(&IconAsset{}) {
+		t.Fatal("icon-asset table missing")
+	}
+	if db.Migrator().HasTable("share_links") {
+		t.Fatal("retired share-links table should not exist")
 	}
 }

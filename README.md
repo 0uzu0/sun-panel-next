@@ -12,10 +12,9 @@
 ## 功能特性
 
 - **工作台布局**：分组导航卡片、站内筛选搜索、便签与系统状态小组件，桌面与移动端自适应；默认使用原版风格的星空壁纸，也可自定义站点标题（≤40 字符）、图片或渐变壁纸；深色/浅色主题一键切换，界面支持中文/英文切换。
-- **卡片能力**：同一张卡片可维护多个地址（每个地址带标签与 scope），并兼容旧的内网/外网/通用三地址写法；「自动」模式按访客所在网络选择地址，也可手动锁定内网或外网，管理员可在导航页顶栏维护基于 Host 的「网络规则」来覆盖默认线路。右键菜单支持新标签页打开、当前页打开、复制链接、分享、编辑、删除，并列出每个地址的打开与内嵌预览入口；卡片支持同组排序与跨分组拖拽。
+- **卡片能力**：同一张卡片可维护多个地址（每个地址带标签与 scope），并兼容旧的内网/外网/通用三地址写法；「自动」模式按访客所在网络选择地址，也可手动锁定内网或外网，管理员可在导航页顶栏维护基于 Host 的「网络规则」来覆盖默认线路。右键菜单支持新标签页打开、当前页打开、复制链接、编辑、删除，并列出每个地址的打开与内嵌预览入口；卡片支持同组排序与跨分组拖拽。
 - **Docker 卡片**：可创建类型为 Docker 的导航卡片，点击后弹出宿主机容器面板（需启用 Docker 集成），支持启动、停止、重启与刷新。
-- **分享链接**：为分组或单张卡片生成只读分享链接 `/share/<token>`，可选访问密码与有效期（24 小时 / 7 天 / 30 天 / 永久），访客无需登录。
-- **图标**：内置表情与 Iconify 图标检索，也可上传自定义图标（PNG/JPEG/WebP/GIF，≤512KB，拒绝 SVG）。
+- **图标**：内置表情与 Iconify 图标检索；在卡片编辑中可直接按网站地址自动获取网站/应用图标（优先页面声明的 icon/apple-touch-icon/msapplication-TileImage，回退 `/favicon.ico`，拒绝 SVG 与超过 512KB 的图片），也可上传自定义图标（PNG/JPEG/WebP/GIF/ICO，≤512KB，拒绝 SVG）。自动获取允许局域网地址（如 NAS 上的应用），但拒绝回环、链路本地、组播、CGNAT 与保留网段，且不走代理。
 - **账户与权限**：首个管理员通过 bootstrap token 初始化，之后关闭初始化入口；也可通过 `SUN_PANEL_ADMIN_USERNAME` / `SUN_PANEL_ADMIN_PASSWORD` 在首次启动时直接创建管理员；Session 使用随机 opaque token，数据库仅存哈希；后端强制 RBAC，普通用户的数据按所有者隔离。
 - **公开工作台**：`/public` 默认关闭，管理员开启后只展示被明确勾选为公开的卡片，无需登录即可访问。
 - **微应用**：管理员上传 ZIP 静态包（manifest.json + index.html），校验路径、符号链接、文件类型、数量与展开大小，运行时以 sandbox iframe + 严格 CSP 隔离；manifest 可声明卡片尺寸、入口文件、图标与能力清单。
@@ -117,13 +116,13 @@ compose 为降权保留了 `SETUID`/`SETGID` 能力（`cap_add`）。若宿主�
 | `version` | 是 | 版本号，如 `1.0.0` |
 | `description` | 否 | ≤500 字符 |
 | `entry` | 否 | 包内入口 HTML 相对路径，缺省 `index.html`；必须是包内真实存在的文件 |
-| `size` | 否 | 工作台卡片尺寸：`1x1`（默认）、`2x1`、`1x2`、`2x2`、`2x4`、`full` |
+| `size` | 否 | 微应用卡片尺寸：`1x1`（默认）、`2x1`、`1x2`、`2x2`、`2x4`、`full`；当前用于「应用中心 → 便签与微应用」中的卡片 |
 | `icon` | 否 | ≤64 字符，可用 emoji 或文本 |
 | `author` / `homepage` | 否 | 作者 ≤120 字符；主页需为 http/https URL |
 | `permissions` | 否 | 能力声明白名单：`dashboard.read`、`notes.read`、`notes.write`、`micro_app.storage`，最多 8 项。只有声明并通过宿主的微应用才能调用对应的平台 API（见下文「平台 API」） |
 | `min_platform_version` | 否 | 例如 `1.2.0`，高于当前平台版本时拒绝上传 |
 | `manifest_version` | 否 | 清单版本，缺省为 1；只有 `2` 可以声明下面四个 v2 字段，v1 清单声明它们会被拒绝 |
-| `forms` | 否（v2） | 呈现形态，取值 `widget`（工作台卡片，默认）/ `page`，最多 2 项且不可重复 |
+| `forms` | 否（v2） | 呈现形态，取值 `widget`（应用中心微应用卡片，默认）/ `page`，最多 2 项且不可重复；当前宿主只渲染 `widget` 区域，未提供独立 `page` 页面 |
 | `sizes` | 否（v2） | 可选尺寸列表（同 `size` 取值集合），必须包含默认 `size`，默认 `[size]` |
 | `settings` | 否（v2） | 每用户设置 schema，最多 12 项：`{key,label,type,default,options}`；`key` 为 `^[a-z][a-z0-9-]{0,39}$`，`type` 为 `string`/`number`/`boolean`/`select`，默认值必须与类型匹配（`select` 的默认值必须在 `options` 内），`select` 选项 1–20 个，`label` ≤80 字符 |
 
@@ -131,7 +130,7 @@ compose 为降权保留了 `SETUID`/`SETGID` 能力（`cap_add`）。若宿主�
 
 ### 平台 API（manifest v2）
 
-微应用运行在 `sandbox="allow-scripts"` 的 iframe 中（无同源权限），不能直接调用后端接口；宿主工作台页面在弹出的 `postMessage` 桥接上代为调用，并按「已安装 + 已启用 + manifest 声明的权限」逐次校验。在微应用页面引入 SDK：
+完整的开发、打包、上传、调试与排错流程见 [docs/micro-app-development.md](docs/micro-app-development.md)，仓库中附有可直接上传的最小示例 [examples/hello-counter](examples/hello-counter/)。微应用运行在 `sandbox="allow-scripts"` 的 iframe 中（无同源权限），不能直接调用后端接口；宿主页面通过 `postMessage` 桥接代为调用，并按「已安装 + 已启用 + manifest 声明的权限」逐次校验。在微应用页面引入 SDK：
 
 ```html
 <script src="/api/v1/micro-apps/sdk.js"></script>
@@ -155,7 +154,7 @@ compose 为降权保留了 `SETUID`/`SETGID` 能力（`cap_add`）。若宿主�
 | `notes.list` | `notes.read` | `GET /api/v1/micro-apps/:id/platform/notes` |
 | `dashboard.get` | `dashboard.read` | `GET /api/v1/micro-apps/:id/platform/dashboard` |
 
-数据按（用户、微应用包、key）隔离，单值 ≤16 KB，每个用户每个微应用最多 100 个 key；设置值按 schema 校验并覆盖默认值。未安装或未启用时返回 403 `micro_app_not_installed`，权限未声明返回 403 `micro_app_permission_denied`。宿主页面同样为已安装微应用提供设置表单（`details` 折叠区），修改后即时刷新共享设置。
+数据按（用户、微应用包、key）隔离，key 必须匹配 `^[a-z][a-z0-9-]{0,39}$`，单值 JSON 序列化后 ≤16 KB，每个用户每个微应用最多 100 个 key；设置值按 schema 校验并覆盖默认值。未安装或未启用时返回 403 `micro_app_not_installed`，权限未声明返回 403 `micro_app_permission_denied`。宿主页面同样为已安装微应用提供设置表单（`details` 折叠区），修改后会再次发送 `init` 消息，修改后即时刷新共享设置。
 
 管理员也可登记 HTTPS 可信发布页，来源目录只提供外部下载入口；平台不会自动抓取第三方 URL，以避免 SSRF。
 
@@ -239,7 +238,7 @@ docker compose logs --tail=200 sun-panel
 
 **反向代理后所有客户端 IP 都是 127.0.0.1。** 设置 `TRUSTED_PROXIES` 为代理的真实 IP/CIDR；不要使用 `0.0.0.0/0`。
 
-**微应用上传被拒绝。** 检查是否包含 `manifest.json` 与 `index.html`、`permissions` 是否为空数组、是否混入不允许的文件类型或符号链接、是否超出大小与数量限制。
+**微应用上传被拒绝。** 检查是否包含 `manifest.json` 与 `index.html`、`permissions` 是否只包含白名单权限且不超过 8 项、是否混入不允许的文件类型或符号链接、是否超出大小与数量限制。
 
 **微应用能打开但白屏 / 资源被拦截。** `APP_BASE_URL` 与实际访问地址不一致。微应用的资源地址和严格 CSP 都锚定该来源，请把它设置成浏览器里实际使用的 `scheme://host[:port]`，修改后重建容器。
 
@@ -248,8 +247,8 @@ docker compose logs --tail=200 sun-panel
 ## 已知限制
 
 - 不支持导入旧版 Sun-Panel 的数据库或配置，两者不能共用数据目录；V1 仅支持通过 JSON 导入导航数据。
-- 微应用仅支持静态包，没有后端运行时；平台能力通过宿主 `postMessage` 桥接按声明权限开放（存储、自身设置、便签与工作台只读数据）。
-- 界面英文翻译覆盖工作台与分享页，管理面板仍为中文。
+- 微应用仅支持静态包，没有后端运行时；平台能力通过宿主 `postMessage` 桥接按声明权限开放（存储、自身设置、便签与工作台只读数据）。`forms: ["page"]` 尚未提供独立页面宿主，`sizes` 仅保存元数据，当前没有用户切换卡片尺寸的界面。
+- 界面英文翻译覆盖工作台，管理面板仍为中文。
 - Docker 集成覆盖全部容器与镜像，不提供容器创建/删除、网络、卷与 Compose 项目管理。
 - 系统状态小组件是容器视角（`/proc`、容器根文件系统、容器网络累计流量）加 Go 进程指标，不等同于宿主机完整监控。
 - 面向单实例部署，没有集群与高可用；MySQL 模式下微应用文件仍保存在本地卷，多实例共享存储未做验证。
@@ -290,6 +289,8 @@ backend/                 Go 服务（cmd/server、internal/{config,database,http
 frontend/                Vue 3 前端（src/{App.vue,AdminPanel.vue,PasswordPanel.vue,api.ts}）
 deploy/                  面向 NAS 的部署文件（compose.yml、Dockerfile.backend）
 scripts/                 backup.sh、restore.sh、smoke-test.sh
+docs/                    部署与微应用开发文档（micro-app-development.md）
+examples/hello-counter/  可上传的最小微应用示例
 docker-compose.yml       默认 SQLite 部署（配合 .env）
 docker-compose.sqlite.yml 单文件整合式 SQLite 部署
 docker-compose.mysql.yml MySQL 覆盖文件

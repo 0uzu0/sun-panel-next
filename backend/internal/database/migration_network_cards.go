@@ -11,7 +11,7 @@ import (
 // network tag ("default", "lan", "wan", or a user-defined one) matched by the
 // owner's network rules; the legacy url/url_lan/url_wan columns on the card are
 // kept in sync with the first address of each well-known scope so older clients
-// and share links keep working.
+// keep working.
 type DashboardCardAddress struct {
 	ID        uint      `json:"id" gorm:"primaryKey"`
 	CardID    uint      `json:"card_id" gorm:"not null;index"`

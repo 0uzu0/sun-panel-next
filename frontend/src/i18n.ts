@@ -117,8 +117,6 @@ const zh = {
   // 分组与卡片
   'group.count': '{count} 个快捷入口',
   'group.addCard': '＋ 添加卡片',
-  'group.share': '分享',
-  'group.shareTitle': '分享分组',
   'group.renameTitle': '重命名',
   'group.deleteTitle': '删除分组',
   'group.addFirst': '＋ 添加第一个快捷入口',
@@ -131,7 +129,6 @@ const zh = {
   'menu.openHere': '当前页打开',
   'menu.openEmbed': '内嵌打开',
   'menu.copyLink': '复制链接',
-  'menu.shareCard': '分享此卡片',
   'menu.edit': '编辑',
   'menu.delete': '删除',
   // 提示与确认
@@ -230,19 +227,6 @@ const zh = {
   'placeholder.description': '可选说明',
   'placeholder.note': '仅自己可见，例如账号提示',
   'placeholder.icon': '↗ 或点击右侧选择',
-  // 分享页
-  'share.badge': '只读分享',
-  'share.loading': '加载中…',
-  'share.needPasswordTitle': '此分享需要密码',
-  'share.needPasswordHint': '请输入分享者提供的访问密码。',
-  'share.passwordPlaceholder': '访问密码',
-  'share.enter': '进入',
-  'share.errorTitle': '无法打开分享',
-  'share.backHome': '返回首页',
-  'share.groupFallback': '分享的分组',
-  'share.cardFallback': '分享的入口',
-  'share.expired': '分享链接已过期',
-  'share.empty': '这个分享里没有可展示的入口。',
 } as const
 
 export type MessageKey = keyof typeof zh
@@ -354,8 +338,6 @@ const en = {
   'empty.login': 'Already have an account? Sign in',
   'group.count': '{count} shortcuts',
   'group.addCard': '＋ Add card',
-  'group.share': 'Share',
-  'group.shareTitle': 'Share group',
   'group.renameTitle': 'Rename',
   'group.deleteTitle': 'Delete group',
   'group.addFirst': '＋ Add your first shortcut',
@@ -367,7 +349,6 @@ const en = {
   'menu.openHere': 'Open in current tab',
   'menu.openEmbed': 'Open embedded',
   'menu.copyLink': 'Copy link',
-  'menu.shareCard': 'Share this card',
   'menu.edit': 'Edit',
   'menu.delete': 'Delete',
   'toast.copied': 'Link copied',
@@ -463,18 +444,6 @@ const en = {
   'placeholder.description': 'Optional description',
   'placeholder.note': 'Only visible to you, e.g. account hint',
   'placeholder.icon': '↗ or choose on the right',
-  'share.badge': 'Read-only share',
-  'share.loading': 'Loading…',
-  'share.needPasswordTitle': 'This share requires a password',
-  'share.needPasswordHint': 'Enter the access password provided by the person who shared it.',
-  'share.passwordPlaceholder': 'Access password',
-  'share.enter': 'Enter',
-  'share.errorTitle': 'Unable to open this share',
-  'share.backHome': 'Back to home',
-  'share.groupFallback': 'Shared group',
-  'share.cardFallback': 'Shared shortcut',
-  'share.expired': 'This share link has expired',
-  'share.empty': 'This share has no shortcuts to display.',
 } satisfies Record<MessageKey, string>
 
 const dict: Record<Lang, Record<MessageKey, string>> = { zh, en }

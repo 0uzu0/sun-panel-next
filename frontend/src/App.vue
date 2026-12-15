@@ -6,12 +6,7 @@ import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,netw
 import AdminPanel from './AdminPanel.vue'
 import PasswordPanel from './PasswordPanel.vue'
 import IconPicker from './components/IconPicker.vue'
-import ShareDialog from './components/ShareDialog.vue'
-import ShareView from './components/ShareView.vue'
 import { useI18n } from './i18n'
-/** /share/<token> 是独立的只读分享页，不加载工作台。 */
-const shareMatch=/^\/share\/([A-Za-z0-9]+)\/?$/.exec(window.location.pathname)
-const shareToken=ref(shareMatch?shareMatch[1]:'')
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[];permissions:string[]}|null>(null)
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
@@ -89,7 +84,6 @@ async function loadAppearance(){try{const data=await appearanceApi.get();if(!dat
 const {lang,t,setLang}=useI18n()
 /** 日期/时间格式跟随界面语言；中文仍为 zh-CN，显示与之前完全一致。 */
 const locale=computed(()=>lang.value==='zh'?'zh-CN':'en-US')
-const shareTarget=ref<{scope:'group'|'card';targetId:number;title:string}|null>(null)
 let toastTimer:number|undefined
 const greeting=computed(()=>{const h=new Date().getHours();return h<11?t('welcome.morning'):h<14?t('welcome.noon'):h<18?t('welcome.afternoon'):t('welcome.evening')})
 /** 桌面头部：时间、日期和星期，对齐原版 Clock 的 24 小时制展示。 */
@@ -393,8 +387,7 @@ onMounted(()=>{applyTheme();loadAppearance();detectNetwork();load();clockTimer=w
 onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true);window.removeEventListener('message',onMicroMessage);microFrames.clear()})
 </script>
 <template>
-<ShareView v-if="shareToken" :token="shareToken" />
-<div v-else class="app-shell">
+<div class="app-shell">
 <main class="sun-home">
   <div v-if="publicMode" class="sun-home-inner">
     <header class="sun-header">
@@ -502,7 +495,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             <h2>{{g.title}}</h2>
             <div class="sun-group-tools">
               <button type="button" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)">＋</button>
-              <button type="button" :title="t('group.shareTitle')" :aria-label="t('group.share')" @click="shareTarget={scope:'group',targetId:g.id,title:g.title}">↗</button>
               <button type="button" :title="t('group.renameTitle')" :aria-label="t('group.renameTitle')" @click="renameGroup(g)">✎</button>
               <button type="button" :title="t('group.deleteTitle')" :aria-label="t('group.deleteTitle')" @click="delGroup(g)">×</button>
             </div>
@@ -652,7 +644,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 </div>
 </div>
 </div>
-<button role="menuitem" @click="shareTarget={scope:'card',targetId:contextMenu.card.id,title:contextMenu.card.title};closeContextMenu()">{{t('menu.shareCard')}}</button>
 </template>
 <button role="menuitem" @click="openEditCard(contextMenu.group.id,contextMenu.card);closeContextMenu()">{{t('menu.edit')}}</button>
 <button role="menuitem" class="danger" @click="delCard(contextMenu.card);closeContextMenu()">{{t('menu.delete')}}</button>
@@ -660,8 +651,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <div v-if="toast" class="toast" role="status">{{toast}}</div>
 <AdminPanel v-if="showAdmin" @close="showAdmin=false" @appearance-changed="loadAppearance" />
 <PasswordPanel v-if="showPassword" @close="showPassword=false" />
-<IconPicker v-if="iconPickerOpen" :model-value="cardIcon" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
-<ShareDialog v-if="shareTarget" :scope="shareTarget.scope" :target-id="shareTarget.targetId" :title="shareTarget.title" @close="shareTarget=null" />
+<IconPicker v-if="iconPickerOpen" :model-value="cardIcon" :site-url="cardAddresses.find(a => a.url.trim())?.url.trim() || ''" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
 <datalist id="scope-options"><option value="default"></option><option value="lan"></option><option value="wan"></option></datalist>
 <div v-if="showRules" class="modal-backdrop modal-top" @click.self="showRules=false">
 <form class="dialog dialog-wide" role="dialog" aria-modal="true" @submit.prevent="saveRules">

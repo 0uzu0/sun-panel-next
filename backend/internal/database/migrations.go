@@ -55,13 +55,13 @@ var schemaMigrations = []schemaMigration{
 	{6, "public_dashboard_cards", migratePublicCards},
 	{7, "trusted_micro_app_sources", migrateTrustedAppSources},
 	{8, "default_user_dashboard_permissions", migrateDefaultUserPermissions},
-	{9, "share_links", migrateShares},
 	{10, "icon_assets", migrateIcons},
 	{11, "dashboard_card_endpoints_and_note", migrateDashboardCardEndpoints},
 	{12, "appearance_settings", migrateAppearance},
 	{13, "micro_app_manifest_v2_and_data", migrateMicroAppPlatform},
 	{14, "card_addresses_and_network_rules", migrateNetworkCards},
 	{15, "widen_dashboard_card_icon", migrateWidenCardIcon},
+	{16, "remove_share_links", migrateRemoveShareLinks},
 }
 
 // Migrate applies ordered, application-owned schema versions. It deliberately

@@ -41,7 +41,18 @@ const ERROR_MESSAGES:Record<string,string>={
   docker_images_unavailable:'Docker 镜像列表加载失败',
   docker_container_not_found:'未找到 Docker 容器',
   network_rules_load_failed:'加载网络规则失败',
-  network_rules_save_failed:'保存网络规则失败'
+  network_rules_save_failed:'保存网络规则失败',
+  invalid_icon_fetch_request:'请输入要获取图标的网站地址',
+  invalid_icon_url:'请输入有效的网站地址（仅支持 http/https）',
+  icon_fetch_blocked:'该地址指向本机或保留地址，无法自动获取图标',
+  icon_fetch_timeout:'获取网站图标超时，请稍后重试',
+  icon_fetch_failed:'获取网站图标失败，请确认网站可访问',
+  icon_not_found:'未在网站上找到可用图标',
+  svg_not_allowed:'出于安全原因不接受 SVG 图标',
+  unsupported_icon_type:'仅支持 PNG、JPEG、WebP、GIF 或 ICO 图标',
+  icon_too_large:'图标不能超过 512 KB',
+  invalid_icon_upload:'图标上传失败',
+  icon_forbidden:'只能删除自己上传的图标'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
 function messageForCode(code:string,status:number):string{
@@ -197,8 +208,9 @@ export const trustedSourcesApi = {
 
 export interface IconAsset { id:number; hash:string; url:string; name:string; size:number; mime_type:string; created_at:string }
 export interface IconList { items:IconAsset[]; total:number; page:number; page_size:number }
+export interface IconUploaded { hash:string; url:string; name:string; size:number }
 export interface Appearance { site_title:string; wallpaper_type:'none'|'image'|'gradient'|string; wallpaper_url:string }
-/** 外观设置：匿名可读，供导航页与分享页应用壁纸。 */
+/** 外观设置：匿名可读，供工作台应用壁纸。 */
 export const appearanceApi = {
   get:()=>request<Appearance>('/public/settings')
 }
@@ -214,21 +226,12 @@ export const iconsApi = {
       const r=await fetch(API_BASE+'/uploads/icons',{method:'POST',credentials:'include',body:data,signal:controller.signal})
       const body=await readJson(r)
       if(!r.ok)throw errorFrom(r,body)
-      return (body as {data:IconAsset}).data
+      // 上传接口直接返回顶层 {hash,url,name,size}，没有 data 包装。
+      return body as IconUploaded
     }finally{window.clearTimeout(timer)}
   },
+  fetchSite:(url:string)=>request<IconUploaded>('/icons/fetch',json('POST',{url})),
   remove:(hashes:string[])=>request<{deleted:number}>('/icons',json('DELETE',{hashes}))
-}
-
-export interface ShareLink { id:number; token:string; url:string; scope:'group'|'card'; target_id:number; has_password:boolean; expires_at:string|null; created_at:string }
-export interface ShareCard { title:string; url:string; url_lan?:string; url_wan?:string; icon:string; size:string; kind?:string }
-export interface SharePayload { scope:string; group?:{title:string}; cards?:ShareCard[]; card?:ShareCard }
-/** 分享链接：创建/列表/删除 + 匿名读取（匿名读取带密码时走查询参数）。 */
-export const sharesApi = {
-  create:(scope:'group'|'card',targetId:number,password:string,expiresInHours:number)=>request<ShareLink>('/shares',json('POST',{scope,target_id:targetId,password,expires_in_hours:expiresInHours})),
-  list:()=>request<{items:ShareLink[]}>('/shares'),
-  remove:(id:number)=>request<void>('/shares/'+id,{method:'DELETE'}),
-  public:(token:string,password?:string)=>request<SharePayload>('/share/'+encodeURIComponent(token)+(password?'?password='+encodeURIComponent(password):''))
 }
 
 export interface ImportResult { groups_created:number; cards_created:number; skipped:number; truncated?:boolean }

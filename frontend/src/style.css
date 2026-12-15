@@ -1002,6 +1002,22 @@ body {
   cursor: pointer;
 }
 
+.danger-button {
+  display: block;
+  margin: 12px auto 0;
+  border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent);
+  border-radius: var(--radius-sm);
+  padding: 11px 16px;
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--danger);
+  cursor: pointer;
+}
+
+.danger-button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 /* AdminPanel.vue 中的 .admin-error/.admin-notice 是 scoped 样式，作用不到 PasswordPanel.vue 的提示文本，这里补一份全局定义。 */
 .admin-error {
   color: var(--danger);

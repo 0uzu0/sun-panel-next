@@ -22,8 +22,8 @@ func LoginRateLimit(limit int, window time.Duration) gin.HandlerFunc {
 	return ipRateLimit(limit, window, "login_rate_limited")
 }
 
-// PublicRateLimit bounds anonymous read traffic (public dashboard, share
-// links) from a single client IP. Like LoginRateLimit it is an in-process
+// PublicRateLimit bounds anonymous read traffic (public dashboard and
+// published settings) from a single client IP. Like LoginRateLimit it is an in-process
 // window, so it protects a single instance; a reverse proxy should add its own
 // limit for multi-replica deployments.
 func PublicRateLimit(limit int, window time.Duration) gin.HandlerFunc {

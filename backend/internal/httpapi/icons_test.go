@@ -25,9 +25,10 @@ import (
 // deliberately not used: the session and permission middleware are replaced by a
 // header driven user id so the handler behaviour itself is what gets covered.
 type iconTestEnv struct {
-	db     *gorm.DB
-	dir    string
-	engine *gin.Engine
+	db      *gorm.DB
+	dir     string
+	engine  *gin.Engine
+	handler *IconHandler
 }
 
 func iconTestDB(t *testing.T) *gorm.DB {
@@ -55,10 +56,11 @@ func newIconTestEnv(t *testing.T) *iconTestEnv {
 	handler := &IconHandler{DB: db, StorageDir: dir}
 	engine := gin.New()
 	engine.POST("/api/v1/uploads/icons", iconTestAuth(), handler.Upload)
+	engine.POST("/api/v1/icons/fetch", iconTestAuth(), handler.Fetch)
 	engine.GET("/api/v1/uploads/icons/:name", handler.Serve)
 	engine.GET("/api/v1/icons", iconTestAuth(), handler.List)
 	engine.DELETE("/api/v1/icons", iconTestAuth(), handler.Delete)
-	return &iconTestEnv{db: db, dir: dir, engine: engine}
+	return &iconTestEnv{db: db, dir: dir, engine: engine, handler: handler}
 }
 
 func iconTestAuth() gin.HandlerFunc {
