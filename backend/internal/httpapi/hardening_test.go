@@ -143,6 +143,13 @@ func TestWallpaperSettings(t *testing.T) {
 	if rec := put("/settings/wallpaper_url", `{"value":"aurora"}`); rec.Code != http.StatusOK {
 		t.Fatalf("gradient preset should be accepted, got %d %s", rec.Code, rec.Body.String())
 	}
+	if rec := put("/settings/site_title", `{"value":"  我的导航  "}`); rec.Code != http.StatusOK {
+		t.Fatalf("set site_title failed: %d %s", rec.Code, rec.Body.String())
+	}
+	tooLong := fmt.Sprintf(`{"value":"%s"}`, strings.Repeat("a", 41))
+	if rec := put("/settings/site_title", tooLong); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "invalid_setting_value") {
+		t.Fatalf("too long site_title must be rejected, got %d %s", rec.Code, rec.Body.String())
+	}
 
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/settings", nil))
@@ -157,6 +164,9 @@ func TestWallpaperSettings(t *testing.T) {
 	}
 	if out.Data["wallpaper_type"] != "image" || out.Data["wallpaper_url"] != "aurora" {
 		t.Fatalf("unexpected appearance settings: %+v", out.Data)
+	}
+	if out.Data["site_title"] != "我的导航" {
+		t.Fatalf("unexpected site title: %+v", out.Data)
 	}
 }
 

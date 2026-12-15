@@ -17,7 +17,7 @@ const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicD
 const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
 const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
 const microSettings=ref<Record<number,Record<string,any>>>({}),microSettingBusy=ref<number|null>(null)
-const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),searchText=ref('')
+const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),notesComposerOpen=ref(false),searchText=ref('')
 /** 与原版一致：搜索框默认使用 Google，可切换 Baidu/Bing，偏好保存在本机。 */
 const SEARCH_ENGINES=[
   {id:'google',name:'Google',short:'G',url:'https://www.google.com/search?q=%s'},
@@ -46,7 +46,9 @@ const iframePreview=ref<{url:string;title:string}|null>(null)
 const contextMenu=ref<{x:number;y:number;card:Card;group:Group}|null>(null)
 const toast=ref(''),iconPickerOpen=ref(false)
 const theme=ref<'dark'|'light'>(localStorage.getItem('sunpanel.theme')==='light'?'light':'dark')
-const wallpaper=ref<Appearance>({wallpaper_type:'none',wallpaper_url:''})
+const wallpaper=ref<Appearance>({site_title:'Sun-Panel',wallpaper_type:'none',wallpaper_url:''})
+/** 站点标题可在系统设置中自定义，未设置时保持原版默认值。 */
+const siteTitle=computed(()=>wallpaper.value.site_title?.trim()||'Sun-Panel')
 /** 内置渐变壁纸：颜色与后端 gradientWallpaperPresets 的键保持一致。 */
 const WALLPAPER_GRADIENTS:Record<string,string>={
   aurora:'radial-gradient(ellipse at 20% 0%, rgba(64,196,190,.22), transparent 55%), radial-gradient(ellipse at 80% 10%, rgba(138,92,255,.20), transparent 55%)',
@@ -83,7 +85,7 @@ function applyWallpaper(){
 }
 function applyTheme(){document.documentElement.dataset.theme=theme.value;localStorage.setItem('sunpanel.theme',theme.value);applyWallpaper()}
 function toggleTheme(){theme.value=theme.value==='light'?'dark':'light';applyTheme()}
-async function loadAppearance(){try{const data=await appearanceApi.get();if(!data)return;wallpaper.value={wallpaper_type:data.wallpaper_type||'none',wallpaper_url:data.wallpaper_url||''};applyWallpaper()}catch{/* 外观设置加载失败时保留默认背景 */}}
+async function loadAppearance(){try{const data=await appearanceApi.get();if(!data)return;wallpaper.value={site_title:data.site_title||'Sun-Panel',wallpaper_type:data.wallpaper_type||'none',wallpaper_url:data.wallpaper_url||''};document.title=siteTitle.value;applyWallpaper()}catch{/* 外观设置加载失败时保留默认背景 */}}
 const {lang,t,setLang}=useI18n()
 /** 日期/时间格式跟随界面语言；中文仍为 zh-CN，显示与之前完全一致。 */
 const locale=computed(()=>lang.value==='zh'?'zh-CN':'en-US')
@@ -243,7 +245,7 @@ function closeDialogs(){showGroup.value=false;showCard.value=false;loginMode.val
 async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board,rules]=await Promise.all([api.me(),api.dashboard(),networkRulesApi.list().catch(()=>[] as NetworkRule[])]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board;networkRules.value=rules;maybeLoadDocker();loadApps()}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
 async function loadApps(){const seq=++appsSeq;appsLoading.value=true;try{const [appList,microList,sourceList]=await Promise.all([api.apps(),microAppsApi.list(),trustedSourcesApi.list()]);if(seq!==appsSeq)return;apps.value=appList;microApps.value=microList;trustedSources.value=sourceList;const seeded:Record<number,Record<string,any>>={};for(const item of microList){if(item.installed)seeded[item.id]={...(item.settings_values||{})}}microSettings.value=seeded;if(appList.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(appList.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){if(seq===appsSeq)fail(e)}finally{if(seq===appsSeq)appsLoading.value=false}}
 async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){fail(e)}}
-async function addNote(){const title=noteTitle.value.trim(),content=noteContent.value.trim();if(!title||!content||notesBusy.value)return;notesBusy.value=true;try{await notesApi.create(title,content);noteTitle.value='';noteContent.value='';await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
+async function addNote(){const title=noteTitle.value.trim(),content=noteContent.value.trim();if(!title||!content||notesBusy.value)return;notesBusy.value=true;try{await notesApi.create(title,content);noteTitle.value='';noteContent.value='';notesComposerOpen.value=false;await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
 async function deleteNote(id:number){if(notesBusy.value)return;notesBusy.value=true;try{await notesApi.remove(id);await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
 async function loadSystemStatus(){if(systemBusy.value)return;systemBusy.value=true;systemStatusError.value='';try{systemStatus.value=await systemApi.status()}catch(e){systemStatusError.value=describeError(e)}finally{systemBusy.value=false}}
 function runSearch(){
@@ -397,7 +399,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
   <div v-if="publicMode" class="sun-home-inner">
     <header class="sun-header">
       <div class="sun-brandline">
-        <span class="sun-logo">Sun-Panel</span>
+        <span class="sun-logo">{{siteTitle}}</span>
         <span class="sun-logo-sep"></span>
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
@@ -430,7 +432,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
   <div v-else class="sun-home-inner">
     <header class="sun-header">
       <div class="sun-brandline">
-        <span class="sun-logo">Sun-Panel</span>
+        <span class="sun-logo">{{siteTitle}}</span>
         <span class="sun-logo-sep"></span>
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
@@ -440,8 +442,10 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
         <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch">×</button>
         <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')">⌕</button>
         <div v-if="engineMenu" class="sun-engine-menu" @click.stop>
-          <button v-for="engine in SEARCH_ENGINES" :key="engine.id" type="button" :class="{active:engine.id===searchEngine.id}" @click="selectEngine(engine)">{{engine.name}}</button>
-          <label><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"> {{t('apps.newWindow')}}</label>
+          <div class="sun-engine-list">
+            <button v-for="engine in SEARCH_ENGINES" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)">{{engine.short}}</button>
+          </div>
+          <label class="sun-engine-check"><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"><span>{{t('apps.newWindow')}}</span></label>
         </div>
       </form>
     </header>
@@ -472,6 +476,25 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           </article>
         </div>
         <p v-else-if="!systemBusy" class="sun-monitor-error">{{t('status.hint')}}</p>
+      </section>
+      <section v-if="notesAppEnabled" class="sun-notes">
+        <div class="sun-monitor-head">
+          <h2>{{t('apps.notesTitle')}}</h2>
+          <button type="button" @click="notesComposerOpen=!notesComposerOpen">{{notesComposerOpen?t('notes.cancel'):t('notes.add')}}</button>
+        </div>
+        <form v-if="notesComposerOpen" class="sun-note-form" @submit.prevent="addNote">
+          <input v-model="noteTitle" maxlength="120" required :placeholder="t('notes.titlePlaceholder')" :aria-label="t('notes.titlePlaceholder')">
+          <textarea v-model="noteContent" maxlength="4000" required :placeholder="t('notes.contentPlaceholder')" :aria-label="t('notes.contentPlaceholder')"></textarea>
+          <button type="submit" :disabled="notesBusy">{{notesBusy?t('notes.saving'):t('notes.save')}}</button>
+        </form>
+        <div v-if="notes.length" class="sun-notes-list">
+          <article v-for="note in notes" :key="note.id" class="sun-note">
+            <div class="sun-note-head"><strong>{{note.title}}</strong><button type="button" @click="deleteNote(note.id)" :disabled="notesBusy" :title="t('notes.delete')" :aria-label="t('notes.delete')">×</button></div>
+            <p>{{note.content}}</p>
+            <small>{{new Date(note.updated_at).toLocaleString(locale)}}</small>
+          </article>
+        </div>
+        <p v-else class="sun-notes-empty">{{t('notes.empty')}}</p>
       </section>
       <template v-if="dashboard">
         <section v-for="g in visibleGroups" :key="g.id" class="sun-group" draggable="true" @dragstart="draggedGroup=g.id" @dragover.prevent @drop.stop="onGroupDrop(g)" @dragend="draggedGroup=null">

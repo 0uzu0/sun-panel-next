@@ -98,6 +98,8 @@ const zh = {
   'notes.saving': '保存中…',
   'notes.save': '保存便签',
   'notes.delete': '删除便签',
+  'notes.add': '添加便签',
+  'notes.cancel': '取消',
   'notes.empty': '还没有便签，添加一条试试。',
   // 公开页
   'public.overline': 'PUBLIC WORKSPACE',
@@ -336,6 +338,8 @@ const en = {
   'notes.saving': 'Saving…',
   'notes.save': 'Save note',
   'notes.delete': 'Delete note',
+  'notes.add': 'Add note',
+  'notes.cancel': 'Cancel',
   'notes.empty': 'No notes yet — add one to try it out.',
   'public.overline': 'PUBLIC WORKSPACE',
   'public.title': 'Public navigation',

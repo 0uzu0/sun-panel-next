@@ -7,6 +7,7 @@ import (
 	"runtime"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/0uzu0/sun-panel-next/backend/internal/database"
 	"github.com/gin-gonic/gin"
@@ -172,18 +173,31 @@ type settingInput struct {
 	Value json.RawMessage `json:"value"`
 }
 
-// settingBoolKeys toggle features and are stored as the literal strings
-// "true"/"false".
-var settingBoolKeys = map[string]bool{
-	"public_access_enabled":      true,
-	"docker_integration_enabled": true,
-	"micro_app_upload_enabled":   true,
+const defaultSiteTitle = "Sun-Panel"
+
+type settingKind uint8
+
+const (
+	settingKindBool settingKind = iota
+	settingKindString
+)
+
+// settingDefinitions is the single registry for writable system settings.
+// Adding a setting only requires an entry here (plus its UI and validator).
+// A public setting with a defaultValue is exposed by PublicSettings.
+type settingDefinition struct {
+	kind         settingKind
+	public       bool
+	defaultValue string
 }
 
-// settingStringKeys are validated free-form appearance values.
-var settingStringKeys = map[string]bool{
-	"wallpaper_type": true,
-	"wallpaper_url":  true,
+var settingDefinitions = map[string]settingDefinition{
+	"public_access_enabled":      {kind: settingKindBool},
+	"docker_integration_enabled": {kind: settingKindBool},
+	"micro_app_upload_enabled":   {kind: settingKindBool},
+	"site_title":                 {kind: settingKindString, public: true, defaultValue: defaultSiteTitle},
+	"wallpaper_type":             {kind: settingKindString, public: true, defaultValue: "none"},
+	"wallpaper_url":              {kind: settingKindString, public: true, defaultValue: ""},
 }
 
 var gradientWallpaperPresets = map[string]bool{
@@ -197,7 +211,11 @@ var gradientWallpaperPresets = map[string]bool{
 // of a setting. It returns the error code to report, or "" when the value is
 // acceptable.
 func normalizeSettingValue(key string, raw json.RawMessage) (string, string) {
-	if settingBoolKeys[key] {
+	definition, ok := settingDefinitions[key]
+	if !ok {
+		return "", "setting_not_found"
+	}
+	if definition.kind == settingKindBool {
 		var value bool
 		if err := json.Unmarshal(raw, &value); err != nil {
 			return "", "invalid_request"
@@ -207,43 +225,52 @@ func normalizeSettingValue(key string, raw json.RawMessage) (string, string) {
 		}
 		return "false", ""
 	}
-	if settingStringKeys[key] {
-		var value string
-		if err := json.Unmarshal(raw, &value); err != nil {
-			return "", "invalid_request"
-		}
-		value = strings.TrimSpace(value)
-		switch key {
-		case "wallpaper_type":
-			if value != "" && value != "none" && value != "image" && value != "gradient" {
-				return "", "invalid_setting_value"
-			}
-			if value == "" {
-				value = "none"
-			}
-		case "wallpaper_url":
-			if len(value) > 2048 {
-				return "", "invalid_setting_value"
-			}
-			if value != "" {
-				lower := strings.ToLower(value)
-				isURL := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
-				if !isURL && !gradientWallpaperPresets[value] {
-					return "", "invalid_setting_value"
-				}
-			}
-		}
-		return value, ""
+	var value string
+	if err := json.Unmarshal(raw, &value); err != nil {
+		return "", "invalid_request"
 	}
-	return "", "setting_not_found"
+	value = strings.TrimSpace(value)
+	switch key {
+	case "site_title":
+		if utf8.RuneCountInString(value) > 40 {
+			return "", "invalid_setting_value"
+		}
+	case "wallpaper_type":
+		if value != "" && value != "none" && value != "image" && value != "gradient" {
+			return "", "invalid_setting_value"
+		}
+		if value == "" {
+			value = "none"
+		}
+	case "wallpaper_url":
+		if len(value) > 2048 {
+			return "", "invalid_setting_value"
+		}
+		if value != "" {
+			lower := strings.ToLower(value)
+			isURL := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+			if !isURL && !gradientWallpaperPresets[value] {
+				return "", "invalid_setting_value"
+			}
+		}
+	}
+	return value, ""
 }
 
 // PublicSettings exposes the non-sensitive appearance settings that any
 // visitor needs to render the page (including the anonymous public dashboard).
 func (h *AppHandler) PublicSettings(c *gin.Context) {
-	appearance := map[string]string{"wallpaper_type": "none", "wallpaper_url": ""}
+	appearance := map[string]string{}
+	keys := make([]string, 0, len(settingDefinitions))
+	for key, definition := range settingDefinitions {
+		if !definition.public {
+			continue
+		}
+		appearance[key] = definition.defaultValue
+		keys = append(keys, key)
+	}
 	var settings []database.SystemSetting
-	if err := h.DB.Where("`key` IN ?", []string{"wallpaper_type", "wallpaper_url"}).Find(&settings).Error; err != nil {
+	if err := h.DB.Where("`key` IN ?", keys).Find(&settings).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "settings_load_failed"})
 		return
 	}
@@ -257,7 +284,7 @@ func (h *AppHandler) PublicSettings(c *gin.Context) {
 
 func (h *AppHandler) UpdateSetting(c *gin.Context) {
 	key := c.Param("key")
-	if !settingBoolKeys[key] && !settingStringKeys[key] {
+	if _, ok := settingDefinitions[key]; !ok {
 		c.JSON(http.StatusNotFound, gin.H{"error": "setting_not_found"})
 		return
 	}
@@ -273,14 +300,16 @@ func (h *AppHandler) UpdateSetting(c *gin.Context) {
 	}
 	var setting database.SystemSetting
 	if err := h.DB.Where("`key` = ?", key).First(&setting).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			c.JSON(http.StatusNotFound, gin.H{"error": "setting_not_found"})
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "setting_update_failed"})
 			return
 		}
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "setting_update_failed"})
-		return
-	}
-	if err := h.DB.Model(&setting).Updates(map[string]any{"value": value, "updated_at": time.Now().UTC()}).Error; err != nil {
+		setting = database.SystemSetting{Key: key, Value: value}
+		if err := h.DB.Create(&setting).Error; err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "setting_update_failed"})
+			return
+		}
+	} else if err := h.DB.Model(&setting).Updates(map[string]any{"value": value, "updated_at": time.Now().UTC()}).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "setting_update_failed"})
 		return
 	}

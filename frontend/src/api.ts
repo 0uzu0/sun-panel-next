@@ -197,7 +197,7 @@ export const trustedSourcesApi = {
 
 export interface IconAsset { id:number; hash:string; url:string; name:string; size:number; mime_type:string; created_at:string }
 export interface IconList { items:IconAsset[]; total:number; page:number; page_size:number }
-export interface Appearance { wallpaper_type:'none'|'image'|'gradient'|string; wallpaper_url:string }
+export interface Appearance { site_title:string; wallpaper_type:'none'|'image'|'gradient'|string; wallpaper_url:string }
 /** 外观设置：匿名可读，供导航页与分享页应用壁纸。 */
 export const appearanceApi = {
   get:()=>request<Appearance>('/public/settings')

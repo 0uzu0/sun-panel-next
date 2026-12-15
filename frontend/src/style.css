@@ -1369,7 +1369,7 @@ body {
    ------------------------------------------------------------------------- */
 .sun-home {
   --home-overlay: rgba(8, 12, 20, 0.28);
-  --home-bg: radial-gradient(ellipse at 48% -10%, rgba(74, 111, 180, 0.2), transparent 48%), #0b1220;
+  --home-bg: linear-gradient(rgba(6, 10, 18, 0.22), rgba(6, 10, 18, 0.34)), url("/sun-panel-default-bg.webp") center / cover no-repeat fixed;
   position: relative;
   min-height: 100vh;
   color: #fff;
@@ -1417,23 +1417,30 @@ body {
 
 .sun-brandline {
   gap: 16px;
+  max-width: 100%;
   color: #fff;
   text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
 }
 
 .sun-logo {
+  min-width: 0;
+  overflow: hidden;
   font-size: 42px;
   font-weight: 800;
   letter-spacing: -0.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .sun-logo-sep {
+  flex: 0 0 auto;
   width: 1px;
   height: 30px;
   background: rgba(255, 255, 255, 0.35);
 }
 
 .sun-clock {
+  flex: 0 0 auto;
   flex-direction: column;
   align-items: flex-start;
   line-height: 1.15;
@@ -1520,36 +1527,63 @@ body {
   right: 0;
   z-index: 5;
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  flex-direction: column;
+  gap: 10px;
   padding: 10px;
-  border-radius: 14px;
-  background: rgba(30, 32, 38, 0.92);
+  border-radius: 12px;
+  background: rgba(48, 48, 48, 0.62);
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
   backdrop-filter: blur(10px);
 }
 
-.sun-engine-menu button {
+.sun-engine-list {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.sun-engine-menu .sun-engine-choice {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
   border: 0;
-  border-radius: 10px;
-  padding: 8px 12px;
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  border-radius: 12px;
+  background: #fff;
+  color: #1a1a1a;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1;
   cursor: pointer;
 }
 
-.sun-engine-menu button.active {
-  background: #fff;
-  color: #111;
+.sun-engine-menu .sun-engine-choice:hover {
+  background: #f1f3f5;
 }
 
-.sun-engine-menu label {
+.sun-engine-menu .sun-engine-choice.active {
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.9);
+}
+
+.sun-engine-check {
   display: flex;
   align-items: center;
-  gap: 6px;
-  width: 100%;
+  gap: 8px;
+  width: auto;
   color: #fff;
   font-size: 13px;
+  cursor: pointer;
+}
+
+.sun-engine-menu .sun-engine-check input[type="checkbox"] {
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  accent-color: #fff;
 }
 
 .sun-notice {
@@ -1621,6 +1655,128 @@ body {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 14px;
+}
+
+.sun-notes {
+  margin-top: 40px;
+  color: #fff;
+}
+
+.sun-note-form {
+  display: grid;
+  gap: 8px;
+  margin: 0 8px 16px;
+  padding: 16px;
+  border-radius: 16px;
+  background: rgba(42, 42, 42, 0.42);
+  backdrop-filter: blur(4px);
+}
+
+.sun-note-form input,
+.sun-note-form textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  border-radius: 10px;
+  background: rgba(20, 22, 28, 0.5);
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.sun-note-form textarea {
+  min-height: 88px;
+  resize: vertical;
+  line-height: 1.6;
+}
+
+.sun-note-form input::placeholder,
+.sun-note-form textarea::placeholder {
+  color: rgba(255, 255, 255, 0.55);
+}
+
+.sun-note-form input:focus-visible,
+.sun-note-form textarea:focus-visible {
+  border-color: rgba(255, 255, 255, 0.55);
+}
+
+.sun-note-form button {
+  justify-self: start;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #111;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sun-note-form button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.sun-notes-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.sun-note {
+  min-width: 0;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(42, 42, 42, 0.42);
+  backdrop-filter: blur(4px);
+}
+
+.sun-note-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.sun-note-head strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.sun-note-head button {
+  flex: 0 0 auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sun-note p {
+  margin: 8px 0;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sun-note small {
+  color: rgba(255, 255, 255, 0.45);
+  font-size: 11px;
+}
+
+.sun-notes-empty {
+  margin: 0 8px;
+  padding: 18px;
+  border-radius: 16px;
+  background: rgba(42, 42, 42, 0.42);
+  color: rgba(255, 255, 255, 0.7);
+  font-size: 13px;
 }
 
 .sun-metric {
