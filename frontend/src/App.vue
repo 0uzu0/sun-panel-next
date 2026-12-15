@@ -1,7 +1,8 @@
 
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,ref} from 'vue'
-import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,describeError,isAuthError,type TrustedSource,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp,type Appearance} from './api'
+import type {ComponentPublicInstance} from 'vue'
+import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,describeError,isAuthError,ApiError,type TrustedSource,type Dashboard,type Group,type Card,type CardInput,type AppEntry,type QuickNote,type MicroApp,type Appearance} from './api'
 import AdminPanel from './AdminPanel.vue'
 import PasswordPanel from './PasswordPanel.vue'
 import IconPicker from './components/IconPicker.vue'
@@ -15,6 +16,7 @@ const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:st
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
 const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
+const microSettings=ref<Record<number,Record<string,any>>>({}),microSettingBusy=ref<number|null>(null)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),searchText=ref('')
 const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
 let clockTimer:number|undefined,loadSeq=0,appsSeq=0
@@ -94,7 +96,7 @@ function iconSrc(icon:string):string{
 }
 function closeDialogs(){showGroup.value=false;showCard.value=false;loginMode.value=false}
 async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board]=await Promise.all([api.me(),api.dashboard()]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
-async function loadApps(){const seq=++appsSeq;appsLoading.value=true;try{const [appList,microList,sourceList]=await Promise.all([api.apps(),microAppsApi.list(),trustedSourcesApi.list()]);if(seq!==appsSeq)return;apps.value=appList;microApps.value=microList;trustedSources.value=sourceList;if(appList.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(appList.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){if(seq===appsSeq)fail(e)}finally{if(seq===appsSeq)appsLoading.value=false}}
+async function loadApps(){const seq=++appsSeq;appsLoading.value=true;try{const [appList,microList,sourceList]=await Promise.all([api.apps(),microAppsApi.list(),trustedSourcesApi.list()]);if(seq!==appsSeq)return;apps.value=appList;microApps.value=microList;trustedSources.value=sourceList;const seeded:Record<number,Record<string,any>>={};for(const item of microList){if(item.installed)seeded[item.id]={...(item.settings_values||{})}}microSettings.value=seeded;if(appList.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(appList.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){if(seq===appsSeq)fail(e)}finally{if(seq===appsSeq)appsLoading.value=false}}
 async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){fail(e)}}
 async function addNote(){const title=noteTitle.value.trim(),content=noteContent.value.trim();if(!title||!content||notesBusy.value)return;notesBusy.value=true;try{await notesApi.create(title,content);noteTitle.value='';noteContent.value='';await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
 async function deleteNote(id:number){if(notesBusy.value)return;notesBusy.value=true;try{await notesApi.remove(id);await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
@@ -107,6 +109,44 @@ async function toggleApp(item:AppEntry){if(busy.value)return;busy.value=true;try
 async function installMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.install(item.id);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function uninstallMicroApp(item:MicroApp){if(busy.value||!confirm(t('confirm.uninstallMicroApp',{name:item.name})))return;busy.value=true;try{await microAppsApi.uninstall(item.id);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function toggleMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.toggle(item.id,!item.installation_enabled);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
+const microFrames=new Map<number,HTMLIFrameElement>()
+function registerMicroFrame(id:number,el:Element|ComponentPublicInstance|null){if(el instanceof HTMLIFrameElement)microFrames.set(id,el);else microFrames.delete(id)}
+function microSettingValues(item:MicroApp):Record<string,any>{const existing=microSettings.value[item.id];if(existing)return existing;const seeded:Record<string,any>={...(item.settings_values||{})};for(const spec of item.settings||[]){if(!(spec.key in seeded))seeded[spec.key]=spec.default}microSettings.value[item.id]=seeded;return seeded}
+function postMicroInit(item:MicroApp){const frame=microFrames.get(item.id);frame?.contentWindow?.postMessage({source:'sun-panel-host',type:'init',app:{id:item.id,key:item.key,name:item.name,version:item.version,forms:item.forms||['widget'],settings:item.settings_values||{}}},'*')}
+function onMicroFrameLoad(item:MicroApp){postMicroInit(item)}
+/** 宿主页只响应自己渲染的 iframe；真正的权限检查在后端按清单权限执行。 */
+async function onMicroMessage(event:MessageEvent){
+  const data=event.data as {source?:string;type?:string;id?:unknown;method?:string;params?:Record<string,unknown>}|null
+  if(!data||data.source!=='sun-panel-app'||data.type!=='call'||!event.source)return
+  let appId:number|null=null
+  for(const [id,frame] of microFrames){if(frame.contentWindow===event.source){appId=id;break}}
+  if(appId===null)return
+  const target=event.source as Window,item=microApps.value.find(x=>x.id===appId)
+  const reply=(ok:boolean,result?:unknown,error?:string)=>{(target as Window).postMessage({source:'sun-panel-host',type:'result',id:data.id,ok,result,error},'*')}
+  if(!item||!item.installed||!item.installation_enabled){reply(false,undefined,'micro_app_not_available');return}
+  const params=data.params||{},method=String(data.method||'')
+  try{
+    if(method==='storage.list'){reply(true,await microAppsApi.data(appId));return}
+    if(method==='storage.get'){const rows=await microAppsApi.data(appId),key=String(params.key||'');reply(true,key in rows?rows[key]:null);return}
+    if(method==='storage.set'){await microAppsApi.setData(appId,String(params.key||''),params.value);reply(true,true);return}
+    if(method==='storage.remove'){try{await microAppsApi.removeData(appId,String(params.key||''))}catch(e){if(!(e instanceof ApiError&&e.code==='micro_app_data_not_found'))throw e}reply(true,true);return}
+    if(method==='settings.get'){const result=await microAppsApi.settings(appId);item.settings_values=result.values;microSettings.value[appId]={...result.values};reply(true,result.values);return}
+    if(method==='notes.list'){reply(true,await microAppsApi.platformNotes(appId));return}
+    if(method==='dashboard.get'){reply(true,await microAppsApi.platformDashboard(appId));return}
+    reply(false,undefined,'micro_app_unknown_method')
+  }catch(e){reply(false,undefined,e instanceof ApiError&&e.code?e.code:'micro_app_api_failed')}
+}
+async function saveMicroSettings(item:MicroApp){
+  if(microSettingBusy.value!==null)return
+  microSettingBusy.value=item.id
+  try{
+    const result=await microAppsApi.updateSettings(item.id,microSettingValues(item))
+    item.settings_values=result.values
+    microSettings.value[item.id]={...result.values}
+    postMicroInit(item)
+    showToast(t('micro.settingsSaved'))
+  }catch(e){fail(e)}finally{microSettingBusy.value=null}
+}
 
 async function login(){if(busy.value)return;busy.value=true;error.value='';try{await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
 async function bootstrap(){if(busy.value)return;busy.value=true;error.value='';try{await api.bootstrap(bootstrapToken.value,email.value,bootstrapName.value,password.value);await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;bootstrapToken.value='';password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
@@ -167,8 +207,8 @@ async function onCardDropIntoGroup(group:Group){
   }catch(e){fail(e);await reloadDashboard()}
 }
 async function onGroupDrop(targetGroup:Group){if(draggedGroup.value===null||draggedGroup.value===targetGroup.id||!dashboard.value)return;const groups=[...dashboard.value.groups];const from=groups.findIndex(x=>x.id===draggedGroup.value),to=groups.findIndex(x=>x.id===targetGroup.id);if(from<0||to<0)return;const [moved]=groups.splice(from,1);groups.splice(to,0,moved);dashboard.value.groups=groups;draggedGroup.value=null;try{await api.reorderGroups(groups.map(x=>x.id))}catch(e){fail(e);await reloadDashboard()}}
-onMounted(()=>{applyTheme();loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true)})
-onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true)})
+onMounted(()=>{applyTheme();loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true);window.addEventListener('message',onMicroMessage)})
+onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true);window.removeEventListener('message',onMicroMessage);microFrames.clear()})
 </script>
 <template>
 <ShareView v-if="shareToken" :token="shareToken" />
@@ -187,14 +227,14 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 </article>
 </div>
 <div v-if="trustedSources.length" class="trusted-sources"><p class="overline">{{t('apps.trustedOverline')}}</p><a v-for="source in trustedSources" :key="source.id" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">{{t('apps.trustedHint')}}</p></div>
-<div v-if="microApps.length" class="micro-app-grid"><article v-for="item in microApps" :key="item.id" class="app-tile"><div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div><h3>{{item.name}}</h3><p>{{item.description}}</p><div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button class="subtle-action" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div></article></div>
+<div v-if="microApps.length" class="micro-app-grid"><article v-for="item in microApps" :key="item.id" class="app-tile"><div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div><h3>{{item.name}}</h3><p>{{item.description}}</p><div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button class="subtle-action" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div><details v-if="item.installed&&item.settings?.length" class="micro-app-settings"><summary>{{t('micro.settings')}}</summary><label v-for="spec in item.settings" :key="spec.key"><span>{{spec.label}}</span><select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select><input v-else-if="spec.type==='boolean'" type="checkbox" v-model="microSettingValues(item)[spec.key]"><input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]"><input v-else type="text" v-model="microSettingValues(item)[spec.key]"></label><button class="primary-button" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button></details></article></div>
 <div v-if="apps.some(x=>x.app.key==='clock'&&x.installed&&x.enabled)" class="widget-grid">
 <article class="widget-card clock-widget"><p class="overline">{{t('apps.localTime')}}</p><div class="clock-time">{{now.toLocaleTimeString(locale,{hour12:false})}}</div><p>{{now.toLocaleDateString(locale,{year:'numeric',month:'long',day:'numeric',weekday:'long'})}}</p></article>
 </div>
 <div v-if="apps.some(x=>x.app.key==='search'&&x.installed&&x.enabled)" class="widget-card search-widget"><p class="overline">{{t('apps.webSearch')}}</p><form class="search-form" @submit.prevent="runSearch"><input v-model="searchText" :placeholder="t('apps.searchPlaceholder')"><button class="primary-button">{{t('apps.search')}}</button></form></div>
 <div v-if="apps.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled)" class="widget-card system-widget"><div class="widget-title"><div><p class="overline">{{t('apps.runtimeStatus')}}</p><h3>{{t('apps.systemTitle')}}</h3></div><button class="panel-close" :disabled="systemBusy" @click="loadSystemStatus">{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button></div><p v-if="systemStatusError" class="widget-muted">{{systemStatusError}}</p><div v-else-if="systemStatus" class="status-grid"><div><small>{{t('status.service')}}</small><b>{{systemStatus.status}}</b></div><div><small>{{t('status.uptime')}}</small><b>{{systemStatus.uptime}}</b></div><div><small>{{t('status.goVersion')}}</small><b>{{systemStatus.go_version}}</b></div><div><small>{{t('status.goroutines')}}</small><b>{{systemStatus.goroutines}}</b></div><div><small>{{t('status.memory')}}</small><b>{{(systemStatus.memory_alloc_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>{{t('status.memorySys')}}</small><b>{{(systemStatus.memory_sys_bytes/1024/1024).toFixed(1)}} MB</b></div></div><div v-if="systemStatus && systemStatus.host_metrics" class="status-grid host-status"><div><small>{{t('status.cpuLoad')}}</small><b>{{t('status.cores',{count:systemStatus.host_metrics.cpu_count})}} · {{systemStatus.host_metrics.load_average?.map(x=>x.toFixed(2)).join(' / ')||'—'}}</b></div><div><small>{{t('status.hostMemory')}}</small><b>{{(systemStatus.host_metrics.memory_available_bytes/1024/1024/1024).toFixed(1)}} / {{(systemStatus.host_metrics.memory_total_bytes/1024/1024/1024).toFixed(1)}} GB</b></div><div><small>{{t('status.disk')}}</small><b>{{(systemStatus.host_metrics.disk_available_bytes/1024/1024/1024).toFixed(1)}} / {{(systemStatus.host_metrics.disk_total_bytes/1024/1024/1024).toFixed(1)}} GB</b></div><div><small>{{t('status.kernelUptime')}}</small><b>{{t('status.hours',{count:Math.floor(systemStatus.host_metrics.uptime_seconds/3600)})}}</b></div><div><small>{{t('status.networkRx')}}</small><b>{{(systemStatus.host_metrics.network_rx_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>{{t('status.networkTx')}}</small><b>{{(systemStatus.host_metrics.network_tx_bytes/1024/1024).toFixed(1)}} MB</b></div></div><p class="widget-muted">{{t('status.hint')}}</p></div>
 <div v-if="apps.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled)" class="widget-card notes-widget"><div class="widget-title"><div><p class="overline">{{t('apps.notesOverline')}}</p><h3>{{t('apps.notesTitle')}}</h3></div><span class="widget-muted">{{t('apps.notesCount',{count:notes.length})}}</span></div><form class="note-form" @submit.prevent="addNote"><input v-model="noteTitle" maxlength="120" required :placeholder="t('notes.titlePlaceholder')"><textarea v-model="noteContent" maxlength="4000" required :placeholder="t('notes.contentPlaceholder')"></textarea><button class="primary-button" :disabled="notesBusy">{{notesBusy?t('notes.saving'):t('notes.save')}}</button></form><div v-if="notes.length" class="notes-list"><article v-for="note in notes" :key="note.id" class="note-item"><div><strong>{{note.title}}</strong><p>{{note.content}}</p><small>{{new Date(note.updated_at).toLocaleString(locale)}}</small></div><button @click="deleteNote(note.id)" :disabled="notesBusy" :title="t('notes.delete')" :aria-label="t('notes.delete')">×</button></article></div><p v-else class="widget-muted">{{t('notes.empty')}}</p></div>
-<div v-for="item in microApps.filter(x=>x.installed&&x.installation_enabled)" :key="'frame-'+item.id" class="widget-card micro-app-frame" :class="'size-'+(item.size||'1x1')"><div class="widget-title"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="widget-muted">{{item.author||t('apps.isolated')}}</span></div><iframe :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name"></iframe></div>
+<div v-for="item in microApps.filter(x=>x.installed&&x.installation_enabled)" :key="'frame-'+item.id" class="widget-card micro-app-frame" :class="'size-'+(item.size||'1x1')"><div class="widget-title"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="widget-muted">{{item.author||t('apps.isolated')}}</span></div><iframe :ref="el=>registerMicroFrame(item.id,el)" :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name" @load="onMicroFrameLoad(item)"></iframe></div>
 <p class="apps-footnote">{{t('apps.footnote')}}</p>
 </section>
 <div v-if="error" class="notice" role="alert">{{error}} <button v-if="!user" @click="loginMode=true">{{t('app.login')}}</button><button @click="load">{{t('app.retry')}}</button></div>

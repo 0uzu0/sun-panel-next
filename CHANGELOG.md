@@ -2,6 +2,18 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。版本号的唯一来源是仓库根目录的 [`VERSION`](VERSION)，发布标签为 `vX.Y.Z`。
 
+## [1.3.0] - 2026-12-15
+
+### 新增
+
+- **微应用清单 v2**：manifest 新增 `manifest_version`、`forms`（`widget`/`page`，默认 `widget`）、`sizes`（必须包含默认 `size`）、`settings`（每用户设置 schema：`{key,label,type,default,options}`，最多 12 项，按类型校验默认值），与 v1 清单严格区分；v1 清单声明 v2 字段会被拒收。
+- **微应用平台 API**：新增 `GET /api/v1/micro-apps/sdk.js`（iframe 内 `window.sunPanel` SDK，postMessage 桥接）、`GET/PUT/DELETE /api/v1/micro-apps/:id/data[/:key]`（`micro_app.storage` 权限，单值 ≤16 KB、每用户每应用最多 100 个 key）、`GET/PUT /api/v1/micro-apps/:id/settings`（按 schema 合并默认值）、`GET /api/v1/micro-apps/:id/platform/notes`（`notes.read`）与 `/platform/dashboard`（`dashboard.read`）。所有调用都要求微应用已安装且已启用，且只允许声明过的权限。
+- **微应用设置 UI**：工作台卡片为已安装微应用渲染设置表单（select/checkbox/number/text），保存后同步刷新 iframe。
+
+### 修复
+
+- 无。
+
 ## [1.2.0] - 2026-12-14
 
 ### 新增

@@ -115,12 +115,21 @@ export const systemApi = {
   status:()=>request<{service:string;status:string;uptime:string;go_version:string;goroutines:number;memory_alloc_bytes:number;memory_sys_bytes:number;host_metrics?:{cpu_count:number;load_average:number[];uptime_seconds:number;memory_total_bytes:number;memory_available_bytes:number;disk_total_bytes:number;disk_available_bytes:number;network_rx_bytes:number;network_tx_bytes:number};timestamp:string}>('/system/status')
 }
 
-export interface MicroApp {id:number;key:string;name:string;version:string;description:string;sha256:string;enabled:boolean;installed:boolean;installation_enabled:boolean;created_at:string;size?:string;entry?:string;icon?:string;author?:string;homepage?:string;permissions?:string[]}
+export interface MicroAppSettingSpec {key:string;label:string;type:'string'|'number'|'boolean'|'select';default?:unknown;options?:string[]}
+export interface MicroApp {id:number;key:string;name:string;version:string;description:string;sha256:string;enabled:boolean;installed:boolean;installation_enabled:boolean;created_at:string;size?:string;entry?:string;icon?:string;author?:string;homepage?:string;permissions?:string[];manifest_version?:number;forms?:string[];sizes?:string[];settings?:MicroAppSettingSpec[];settings_values?:Record<string,unknown>}
+export interface QuickNoteRow {id?:number;title:string;content:string;created_at?:string;updated_at?:string}
 export const microAppsApi = {
  list:()=>request<MicroApp[]>('/micro-apps'),
  install:(id:number)=>request('/micro-apps/'+id+'/install',json('POST',{})),
  uninstall:(id:number)=>request<void>('/micro-apps/'+id,{method:'DELETE'}),
- toggle:(id:number,enabled:boolean)=>request<void>('/micro-apps/'+id,json('PATCH',{enabled}))
+ toggle:(id:number,enabled:boolean)=>request<void>('/micro-apps/'+id,json('PATCH',{enabled})),
+ data:(id:number)=>request<Record<string,unknown>>('/micro-apps/'+id+'/data'),
+ setData:(id:number,key:string,value:unknown)=>request('/micro-apps/'+id+'/data/'+encodeURIComponent(key),json('PUT',{value})),
+ removeData:(id:number,key:string)=>request<void>('/micro-apps/'+id+'/data/'+encodeURIComponent(key),{method:'DELETE'}),
+ settings:(id:number)=>request<{schema:MicroAppSettingSpec[];values:Record<string,unknown>}>('/micro-apps/'+id+'/settings'),
+ updateSettings:(id:number,values:Record<string,unknown>)=>request<{values:Record<string,unknown>}>('/micro-apps/'+id+'/settings',json('PUT',{values})),
+ platformNotes:(id:number)=>request<QuickNoteRow[]>('/micro-apps/'+id+'/platform/notes'),
+ platformDashboard:(id:number)=>request<unknown>('/micro-apps/'+id+'/platform/dashboard')
 }
 export interface AdminUser {id:number;email:string;display_name:string;status:string;roles:string[];created_at:string}
 export interface AdminRole {id:number;code:string;name:string;description:string;permissions:string[]}

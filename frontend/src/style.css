@@ -1296,3 +1296,38 @@ body {
     font-size: 11px;
   }
 }
+
+.micro-app-settings {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border, rgba(128, 128, 128, 0.2));
+  display: grid;
+  gap: 8px;
+}
+
+.micro-app-settings summary {
+  cursor: pointer;
+  font-size: 12px;
+  opacity: 0.8;
+}
+
+.micro-app-settings label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.micro-app-settings input,
+.micro-app-settings select {
+  width: 100%;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--border, rgba(128, 128, 128, 0.25));
+  background: var(--surface, transparent);
+  color: inherit;
+}
+
+.micro-app-settings input[type="checkbox"] {
+  width: auto;
+  justify-self: start;
+}

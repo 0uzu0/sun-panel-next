@@ -113,6 +113,16 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.DELETE("/micro-apps/:id", RequirePermission(db, "dashboard.write"), microApps.Uninstall)
 	protected.PATCH("/micro-apps/:id", RequirePermission(db, "dashboard.write"), microApps.UpdateInstallation)
 	protected.GET("/micro-apps/:id/content/*filepath", RequirePermission(db, "dashboard.read"), microApps.ServeContent)
+	r.GET("/api/v1/micro-apps/sdk.js", microApps.SDK)
+	// Platform API (manifest v2): everything is scoped to the caller's own
+	// installation and the capability the package declared.
+	protected.GET("/micro-apps/:id/data", RequirePermission(db, "dashboard.read"), microApps.ListData)
+	protected.PUT("/micro-apps/:id/data/:key", RequirePermission(db, "dashboard.read"), microApps.SetData)
+	protected.DELETE("/micro-apps/:id/data/:key", RequirePermission(db, "dashboard.read"), microApps.DeleteData)
+	protected.GET("/micro-apps/:id/settings", RequirePermission(db, "dashboard.read"), microApps.Settings)
+	protected.PUT("/micro-apps/:id/settings", RequirePermission(db, "dashboard.read"), microApps.UpdateSettings)
+	protected.GET("/micro-apps/:id/platform/notes", RequirePermission(db, "dashboard.read"), microApps.PlatformNotes)
+	protected.GET("/micro-apps/:id/platform/dashboard", RequirePermission(db, "dashboard.read"), microApps.PlatformDashboard)
 	docker := &DockerHandler{DB: db, SocketPath: cfg.DockerSocketPath}
 	admin.GET("/docker/containers", docker.ListContainers)
 	admin.GET("/docker/containers/:id", docker.ContainerDetails)

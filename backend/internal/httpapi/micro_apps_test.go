@@ -106,7 +106,7 @@ func newMicroAppTestEnv(t *testing.T) *microAppTestEnv {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err = db.AutoMigrate(&database.MicroAppPackage{}, &database.MicroAppInstallation{}, &database.SystemSetting{}, &database.AuditEvent{}); err != nil {
+	if err = db.AutoMigrate(&database.MicroAppPackage{}, &database.MicroAppInstallation{}, &database.MicroAppData{}, &database.QuickNote{}, &database.Dashboard{}, &database.DashboardGroup{}, &database.DashboardCard{}, &database.SystemSetting{}, &database.AuditEvent{}); err != nil {
 		t.Fatal(err)
 	}
 	if err = db.Create(&database.SystemSetting{Key: "micro_app_upload_enabled", Value: "true"}).Error; err != nil {
@@ -119,6 +119,14 @@ func newMicroAppTestEnv(t *testing.T) *microAppTestEnv {
 	engine.POST("/api/v1/micro-apps", handler.Upload)
 	engine.GET("/api/v1/micro-apps", handler.List)
 	engine.GET("/api/v1/micro-apps/:id/content/*filepath", handler.ServeContent)
+	engine.GET("/api/v1/micro-apps/sdk.js", handler.SDK)
+	engine.GET("/api/v1/micro-apps/:id/data", handler.ListData)
+	engine.PUT("/api/v1/micro-apps/:id/data/:key", handler.SetData)
+	engine.DELETE("/api/v1/micro-apps/:id/data/:key", handler.DeleteData)
+	engine.GET("/api/v1/micro-apps/:id/settings", handler.Settings)
+	engine.PUT("/api/v1/micro-apps/:id/settings", handler.UpdateSettings)
+	engine.GET("/api/v1/micro-apps/:id/platform/notes", handler.PlatformNotes)
+	engine.GET("/api/v1/micro-apps/:id/platform/dashboard", handler.PlatformDashboard)
 	return &microAppTestEnv{db: db, dir: dir, engine: engine}
 }
 

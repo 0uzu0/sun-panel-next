@@ -121,10 +121,42 @@ Docker Socket 的访问权限通常等同于宿主机 root，因此后端在管�
 | `size` | 否 | 工作台卡片尺寸：`1x1`（默认）、`2x1`、`1x2`、`2x2`、`2x4`、`full` |
 | `icon` | 否 | ≤64 字符，可用 emoji 或文本 |
 | `author` / `homepage` | 否 | 作者 ≤120 字符；主页需为 http/https URL |
-| `permissions` | 否 | 能力声明白名单：`dashboard.read`、`notes.read`、`notes.write`、`micro_app.storage`，最多 8 项；目前仅作展示与审核提示，平台 API 仍不向微应用开放 |
+| `permissions` | 否 | 能力声明白名单：`dashboard.read`、`notes.read`、`notes.write`、`micro_app.storage`，最多 8 项。只有声明并通过宿主的微应用才能调用对应的平台 API（见下文「平台 API」） |
 | `min_platform_version` | 否 | 例如 `1.2.0`，高于当前平台版本时拒绝上传 |
+| `manifest_version` | 否 | 清单版本，缺省为 1；只有 `2` 可以声明下面四个 v2 字段，v1 清单声明它们会被拒绝 |
+| `forms` | 否（v2） | 呈现形态，取值 `widget`（工作台卡片，默认）/ `page`，最多 2 项且不可重复 |
+| `sizes` | 否（v2） | 可选尺寸列表（同 `size` 取值集合），必须包含默认 `size`，默认 `[size]` |
+| `settings` | 否（v2） | 每用户设置 schema，最多 12 项：`{key,label,type,default,options}`；`key` 为 `^[a-z][a-z0-9-]{0,39}$`，`type` 为 `string`/`number`/`boolean`/`select`，默认值必须与类型匹配（`select` 的默认值必须在 `options` 内），`select` 选项 1–20 个，`label` ≤80 字符 |
 
 允许的文件类型：HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传时会检查压缩包路径、符号链接、文件类型、文件数量与展开大小。包以随机目录存储，运行时通过 sandbox iframe 与严格 CSP 隔离，禁止任意 API 连接、表单提交和弹窗。仅上传可信代码包。
+
+### 平台 API（manifest v2）
+
+微应用运行在 `sandbox="allow-scripts"` 的 iframe 中（无同源权限），不能直接调用后端接口；宿主工作台页面在弹出的 `postMessage` 桥接上代为调用，并按「已安装 + 已启用 + manifest 声明的权限」逐次校验。在微应用页面引入 SDK：
+
+```html
+<script src="/api/v1/micro-apps/sdk.js"></script>
+<script>
+  sunPanel.onReady(async (app) => {
+    // app: {id, key, name, version, forms, settings}
+    await sunPanel.storage.set('theme', {mode: 'dark'})
+    console.log(await sunPanel.storage.list())
+    console.log(await sunPanel.settings.get())
+    // 需要声明对应权限：
+    // notes.read     -> sunPanel.notes.list()
+    // dashboard.read -> sunPanel.dashboard.get()
+  })
+</script>
+```
+
+| 平台方法 | 所需权限 | 后端接口 |
+| --- | --- | --- |
+| `settings.get` | 无需声明 | `GET /api/v1/micro-apps/:id/settings`（当前用户/当前微应用） |
+| `storage.list/get/set/remove` | `micro_app.storage` | `GET / PUT / DELETE /api/v1/micro-apps/:id/data[/:key]` |
+| `notes.list` | `notes.read` | `GET /api/v1/micro-apps/:id/platform/notes` |
+| `dashboard.get` | `dashboard.read` | `GET /api/v1/micro-apps/:id/platform/dashboard` |
+
+数据按（用户、微应用包、key）隔离，单值 ≤16 KB，每个用户每个微应用最多 100 个 key；设置值按 schema 校验并覆盖默认值。未安装或未启用时返回 403 `micro_app_not_installed`，权限未声明返回 403 `micro_app_permission_denied`。宿主页面同样为已安装微应用提供设置表单（`details` 折叠区），修改后即时刷新共享设置。
 
 管理员也可登记 HTTPS 可信发布页，来源目录只提供外部下载入口；平台不会自动抓取第三方 URL，以避免 SSRF。
 
@@ -217,7 +249,7 @@ docker compose logs --tail=200 sun-panel
 ## 已知限制
 
 - 不支持导入旧版 Sun-Panel 的数据库或配置，两者不能共用数据目录；V1 仅支持通过 JSON 导入导航数据。
-- 微应用仅支持静态包，没有后端运行时；`permissions` 是声明式能力清单，平台 API 尚未向微应用开放。
+- 微应用仅支持静态包，没有后端运行时；平台能力通过宿主 `postMessage` 桥接按声明权限开放（存储、自身设置、便签与工作台只读数据）。
 - 界面英文翻译覆盖工作台与分享页，管理面板仍为中文。
 - Docker 集成只覆盖带 `sunpanel.managed=true` 标签的容器与镜像，不提供网络、卷、Compose 项目管理。
 - 系统状态小组件是容器视角（`/proc`、容器根文件系统、容器网络累计流量）加 Go 进程指标，不等同于宿主机完整监控。

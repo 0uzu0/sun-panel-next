@@ -36,6 +36,12 @@ const (
 	microAppDefaultSize   = "1x1"
 	microAppDefaultEntry  = "index.html"
 	microAppPermissionMax = 8
+	microAppManifestV2Max = 2
+	microAppFormsMax      = 2
+	microAppSettingsMax   = 12
+	microAppSettingKeyLen = 40
+	microAppSettingLabel  = 80
+	microAppSettingOptMax = 20
 	microAppIconMax       = 64
 	microAppAuthorMax     = 120
 	microAppHomepageMax   = 500
@@ -63,6 +69,26 @@ var microAppPermissionWhitelist = map[string]struct{}{
 	"micro_app.storage": {},
 }
 
+// microAppForms is the closed set of host surfaces a v2 manifest can declare.
+// "widget" renders in the dashboard grid; "page" is the full-app surface.
+var microAppForms = map[string]struct{}{"widget": {}, "page": {}}
+
+// microAppSettingTypes is the closed set of setting types a v2 manifest may
+// declare for its per-user configuration schema.
+var microAppSettingTypes = map[string]struct{}{"string": {}, "number": {}, "boolean": {}, "select": {}}
+
+var microAppSettingKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+
+// microAppSettingSpec is one entry of the manifest v2 settings schema. Default
+// stays raw JSON so each declared type keeps its JSON representation.
+type microAppSettingSpec struct {
+	Key     string          `json:"key"`
+	Label   string          `json:"label"`
+	Type    string          `json:"type"`
+	Default json.RawMessage `json:"default,omitempty"`
+	Options []string        `json:"options,omitempty"`
+}
+
 type MicroAppHandler struct {
 	DB          *gorm.DB
 	StorageDir  string
@@ -81,46 +107,61 @@ type microAppManifest struct {
 	Permissions []string `json:"permissions"`
 	// MinPlatformVersion gates a package on the running platform release.
 	MinPlatformVersion string `json:"min_platform_version"`
+	// Manifest v2 (manifest_version: 2) declarative surface. A v1 manifest
+	// must leave these empty and keeps its historical behaviour.
+	ManifestVersion int                   `json:"manifest_version"`
+	Forms           []string              `json:"forms"`
+	Sizes           []string              `json:"sizes"`
+	Settings        []microAppSettingSpec `json:"settings"`
 }
 type microAppOutput struct {
-	ID                  uint      `json:"id"`
-	Key                 string    `json:"key"`
-	Name                string    `json:"name"`
-	Version             string    `json:"version"`
-	Description         string    `json:"description"`
-	SHA256              string    `json:"sha256"`
-	Enabled             bool      `json:"enabled"`
-	Installed           bool      `json:"installed"`
-	InstallationEnabled bool      `json:"installation_enabled"`
-	CreatedAt           time.Time `json:"created_at"`
-	Size                string    `json:"size"`
-	Entry               string    `json:"entry"`
-	Icon                string    `json:"icon"`
-	Author              string    `json:"author"`
-	Homepage            string    `json:"homepage"`
-	Permissions         []string  `json:"permissions"`
+	ID                  uint                  `json:"id"`
+	Key                 string                `json:"key"`
+	Name                string                `json:"name"`
+	Version             string                `json:"version"`
+	Description         string                `json:"description"`
+	SHA256              string                `json:"sha256"`
+	Enabled             bool                  `json:"enabled"`
+	Installed           bool                  `json:"installed"`
+	InstallationEnabled bool                  `json:"installation_enabled"`
+	CreatedAt           time.Time             `json:"created_at"`
+	Size                string                `json:"size"`
+	Entry               string                `json:"entry"`
+	Icon                string                `json:"icon"`
+	Author              string                `json:"author"`
+	Homepage            string                `json:"homepage"`
+	Permissions         []string              `json:"permissions"`
+	ManifestVersion     int                   `json:"manifest_version"`
+	Forms               []string              `json:"forms"`
+	Sizes               []string              `json:"sizes"`
+	Settings            []microAppSettingSpec `json:"settings"`
+	SettingsValues      map[string]json.RawMessage `json:"settings_values,omitempty"`
 }
 
 // microAppPackageOutput is the admin-facing row view: the stored package with
 // the permission list decoded back into an array. StoragePath stays json:"-" on
 // the model and is never copied here.
 type microAppPackageOutput struct {
-	ID          uint      `json:"id"`
-	Key         string    `json:"key"`
-	Name        string    `json:"name"`
-	Version     string    `json:"version"`
-	Description string    `json:"description"`
-	SHA256      string    `json:"sha256"`
-	Enabled     bool      `json:"enabled"`
-	UploadedBy  uint      `json:"uploaded_by"`
-	CreatedAt   time.Time `json:"created_at"`
-	UpdatedAt   time.Time `json:"updated_at"`
-	Size        string    `json:"size"`
-	Entry       string    `json:"entry"`
-	Icon        string    `json:"icon"`
-	Author      string    `json:"author"`
-	Homepage    string    `json:"homepage"`
-	Permissions []string  `json:"permissions"`
+	ID              uint                  `json:"id"`
+	Key             string                `json:"key"`
+	Name            string                `json:"name"`
+	Version         string                `json:"version"`
+	Description     string                `json:"description"`
+	SHA256          string                `json:"sha256"`
+	Enabled         bool                  `json:"enabled"`
+	UploadedBy      uint                  `json:"uploaded_by"`
+	CreatedAt       time.Time             `json:"created_at"`
+	UpdatedAt       time.Time             `json:"updated_at"`
+	Size            string                `json:"size"`
+	Entry           string                `json:"entry"`
+	Icon            string                `json:"icon"`
+	Author          string                `json:"author"`
+	Homepage        string                `json:"homepage"`
+	Permissions     []string              `json:"permissions"`
+	ManifestVersion int                   `json:"manifest_version"`
+	Forms           []string              `json:"forms"`
+	Sizes           []string              `json:"sizes"`
+	Settings        []microAppSettingSpec `json:"settings"`
 }
 
 // decodeMicroAppPermissions turns the stored JSON array string into a slice. A
@@ -137,13 +178,228 @@ func decodeMicroAppPermissions(raw string) []string {
 	return permissions
 }
 func newMicroAppPackageOutput(pkg database.MicroAppPackage) microAppPackageOutput {
+	manifestVersion := pkg.ManifestVersion
+	if manifestVersion < 1 {
+		manifestVersion = 1
+	}
 	return microAppPackageOutput{
 		ID: pkg.ID, Key: pkg.Key, Name: pkg.Name, Version: pkg.Version, Description: pkg.Description,
 		SHA256: pkg.SHA256, Enabled: pkg.Enabled, UploadedBy: pkg.UploadedBy,
 		CreatedAt: pkg.CreatedAt, UpdatedAt: pkg.UpdatedAt,
 		Size: pkg.Size, Entry: pkg.Entry, Icon: pkg.Icon, Author: pkg.Author,
 		Homepage: pkg.Homepage, Permissions: decodeMicroAppPermissions(pkg.Permissions),
+		ManifestVersion: manifestVersion,
+		Forms:           decodeMicroAppStringList(pkg.Forms, []string{"widget"}),
+		Sizes:           decodeMicroAppStringList(pkg.Sizes, []string{pkg.Size}),
+		Settings:        decodeMicroAppSettings(pkg.Settings),
 	}
+}
+
+// decodeMicroAppStringList turns a stored JSON string array back into a slice,
+// falling back to the legacy v1 defaults when the column is empty or malformed.
+func decodeMicroAppStringList(raw string, fallback []string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return fallback
+	}
+	var values []string
+	if err := json.Unmarshal([]byte(raw), &values); err != nil || len(values) == 0 {
+		return fallback
+	}
+	return values
+}
+
+func decodeMicroAppSettings(raw string) []microAppSettingSpec {
+	if strings.TrimSpace(raw) == "" {
+		return []microAppSettingSpec{}
+	}
+	var settings []microAppSettingSpec
+	if err := json.Unmarshal([]byte(raw), &settings); err != nil || settings == nil {
+		return []microAppSettingSpec{}
+	}
+	return settings
+}
+
+// normalizeMicroAppForms applies the v2 form defaults and validates the closed
+// set of host surfaces.
+func normalizeMicroAppForms(forms []string) ([]string, bool) {
+	if len(forms) == 0 {
+		return []string{"widget"}, true
+	}
+	if len(forms) > microAppFormsMax {
+		return nil, false
+	}
+	out := make([]string, 0, len(forms))
+	seen := make(map[string]struct{}, len(forms))
+	for _, form := range forms {
+		name := strings.TrimSpace(form)
+		if _, ok := microAppForms[name]; !ok {
+			return nil, false
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	return out, true
+}
+
+// normalizeMicroAppSizes validates the v2 footprint list. The manifest default
+// size is always part of the list so a v1-style consumer still has a size.
+func normalizeMicroAppSizes(sizes []string, primary string) ([]string, bool) {
+	if len(sizes) == 0 {
+		return []string{primary}, true
+	}
+	if len(sizes) > len(microAppSizes) {
+		return nil, false
+	}
+	out := make([]string, 0, len(sizes))
+	seen := make(map[string]struct{}, len(sizes))
+	for _, size := range sizes {
+		name := strings.TrimSpace(size)
+		if _, ok := microAppSizes[name]; !ok {
+			return nil, false
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	if _, ok := seen[primary]; !ok {
+		return nil, false
+	}
+	return out, true
+}
+
+// normalizeMicroAppSettings validates the declarative settings schema: unique
+// keys, closed value types, and a default matching the declared type (or one
+// the author could have meant: "" / 0 / false / first option).
+func normalizeMicroAppSettings(settings []microAppSettingSpec) ([]microAppSettingSpec, bool) {
+	if len(settings) == 0 {
+		return []microAppSettingSpec{}, true
+	}
+	if len(settings) > microAppSettingsMax {
+		return nil, false
+	}
+	out := make([]microAppSettingSpec, 0, len(settings))
+	seen := make(map[string]struct{}, len(settings))
+	for _, raw := range settings {
+		key := strings.TrimSpace(raw.Key)
+		if !microAppSettingKeyPattern.MatchString(key) {
+			return nil, false
+		}
+		if _, dup := seen[key]; dup {
+			return nil, false
+		}
+		seen[key] = struct{}{}
+		label := strings.TrimSpace(raw.Label)
+		if label == "" {
+			label = key
+		}
+		if len([]rune(label)) > microAppSettingLabel {
+			return nil, false
+		}
+		kind := strings.TrimSpace(raw.Type)
+		if _, ok := microAppSettingTypes[kind]; !ok {
+			return nil, false
+		}
+		spec := microAppSettingSpec{Key: key, Label: label, Type: kind}
+		value := bytes.TrimSpace(raw.Default)
+		if len(value) > 0 && string(value) == "null" {
+			return nil, false
+		}
+		switch kind {
+		case "string":
+			var text string
+			if len(value) == 0 {
+				value = json.RawMessage(`""`)
+			} else if err := json.Unmarshal(value, &text); err != nil || len([]rune(text)) > 200 {
+				return nil, false
+			}
+		case "number":
+			var number float64
+			if len(value) == 0 {
+				value = json.RawMessage(`0`)
+			} else if err := json.Unmarshal(value, &number); err != nil {
+				return nil, false
+			}
+		case "boolean":
+			var flag bool
+			if len(value) == 0 {
+				value = json.RawMessage(`false`)
+			} else if err := json.Unmarshal(value, &flag); err != nil {
+				return nil, false
+			}
+		case "select":
+			if len(raw.Options) == 0 || len(raw.Options) > microAppSettingOptMax {
+				return nil, false
+			}
+			options := make([]string, 0, len(raw.Options))
+			seenOptions := make(map[string]struct{}, len(raw.Options))
+			for _, option := range raw.Options {
+				text := strings.TrimSpace(option)
+				if text == "" || len([]rune(text)) > 120 {
+					return nil, false
+				}
+				if _, dup := seenOptions[text]; dup {
+					continue
+				}
+				seenOptions[text] = struct{}{}
+				options = append(options, text)
+			}
+			spec.Options = options
+			var text string
+			if len(value) == 0 {
+				encoded, err := json.Marshal(options[0])
+				if err != nil {
+					return nil, false
+				}
+				value = encoded
+			} else if err := json.Unmarshal(value, &text); err != nil {
+				return nil, false
+			}
+			if _, ok := seenOptions[text]; !ok {
+				return nil, false
+			}
+		}
+		spec.Default = value
+		out = append(out, spec)
+	}
+	return out, true
+}
+
+// normalizeMicroAppSurface applies the manifest version rules. v1 manifests
+// must not declare the v2 fields and receive the historical defaults; v2
+// manifests get their declarative surface validated.
+func normalizeMicroAppSurface(manifest *microAppManifest) bool {
+	switch manifest.ManifestVersion {
+	case 0, 1:
+		if len(manifest.Forms) > 0 || len(manifest.Sizes) > 0 || len(manifest.Settings) > 0 {
+			return false
+		}
+		manifest.ManifestVersion = 1
+		manifest.Forms = []string{"widget"}
+		manifest.Sizes = []string{manifest.Size}
+		manifest.Settings = []microAppSettingSpec{}
+	case microAppManifestV2Max:
+		forms, ok := normalizeMicroAppForms(manifest.Forms)
+		if !ok {
+			return false
+		}
+		sizes, ok := normalizeMicroAppSizes(manifest.Sizes, manifest.Size)
+		if !ok {
+			return false
+		}
+		settings, ok := normalizeMicroAppSettings(manifest.Settings)
+		if !ok {
+			return false
+		}
+		manifest.Forms, manifest.Sizes, manifest.Settings = forms, sizes, settings
+	default:
+		return false
+	}
+	return true
 }
 
 // microAppVersion is a parsed x.y.z triple; missing segments are zero.
@@ -272,6 +528,9 @@ func normalizeMicroAppManifest(manifest microAppManifest, entryExists func(strin
 		return manifest, microAppErrorManifest
 	}
 	manifest.Permissions = permissions
+	if !normalizeMicroAppSurface(&manifest) {
+		return manifest, microAppErrorManifest
+	}
 	if manifest.MinPlatformVersion != "" {
 		required, ok := parseMicroAppVersion(manifest.MinPlatformVersion)
 		if !ok {
@@ -312,12 +571,18 @@ func (h *MicroAppHandler) List(c *gin.Context) {
 	for _, pkg := range packages {
 		var installation database.MicroAppInstallation
 		err := h.DB.Where("user_id = ? AND package_id = ?", c.GetUint("user_id"), pkg.ID).First(&installation).Error
-		out = append(out, microAppOutput{
+		item := microAppOutput{
 			ID: pkg.ID, Key: pkg.Key, Name: pkg.Name, Version: pkg.Version, Description: pkg.Description,
 			SHA256: pkg.SHA256, Enabled: pkg.Enabled, Installed: err == nil, InstallationEnabled: err == nil && installation.Enabled,
 			CreatedAt: pkg.CreatedAt, Size: pkg.Size, Entry: pkg.Entry, Icon: pkg.Icon, Author: pkg.Author,
 			Homepage: pkg.Homepage, Permissions: decodeMicroAppPermissions(pkg.Permissions),
-		})
+			ManifestVersion: pkg.ManifestVersion, Forms: decodeMicroAppStringList(pkg.Forms, []string{"widget"}),
+			Sizes: decodeMicroAppStringList(pkg.Sizes, []string{pkg.Size}), Settings: decodeMicroAppSettings(pkg.Settings),
+		}
+		if err == nil {
+			item.SettingsValues = microAppMergedSettings(pkg, installation)
+		}
+		out = append(out, item)
 	}
 	c.JSON(http.StatusOK, gin.H{"data": out})
 }
@@ -437,6 +702,21 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": microAppErrorManifest})
 		return
 	}
+	formsJSON, err := json.Marshal(manifest.Forms)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": microAppErrorManifest})
+		return
+	}
+	sizesJSON, err := json.Marshal(manifest.Sizes)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": microAppErrorManifest})
+		return
+	}
+	settingsJSON, err := json.Marshal(manifest.Settings)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": microAppErrorManifest})
+		return
+	}
 	var existing int64
 	if err := h.DB.Model(&database.MicroAppPackage{}).Where("`key` = ? AND version = ?", manifest.Key, manifest.Version).Count(&existing).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "micro_app_check_failed"})
@@ -464,6 +744,8 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		Key: manifest.Key, Name: manifest.Name, Version: manifest.Version, Description: manifest.Description,
 		Size: manifest.Size, Entry: manifest.Entry, Icon: manifest.Icon, Author: manifest.Author,
 		Homepage: manifest.Homepage, Permissions: string(permissions),
+		ManifestVersion: manifest.ManifestVersion, Forms: string(formsJSON),
+		Sizes: string(sizesJSON), Settings: string(settingsJSON),
 		StoragePath: target, SHA256: hash, Enabled: true, UploadedBy: c.GetUint("user_id"),
 	}
 	if err := h.DB.Create(&pkg).Error; err != nil {
@@ -471,7 +753,9 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusConflict, gin.H{"error": "micro_app_save_failed"})
 		return
 	}
-	if !auditOK(c, h.DB, "micro_app.upload", manifest.Key+"@"+manifest.Version) { return }
+	if !auditOK(c, h.DB, "micro_app.upload", manifest.Key+"@"+manifest.Version) {
+		return
+	}
 	c.JSON(http.StatusCreated, gin.H{"data": newMicroAppPackageOutput(pkg)})
 }
 func (h *MicroAppHandler) extractPackage(file multipart.File, header *multipart.FileHeader) (microAppManifest, string, string, error) {
@@ -600,7 +884,9 @@ func (h *MicroAppHandler) Delete(c *gin.Context) {
 		return
 	}
 	_ = os.RemoveAll(pkg.StoragePath)
-	if !auditOK(c, h.DB, "micro_app.delete", pkg.Key+"@"+pkg.Version) { return }
+	if !auditOK(c, h.DB, "micro_app.delete", pkg.Key+"@"+pkg.Version) {
+		return
+	}
 	c.Status(http.StatusNoContent)
 }
 func (h *MicroAppHandler) ServeContent(c *gin.Context) {
@@ -706,6 +992,8 @@ func (h *MicroAppHandler) UpdatePackage(c *gin.Context) {
 	if *input.Enabled {
 		state = "enabled"
 	}
-	if !auditOK(c, h.DB, "micro_app.status.update", strconv.FormatUint(uint64(id), 10)+":"+state) { return }
+	if !auditOK(c, h.DB, "micro_app.status.update", strconv.FormatUint(uint64(id), 10)+":"+state) {
+		return
+	}
 	c.Status(http.StatusNoContent)
 }
