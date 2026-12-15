@@ -1363,7 +1363,804 @@ body {
 .docker-actions button { padding: 3px 8px; font-size: 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-input); color: var(--text); cursor: pointer; }
 .embed-frame { width: 100%; height: 70vh; margin-top: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: #fff; }
 .docker-card { border-style: dashed; }
+
+/* -------------------------------------------------------------------------
+   原版式首页：全屏壁纸 + 图标墙 + 系统应用窗口
+   ------------------------------------------------------------------------- */
+.sun-home {
+  --home-overlay: rgba(8, 12, 20, 0.28);
+  --home-bg: radial-gradient(ellipse at 48% -10%, rgba(74, 111, 180, 0.2), transparent 48%), #0b1220;
+  position: relative;
+  min-height: 100vh;
+  color: #fff;
+  background: var(--home-bg);
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+  overflow: hidden;
+}
+
+.sun-home .sun-home-inner {
+  color: #fff;
+}
+
+.sun-home::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  background: var(--home-overlay);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sun-home-inner {
+  position: relative;
+  z-index: 1;
+  width: min(1200px, calc(100% - 48px));
+  margin: 0 auto;
+  padding: 28px 0 96px;
+}
+
+.sun-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 22px;
+  padding-top: 20px;
+}
+
+.sun-brandline,
+.sun-clock {
+  display: flex;
+  align-items: center;
+}
+
+.sun-brandline {
+  gap: 16px;
+  color: #fff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+.sun-logo {
+  font-size: 42px;
+  font-weight: 800;
+  letter-spacing: -0.5px;
+}
+
+.sun-logo-sep {
+  width: 1px;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.35);
+}
+
+.sun-clock {
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 1.15;
+}
+
+.sun-clock strong {
+  font-size: 38px;
+  font-weight: 600;
+  letter-spacing: 1px;
+}
+
+.sun-clock span {
+  margin-top: 4px;
+  font-size: 13px;
+  opacity: 0.85;
+}
+
+.sun-search {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: min(560px, 100%);
+  padding: 2px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 16px;
+  background: rgba(42, 42, 42, 0.42);
+  backdrop-filter: blur(4px);
+  transition: box-shadow 0.3s, background 0.3s;
+}
+
+.sun-search:focus-within {
+  background: rgba(40, 40, 40, 0.55);
+  box-shadow: 0 0 30px -5px rgba(0, 0, 0, 0.5);
+}
+
+.sun-engine {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.9);
+  color: #222;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.sun-search input {
+  flex: 1;
+  min-width: 0;
+  height: 38px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 15px;
+}
+
+.sun-search input::placeholder {
+  color: rgba(255, 255, 255, 0.65);
+}
+
+.sun-search-icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: #fff;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.sun-engine-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  right: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 14px;
+  background: rgba(30, 32, 38, 0.92);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(10px);
+}
+
+.sun-engine-menu button {
+  border: 0;
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #fff;
+  cursor: pointer;
+}
+
+.sun-engine-menu button.active {
+  background: #fff;
+  color: #111;
+}
+
+.sun-engine-menu label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  color: #fff;
+  font-size: 13px;
+}
+
+.sun-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  max-width: 720px;
+  margin: 24px auto;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: rgba(120, 30, 30, 0.62);
+  color: #fff;
+  font-size: 13px;
+}
+
+.sun-notice button,
+.sun-group-tools button,
+.sun-card-actions button {
+  cursor: pointer;
+}
+
+.sun-notice button {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  border-radius: 999px;
+  padding: 4px 12px;
+  background: transparent;
+  color: #fff;
+}
+
+.sun-monitor {
+  margin-top: 40px;
+  color: #fff;
+}
+
+.sun-monitor-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 8px 16px;
+}
+
+.sun-monitor-head h2,
+.sun-group-head h2 {
+  font-size: 20px;
+  font-weight: 800;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.45);
+}
+
+.sun-monitor-head button {
+  border: 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.82);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.sun-monitor-error {
+  margin: 0 8px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: rgba(42, 42, 42, 0.42);
+  color: rgba(255, 255, 255, 0.8);
+  font-size: 13px;
+}
+
+.sun-monitor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+}
+
+.sun-metric {
+  padding: 16px 18px;
+  border-radius: 16px;
+  background: rgba(42, 42, 42, 0.42);
+  backdrop-filter: blur(4px);
+}
+
+.sun-metric > div:first-child {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 14px;
+}
+
+.sun-metric b {
+  font-size: 22px;
+}
+
+.sun-bar {
+  height: 5px;
+  margin: 12px 0 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+}
+
+.sun-bar span {
+  display: block;
+  min-width: 2px;
+  height: 100%;
+  border-radius: inherit;
+  background: #fff;
+  transition: width 0.4s ease;
+}
+
+.sun-metric small {
+  color: rgba(255, 255, 255, 0.65);
+  font-size: 12px;
+}
+
+.sun-group {
+  margin-top: 46px;
+}
+
+.sun-group-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 8px 18px;
+}
+
+.sun-group-tools {
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.sun-group:hover .sun-group-tools,
+.sun-group:focus-within .sun-group-tools {
+  opacity: 1;
+}
+
+.sun-group-tools button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.14);
+  color: #fff;
+  font-size: 13px;
+}
+
+.sun-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(82px, 1fr));
+  gap: 16px 18px;
+  align-items: start;
+}
+
+.sun-card-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  width: 82px;
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+}
+
+.sun-card-shell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 70px;
+  height: 70px;
+  border-radius: 18px;
+  background: rgba(42, 42, 42, 0.42);
+  backdrop-filter: blur(2px);
+  transition: box-shadow 0.2s, transform 0.2s, background 0.2s;
+}
+
+.sun-card-item:hover .sun-card-shell,
+.sun-card-item:focus-visible .sun-card-shell {
+  background: rgba(50, 50, 50, 0.55);
+  box-shadow: 0 0 24px 4px rgba(0, 0, 0, 0.35);
+  transform: translateY(-2px);
+}
+
+.sun-card-icon {
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.sun-card-icon img {
+  display: block;
+  width: 40px;
+  height: 40px;
+  object-fit: contain;
+}
+
+.sun-card-label {
+  max-width: 82px;
+  overflow: hidden;
+  color: #fff;
+  font-size: 13px;
+  line-height: 1.25;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.65);
+}
+
+.sun-card-actions {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  display: flex;
+  gap: 2px;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.sun-card-item:hover .sun-card-actions,
+.sun-card-item:focus-within .sun-card-actions {
+  opacity: 1;
+}
+
+.sun-card-actions button {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(10, 14, 22, 0.82);
+  color: #fff;
+  font-size: 11px;
+}
+
+.sun-add-card {
+  width: 70px;
+  height: 70px;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  border-radius: 18px;
+  background: rgba(42, 42, 42, 0.25);
+  color: #fff;
+  font-size: 24px;
+  cursor: pointer;
+}
+
+.sun-add-group {
+  display: block;
+  margin: 36px auto 0;
+  padding: 9px 20px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 999px;
+  background: rgba(42, 42, 42, 0.38);
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+  backdrop-filter: blur(4px);
+}
+
+.sun-empty {
+  padding: 54px 16px;
+  color: rgba(255, 255, 255, 0.86);
+  text-align: center;
+}
+
+.sun-empty h2 {
+  margin: 0 0 8px;
+  font-size: 22px;
+}
+
+.sun-empty p {
+  margin: 0 0 18px;
+}
+
+.sun-action {
+  margin: 4px 6px;
+  padding: 9px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #fff;
+  color: #111;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.sun-action-ghost {
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  background: transparent;
+  color: #fff;
+}
+
+.sun-floating {
+  position: fixed;
+  right: 26px;
+  bottom: 26px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.sun-fab {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(42, 42, 42, 0.42);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  color: #fff;
+  font-size: 17px;
+  cursor: pointer;
+  backdrop-filter: blur(8px);
+}
+
+.sun-fab:hover {
+  background: rgba(60, 60, 60, 0.75);
+}
+
+.sun-fab-pill {
+  position: relative;
+  font-size: 16px;
+}
+
+.sun-fab-dot {
+  position: absolute;
+  right: 5px;
+  bottom: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #8ee2b0;
+  box-shadow: 0 0 0 2px rgba(30, 30, 30, 0.55);
+}
+
+.sun-fab-dot.mode-lan {
+  background: #7fb2ff;
+}
+
+.sun-fab-dot.mode-wan {
+  background: #ffcf7a;
+}
+
+.sun-apps-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(3, 7, 14, 0.62);
+  backdrop-filter: blur(6px);
+}
+
+.sun-apps-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(940px, 100%);
+  height: min(700px, 90vh);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 22px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-lg);
+  color: var(--text);
+}
+
+.sun-apps-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 26px 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.sun-apps-top h2 {
+  margin: 4px 0 6px;
+  font-size: 22px;
+}
+
+.sun-apps-top .subheading {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.sun-apps-close {
+  width: 34px;
+  height: 34px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  background: var(--tint);
+  color: var(--text);
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.sun-apps-body {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.sun-apps-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 18px 14px;
+  border-right: 1px solid var(--border);
+  background: var(--bg-sunken);
+}
+
+.sun-apps-nav button {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sun-apps-nav button.active,
+.sun-apps-nav button:hover {
+  background: var(--accent-soft);
+  color: var(--text-strong);
+}
+
+.sun-apps-nav-spacer {
+  flex: 1;
+}
+
+.sun-apps-content {
+  padding: 22px 26px 32px;
+  overflow-y: auto;
+}
+
+.sun-apps-section {
+  margin: 22px 0 12px;
+  color: var(--text-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.sun-group-manage {
+  margin-bottom: 8px;
+}
+
+.sun-group-manage-form {
+  display: flex;
+  gap: 8px;
+}
+
+.sun-group-manage-form input {
+  flex: 1;
+  min-width: 0;
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-input);
+  color: var(--text);
+}
+
+.sun-group-manage-form button,
+.sun-group-manage-list button {
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sun-group-manage-form button {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.sun-group-manage-list {
+  display: grid;
+  gap: 6px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sun-group-manage-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--tint);
+}
+
+.sun-group-manage-list li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.sun-group-manage-list button {
+  width: 26px;
+  height: 26px;
+}
+
+.sun-apps-content .apps-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sun-account-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--tint);
+}
+
+.sun-account-avatar {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.sun-account-card strong {
+  display: block;
+}
+
+.sun-account-card p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.sun-preference-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sun-preference-grid button {
+  padding: 9px 14px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--tint);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.sun-preference-grid button.active {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+.sun-apps-hint {
+  margin-top: 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.sun-apps-empty {
+  padding: 22px 0;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.sun-micro-widgets {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 14px;
+}
+
+.sun-micro-widgets .micro-app-frame {
+  min-height: 320px;
+}
+
 @media (max-width: 640px) {
   .address-row, .rule-row { grid-template-columns: 1fr; }
   .dialog-wide { width: calc(100vw - 24px); }
+  .sun-home-inner { width: calc(100% - 32px); padding-top: 16px; }
+  .sun-logo { font-size: 24px; }
+  .sun-clock strong { font-size: 28px; }
+  .sun-monitor-grid { grid-template-columns: 1fr; }
+  .sun-apps-layer { padding: 10px; }
+  .sun-apps-body { grid-template-columns: 1fr; }
+  .sun-apps-nav { flex-direction: row; flex-wrap: wrap; border-right: 0; border-bottom: 1px solid var(--border); }
+  .sun-apps-nav-spacer { display: none; }
+  .sun-apps-content .apps-grid { grid-template-columns: 1fr; }
 }

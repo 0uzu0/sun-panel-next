@@ -18,6 +18,17 @@ const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
 const showApps=ref(false),showAdmin=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
 const microSettings=ref<Record<number,Record<string,any>>>({}),microSettingBusy=ref<number|null>(null)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),searchText=ref('')
+/** 与原版一致：搜索框默认使用 Google，可切换 Baidu/Bing，偏好保存在本机。 */
+const SEARCH_ENGINES=[
+  {id:'google',name:'Google',short:'G',url:'https://www.google.com/search?q=%s'},
+  {id:'baidu',name:'Baidu',short:'百',url:'https://www.baidu.com/s?wd=%s'},
+  {id:'bing',name:'Bing',short:'B',url:'https://www.bing.com/search?q=%s'}
+] as const
+type SearchEngine=typeof SEARCH_ENGINES[number]
+const savedSearchEngine=localStorage.getItem('sunpanel.searchEngine')
+const searchEngine=ref<SearchEngine>(SEARCH_ENGINES.find(x=>x.id===savedSearchEngine)||SEARCH_ENGINES[0])
+const searchNewWindow=ref(localStorage.getItem('sunpanel.searchNewWindow')==='1')
+const engineMenu=ref(false),appsTab=ref<'account'|'manage'|'widgets'>('account')
 const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
 let clockTimer:number|undefined,loadSeq=0,appsSeq=0
 const email=ref(''),password=ref(''),bootstrapToken=ref(''),bootstrapName=ref(''),loginMode=ref(false),bootstrapMode=ref(false),showPassword=ref(false),showGroup=ref(false),showCard=ref(false),forgotMode=ref(false)
@@ -55,13 +66,20 @@ function applyWallpaper(){
   const type=wallpaper.value.wallpaper_type
   const image=type==='image'?imageWallpaperUrl(wallpaper.value.wallpaper_url):''
   if(image){
-    const overlay=theme.value==='light'?'rgba(242,244,248,.78)':'rgba(6,10,18,.70)'
-    root.style.setProperty('--bg-shell',`linear-gradient(${overlay}, ${overlay}), url("${image.replace(/"/g,'%22')}") center / cover no-repeat fixed`)
+    // 首页始终使用深色遮罩承载白色文字，与原版一致；浅色主题下也不要冲淡壁纸。
+    const bg=`linear-gradient(rgba(6,10,18,.70), rgba(6,10,18,.70)), url("${image.replace(/"/g,'%22')}") center / cover no-repeat fixed`
+    root.style.setProperty('--bg-shell',bg)
+    root.style.setProperty('--home-bg',bg)
     return
   }
   const preset=WALLPAPER_GRADIENTS[wallpaper.value.wallpaper_url]
-  if(type==='gradient'&&preset){root.style.setProperty('--bg-shell',preset+', var(--bg)');return}
+  if(type==='gradient'&&preset){
+    root.style.setProperty('--bg-shell',preset+', var(--bg)')
+    root.style.setProperty('--home-bg',preset+', #0b1220')
+    return
+  }
   root.style.removeProperty('--bg-shell')
+  root.style.removeProperty('--home-bg')
 }
 function applyTheme(){document.documentElement.dataset.theme=theme.value;localStorage.setItem('sunpanel.theme',theme.value);applyWallpaper()}
 function toggleTheme(){theme.value=theme.value==='light'?'dark':'light';applyTheme()}
@@ -72,6 +90,45 @@ const locale=computed(()=>lang.value==='zh'?'zh-CN':'en-US')
 const shareTarget=ref<{scope:'group'|'card';targetId:number;title:string}|null>(null)
 let toastTimer:number|undefined
 const greeting=computed(()=>{const h=new Date().getHours();return h<11?t('welcome.morning'):h<14?t('welcome.noon'):h<18?t('welcome.afternoon'):t('welcome.evening')})
+/** 桌面头部：时间、日期和星期，对齐原版 Clock 的 24 小时制展示。 */
+const clockTime=computed(()=>String(now.value.getHours()).padStart(2,'0')+':'+String(now.value.getMinutes()).padStart(2,'0'))
+const clockDate=computed(()=>`${now.value.getMonth()+1}-${now.value.getDate()}`)
+const clockWeek=computed(()=>now.value.toLocaleDateString(locale.value,{weekday:'short'}))
+const searchEnabled=computed(()=>!publicMode.value&&apps.value.some(x=>x.app.key==='search'&&x.installed&&x.enabled))
+const systemMonitorEnabled=computed(()=>!publicMode.value&&apps.value.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))
+const hostMetrics=computed(()=>systemStatus.value?.host_metrics)
+const cpuUsage=computed(()=>{const m=hostMetrics.value;if(!m||!m.cpu_count)return 0;const load=m.load_average?.[0]??0;return Math.min(100,Math.round(load/m.cpu_count*100))})
+const memoryUsage=computed(()=>{const m=hostMetrics.value;if(!m||!m.memory_total_bytes)return 0;return Math.round((1-m.memory_available_bytes/m.memory_total_bytes)*100)})
+const diskUsage=computed(()=>{const m=hostMetrics.value;if(!m||!m.disk_total_bytes)return 0;return Math.round((1-m.disk_available_bytes/m.disk_total_bytes)*100)})
+function toGB(bytes:number|undefined){return ((bytes||0)/1024/1024/1024).toFixed(1)}
+function cardMatches(c:Card,keyword:string){
+  if(!keyword)return true
+  const hay=[c.title,c.description||'',c.note||'',resolveCardURL(c),...effectiveAddresses(c).flatMap(a=>[a.label||'',a.url||''])].join(' ').toLowerCase()
+  return keyword.toLowerCase().split(/\s+/).filter(Boolean).every(part=>hay.includes(part))
+}
+/** 公开页没有登录态，按原版逻辑同样支持在首页就地筛选公开分组。 */
+const filteredPublicGroups=computed(()=>{
+  const groups=publicData.value?.groups||[]
+  const keyword=searchText.value.trim().toLowerCase()
+  if(!keyword)return groups
+  return groups.map(g=>({...g,cards:g.cards.filter(c=>[c.title,c.description||'',c.url].join(' ').toLowerCase().includes(keyword))})).filter(g=>g.cards.length>0)
+})
+/** 输入关键词时与原版一致：就地过滤卡片和分组，不跳转页面；回车才打开搜索引擎。 */
+const visibleGroups=computed(()=>{
+  const groups=dashboard.value?.groups||[]
+  const keyword=searchText.value.trim().toLowerCase()
+  if(!keyword)return groups
+  return groups.map(g=>({...g,cards:(g.cards||[]).filter(c=>cardMatches(c,keyword))})).filter(g=>g.cards.length>0)
+})
+const searchActive=computed(()=>Boolean(searchText.value.trim())&&(searchEnabled.value||publicMode.value))
+const notesAppEnabled=computed(()=>apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))
+const activeMicroApps=computed(()=>microApps.value.filter(x=>x.installed&&x.installation_enabled))
+const endpointLabel=computed(()=>endpointMode.value==='auto'?t('endpoint.auto'):endpointMode.value==='lan'?t('endpoint.lan'):t('endpoint.wan'))
+function openSystemApps(tab:'account'|'manage'|'widgets'='account'){appsTab.value=tab;showApps.value=true;engineMenu.value=false;void loadApps()}
+function selectEngine(engine:SearchEngine){searchEngine.value=engine;localStorage.setItem('sunpanel.searchEngine',engine.id);engineMenu.value=false}
+function saveSearchNewWindow(){localStorage.setItem('sunpanel.searchNewWindow',searchNewWindow.value?'1':'0')}
+function cycleEndpoint(){setEndpointMode(endpointMode.value==='auto'?'lan':endpointMode.value==='lan'?'wan':'auto')}
+function goLogin(){window.location.href='/'}
 function fail(e:unknown){error.value=describeError(e);if(isAuthError(e)){const hadSession=user.value!==null;user.value=null;dashboard.value=null;showApps.value=false;showAdmin.value=false;if(hadSession){bootstrapMode.value=false;loginMode.value=true}}}
 function safeUrl(raw:string):string{const value=(raw||'').trim();if(!value)return '';try{const parsed=new URL(value,window.location.origin);return parsed.protocol==='http:'||parsed.protocol==='https:'?value:''}catch{return ''}}
 /** RFC1918 / 回环 / 链路本地地址说明访客就在内网，可优先使用内网地址。 */
@@ -189,8 +246,15 @@ async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){fail(e
 async function addNote(){const title=noteTitle.value.trim(),content=noteContent.value.trim();if(!title||!content||notesBusy.value)return;notesBusy.value=true;try{await notesApi.create(title,content);noteTitle.value='';noteContent.value='';await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
 async function deleteNote(id:number){if(notesBusy.value)return;notesBusy.value=true;try{await notesApi.remove(id);await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
 async function loadSystemStatus(){if(systemBusy.value)return;systemBusy.value=true;systemStatusError.value='';try{systemStatus.value=await systemApi.status()}catch(e){systemStatusError.value=describeError(e)}finally{systemBusy.value=false}}
-function runSearch(){const q=searchText.value.trim();if(q)window.open('https://www.google.com/search?q='+encodeURIComponent(q),'_blank','noopener,noreferrer')}
-async function toggleApps(){showApps.value=!showApps.value;if(showApps.value)await loadApps()}
+function runSearch(){
+  const q=searchText.value.trim()
+  if(!q)return
+  const url=searchEngine.value.url.replace('%s',encodeURIComponent(q))
+  if(!searchNewWindow.value){window.location.href=url;return}
+  window.open(url,'_blank','noopener,noreferrer')
+}
+function clearSearch(){searchText.value='';engineMenu.value=false}
+async function toggleApps(){showApps.value=!showApps.value;engineMenu.value=false;if(showApps.value){appsTab.value='account';await loadApps()}}
 async function installApp(key:string){if(busy.value)return;busy.value=true;try{await api.installApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function uninstallApp(key:string){if(busy.value||!confirm(t('confirm.uninstallApp')))return;busy.value=true;try{await api.uninstallApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function toggleApp(item:AppEntry){if(busy.value)return;busy.value=true;try{await api.updateApp(item.app.key,!item.enabled);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
@@ -238,7 +302,7 @@ async function saveMicroSettings(item:MicroApp){
 
 async function login(){if(busy.value)return;busy.value=true;error.value='';try{await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
 async function bootstrap(){if(busy.value)return;busy.value=true;error.value='';try{await api.bootstrap(bootstrapToken.value,email.value,bootstrapName.value,password.value);await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;bootstrapToken.value='';password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
-async function logout(){try{await api.logout()}catch{/* 本地状态必须清除，否则会停留在已失效的会话界面上 */}user.value=null;dashboard.value=null;networkRules.value=[];dockerContainers.value=[];dockerError.value='';dockerPanel.value=false;showApps.value=false;showAdmin.value=false;error.value=''}
+async function logout(){try{await api.logout()}catch{/* 本地状态必须清除，否则会停留在已失效的会话界面上 */}user.value=null;dashboard.value=null;networkRules.value=[];dockerContainers.value=[];dockerError.value='';dockerPanel.value=false;showApps.value=false;showAdmin.value=false;searchText.value='';error.value=''}
 async function addGroup(){const title=groupTitle.value.trim();if(!title||busy.value)return;busy.value=true;error.value='';try{await api.createGroup(title);showGroup.value=false;groupTitle.value='';dashboard.value=await api.dashboard()}catch(e){fail(e)}finally{busy.value=false}}
 function emptyAddress():CardAddress{return {label:'',scope:'default',url:''}}
 function resetCard(){editingCard.value=null;cardTitle.value='';cardKind.value='link';cardAddresses.value=[emptyAddress()];cardDescription.value='';cardNote.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
@@ -329,47 +393,224 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <template>
 <ShareView v-if="shareToken" :token="shareToken" />
 <div v-else class="app-shell">
-<header class="topbar"><a class="brand"><span class="brand-icon">S</span><span>Sun-Panel <b>Next</b></span></a><div class="topbar-tools"><button class="theme-toggle lang-toggle" type="button" :aria-label="lang==='zh'?t('lang.switchToEn'):t('lang.switchToZh')" :title="lang==='zh'?t('lang.switchToEn'):t('lang.switchToZh')" @click.stop="setLang(lang==='zh'?'en':'zh')">{{lang==='zh'?'EN':'中文'}}</button><button class="theme-toggle" type="button" :aria-label="theme==='light'?t('theme.toDark'):t('theme.toLight')" :title="theme==='light'?t('theme.toDark'):t('theme.toLight')" @click.stop="toggleTheme">{{theme==='light'?t('theme.dark'):t('theme.light')}}</button></div><div v-if="user" class="user-area"><div class="endpoint-toggle" role="group" :aria-label="t('nav.endpointGroup')"><button :class="{active:endpointMode==='auto'}" :title="t('endpoint.autoHint')" @click.stop="setEndpointMode('auto')">{{t('endpoint.auto')}}</button><button :class="{active:endpointMode==='lan'}" :title="t('endpoint.lanHint')" @click.stop="setEndpointMode('lan')">{{t('endpoint.lan')}}</button><button :class="{active:endpointMode==='wan'}" :title="t('endpoint.wanHint')" @click.stop="setEndpointMode('wan')">{{t('endpoint.wan')}}</button></div><button @click="openRules">{{t('nav.rules')}}</button><button @click="toggleApps">{{t('nav.apps')}}</button><button v-if="user.permissions?.includes('system.admin')" @click="showAdmin=true">{{t('nav.admin')}}</button><span>{{user.display_name||user.email}}</span><button @click="showPassword=true">{{t('nav.password')}}</button><button @click="logout">{{t('nav.logout')}}</button></div></header>
-<main class="content">
-<section v-if="!publicMode" class="welcome"><div><p class="overline">YOUR PERSONAL SPACE</p><h1>{{greeting}}<span v-if="user">{{t('welcome.greetingSuffix')}}{{user.display_name||t('welcome.back')}}</span></h1><p class="subheading">{{t('welcome.subtitle')}}</p></div><div class="welcome-mark">✦</div></section>
-<section v-if="!publicMode && user" class="widget-board">
-<div v-if="apps.some(x=>x.app.key==='clock'&&x.installed&&x.enabled)" class="widget-grid">
-<article class="widget-card clock-widget"><p class="overline">{{t('apps.localTime')}}</p><div class="clock-time">{{now.toLocaleTimeString(locale,{hour12:false})}}</div><p>{{now.toLocaleDateString(locale,{year:'numeric',month:'long',day:'numeric',weekday:'long'})}}</p></article>
+<main class="sun-home">
+  <div v-if="publicMode" class="sun-home-inner">
+    <header class="sun-header">
+      <div class="sun-brandline">
+        <span class="sun-logo">Sun-Panel</span>
+        <span class="sun-logo-sep"></span>
+        <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
+      </div>
+      <form v-if="publicData?.groups.length" class="sun-search" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
+        <span class="sun-engine" aria-hidden="true">⌕</span>
+        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')">
+        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch">×</button>
+        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')">⌕</button>
+      </form>
+    </header>
+    <div v-if="error" class="sun-notice" role="alert">{{error}} <button type="button" @click="load">{{t('app.retry')}}</button></div>
+    <div v-if="loading" class="sun-empty">{{t('app.loading')}}</div>
+    <template v-else-if="publicData">
+      <section v-for="group in filteredPublicGroups" :key="group.title" class="sun-group">
+        <div class="sun-group-head"><h2>{{group.title}}</h2></div>
+        <div class="sun-grid">
+          <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
+            <span class="sun-card-shell">
+              <span class="sun-card-icon"><img v-if="iconSrc(card.icon)" :src="iconSrc(card.icon)" alt=""><template v-else>{{card.icon||'↗'}}</template></span>
+            </span>
+            <span class="sun-card-label">{{card.title}}</span>
+          </a>
+        </div>
+      </section>
+      <p v-if="searchActive && !filteredPublicGroups.length" class="sun-empty">{{t('apps.noResults')}}</p>
+      <p v-else-if="!publicData.groups.length" class="sun-empty">{{t('public.empty')}}</p>
+    </template>
+    <p v-else class="sun-empty">{{t('public.empty')}}</p>
+  </div>
+  <div v-else class="sun-home-inner">
+    <header class="sun-header">
+      <div class="sun-brandline">
+        <span class="sun-logo">Sun-Panel</span>
+        <span class="sun-logo-sep"></span>
+        <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
+      </div>
+      <form v-if="searchEnabled" class="sun-search" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
+        <button type="button" class="sun-engine" :title="t('apps.searchEngine')" :aria-label="t('apps.searchEngine')" @click.stop="engineMenu=!engineMenu">{{searchEngine.short}}</button>
+        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')" @input="engineMenu=false">
+        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch">×</button>
+        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')">⌕</button>
+        <div v-if="engineMenu" class="sun-engine-menu" @click.stop>
+          <button v-for="engine in SEARCH_ENGINES" :key="engine.id" type="button" :class="{active:engine.id===searchEngine.id}" @click="selectEngine(engine)">{{engine.name}}</button>
+          <label><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"> {{t('apps.newWindow')}}</label>
+        </div>
+      </form>
+    </header>
+    <div v-if="error" class="sun-notice" role="alert">{{error}} <button type="button" @click="load">{{t('app.retry')}}</button></div>
+    <div v-if="loading" class="sun-empty">{{t('app.loading')}}</div>
+    <template v-else>
+      <section v-if="systemMonitorEnabled" class="sun-monitor">
+        <div class="sun-monitor-head">
+          <h2>{{t('apps.systemTitle')}}</h2>
+          <button type="button" :disabled="systemBusy" @click="loadSystemStatus">{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button>
+        </div>
+        <p v-if="systemStatusError" class="sun-monitor-error">{{systemStatusError}}</p>
+        <div v-else-if="systemStatus && hostMetrics" class="sun-monitor-grid">
+          <article class="sun-metric">
+            <div><span>{{t('status.cpuShort')}}</span><b>{{cpuUsage}}%</b></div>
+            <div class="sun-bar"><span :style="{width:cpuUsage+'%'}"></span></div>
+            <small>{{t('status.cores',{count:hostMetrics.cpu_count})}}</small>
+          </article>
+          <article class="sun-metric">
+            <div><span>{{t('status.memoryShort')}}</span><b>{{memoryUsage}}%</b></div>
+            <div class="sun-bar"><span :style="{width:memoryUsage+'%'}"></span></div>
+            <small>{{toGB(hostMetrics.memory_total_bytes-hostMetrics.memory_available_bytes)}} / {{toGB(hostMetrics.memory_total_bytes)}} GB</small>
+          </article>
+          <article class="sun-metric">
+            <div><span>{{t('status.diskShort')}}</span><b>{{diskUsage}}%</b></div>
+            <div class="sun-bar"><span :style="{width:diskUsage+'%'}"></span></div>
+            <small>{{toGB(hostMetrics.disk_total_bytes-hostMetrics.disk_available_bytes)}} / {{toGB(hostMetrics.disk_total_bytes)}} GB</small>
+          </article>
+        </div>
+        <p v-else-if="!systemBusy" class="sun-monitor-error">{{t('status.hint')}}</p>
+      </section>
+      <template v-if="dashboard">
+        <section v-for="g in visibleGroups" :key="g.id" class="sun-group" draggable="true" @dragstart="draggedGroup=g.id" @dragover.prevent @drop.stop="onGroupDrop(g)" @dragend="draggedGroup=null">
+          <div class="sun-group-head">
+            <h2>{{g.title}}</h2>
+            <div class="sun-group-tools">
+              <button type="button" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)">＋</button>
+              <button type="button" :title="t('group.shareTitle')" :aria-label="t('group.share')" @click="shareTarget={scope:'group',targetId:g.id,title:g.title}">↗</button>
+              <button type="button" :title="t('group.renameTitle')" :aria-label="t('group.renameTitle')" @click="renameGroup(g)">✎</button>
+              <button type="button" :title="t('group.deleteTitle')" :aria-label="t('group.deleteTitle')" @click="delGroup(g)">×</button>
+            </div>
+          </div>
+          <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
+            <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="{'docker-card':c.kind==='docker'}" tabindex="0" role="link" draggable="true" :title="c.kind==='docker'?dockerSummary:resolveCardURL(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
+              <span class="sun-card-shell">
+                <span class="sun-card-icon"><img v-if="iconSrc(c.icon)" :src="iconSrc(c.icon)" alt=""><template v-else>{{c.icon||'↗'}}</template></span>
+                <span class="sun-card-actions">
+                  <button type="button" :title="t('card.edit')" :aria-label="t('card.edit')" @click.stop="openEditCard(g.id,c)">✎</button>
+                  <button type="button" :title="t('card.delete')" :aria-label="t('card.delete')" @click.stop="delCard(c)">×</button>
+                </span>
+              </span>
+              <span class="sun-card-label">{{c.title}}</span>
+            </article>
+            <button v-if="!g.cards?.length" type="button" class="sun-add-card" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)">＋</button>
+          </div>
+        </section>
+        <p v-if="searchActive && !visibleGroups.length" class="sun-empty">{{t('apps.noResults')}}</p>
+        <button v-if="!searchActive && !visibleGroups.length" type="button" class="sun-add-group" @click="showGroup=true">{{t('group.addGroup')}}</button>
+      </template>
+      <div v-else class="sun-empty">
+        <h2>{{t('empty.title')}}</h2><p>{{t('empty.subtitle')}}</p>
+        <button type="button" class="sun-action" @click="loginMode=true;bootstrapMode=true">{{t('empty.bootstrap')}}</button>
+        <button type="button" class="sun-action sun-action-ghost" @click="loginMode=true;bootstrapMode=false">{{t('empty.login')}}</button>
+      </div>
+    </template>
+  </div>
+  <div v-if="!publicMode" class="sun-floating">
+    <button type="button" class="sun-fab sun-fab-pill" :title="endpointLabel" :aria-label="endpointLabel" @click="cycleEndpoint"><span aria-hidden="true">⇄</span><span class="sun-fab-dot" :class="'mode-'+endpointMode"></span></button>
+    <button type="button" class="sun-fab" :title="t('nav.apps')" :aria-label="t('nav.apps')" @click="toggleApps"><span aria-hidden="true">▦</span></button>
+  </div>
+  <div v-else class="sun-floating">
+    <button type="button" class="sun-fab" :title="t('app.login')" :aria-label="t('app.login')" @click="goLogin"><span aria-hidden="true">◉</span></button>
+  </div>
+</main>
+<div v-if="showApps && user" class="sun-apps-layer" @click.self="showApps=false" @keydown.esc.stop="showApps=false">
+  <section class="sun-apps-dialog" role="dialog" aria-modal="true" :aria-label="t('apps.title')">
+    <header class="sun-apps-top">
+      <div><p class="overline">{{t('apps.overline')}}</p><h2>{{t('apps.title')}}</h2><p class="subheading">{{t('apps.subtitle')}}</p></div>
+      <button type="button" class="sun-apps-close" :aria-label="t('apps.collapse')" @click="showApps=false">×</button>
+    </header>
+    <div class="sun-apps-body">
+      <aside class="sun-apps-nav">
+        <button type="button" :class="{active:appsTab==='account'}" @click="appsTab='account'">{{t('apps.tabAccount')}}</button>
+        <button type="button" :class="{active:appsTab==='manage'}" @click="appsTab='manage'">{{t('apps.tabManage')}}</button>
+        <button type="button" :class="{active:appsTab==='widgets'}" @click="appsTab='widgets'">{{t('apps.tabWidgets')}}</button>
+        <span class="sun-apps-nav-spacer"></span>
+        <button v-if="user.permissions?.includes('system.admin')" type="button" @click="showApps=false;showAdmin=true">{{t('nav.admin')}}</button>
+        <button type="button" @click="showApps=false;showPassword=true">{{t('nav.password')}}</button>
+        <button type="button" @click="logout">{{t('nav.logout')}}</button>
+      </aside>
+      <div class="sun-apps-content">
+        <template v-if="appsTab==='account'">
+          <div class="sun-account-card">
+            <span class="sun-account-avatar">{{(user.display_name||user.email).slice(0,1).toUpperCase()}}</span>
+            <div><strong>{{user.display_name||user.email}}</strong><p>{{user.email}}</p></div>
+          </div>
+          <h3 class="sun-apps-section">{{t('apps.preferences')}}</h3>
+          <div class="sun-preference-grid">
+            <button type="button" @click="toggleTheme">{{theme==='light'?t('theme.toDark'):t('theme.toLight')}}</button>
+            <button type="button" @click="setLang(lang==='zh'?'en':'zh')">{{lang==='zh'?t('lang.switchToEn'):t('lang.switchToZh')}}</button>
+            <button type="button" @click="showApps=false;openRules()">{{t('nav.rules')}}</button>
+          </div>
+          <h3 class="sun-apps-section">{{t('nav.endpointGroup')}}</h3>
+          <div class="sun-preference-grid endpoint-choice" role="group" :aria-label="t('nav.endpointGroup')">
+            <button type="button" :class="{active:endpointMode==='auto'}" :title="t('endpoint.autoHint')" @click="setEndpointMode('auto')">{{t('endpoint.auto')}}</button>
+            <button type="button" :class="{active:endpointMode==='lan'}" :title="t('endpoint.lanHint')" @click="setEndpointMode('lan')">{{t('endpoint.lan')}}</button>
+            <button type="button" :class="{active:endpointMode==='wan'}" :title="t('endpoint.wanHint')" @click="setEndpointMode('wan')">{{t('endpoint.wan')}}</button>
+          </div>
+          <p class="sun-apps-hint">{{t('apps.accountHint')}}</p>
+        </template>
+        <template v-else-if="appsTab==='manage'">
+          <section class="sun-group-manage">
+            <h3 class="sun-apps-section">{{t('dialog.overlineOrganize')}}</h3>
+            <form class="sun-group-manage-form" @submit.prevent="addGroup">
+              <input v-model="groupTitle" required maxlength="100" :placeholder="t('placeholder.groupName')" :aria-label="t('field.groupName')">
+              <button type="submit" :disabled="busy||!groupTitle.trim()">＋ {{t('group.addGroup')}}</button>
+            </form>
+            <ul v-if="dashboard?.groups.length" class="sun-group-manage-list">
+              <li v-for="g in dashboard.groups" :key="g.id">
+                <span>{{g.title}}</span>
+                <button type="button" :title="t('group.renameTitle')" :aria-label="t('group.renameTitle')" @click="renameGroup(g)">✎</button>
+                <button type="button" :title="t('group.deleteTitle')" :aria-label="t('group.deleteTitle')" @click="delGroup(g)">×</button>
+              </li>
+            </ul>
+          </section>
+          <div v-if="appsLoading" class="sun-apps-empty">{{t('apps.loading')}}</div>
+          <div v-else class="apps-grid">
+            <article v-for="item in apps" :key="item.app.key" class="app-tile">
+              <div class="app-tile-top"><span class="app-icon">{{item.app.icon==='clock'?'◷':item.app.icon==='activity'?'⌁':item.app.icon==='search'?'⌕':'✎'}}</span><span class="app-category">{{item.app.category}}</span></div>
+              <h3>{{item.app.name}}</h3><p>{{item.app.description}}</p>
+              <div class="app-tile-actions"><button v-if="!item.installed" type="button" :disabled="busy" @click="installApp(item.app.key)">{{t('apps.install')}}</button><template v-else><button type="button" :disabled="busy" @click="toggleApp(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">{{t('apps.uninstall')}}</button></template></div>
+            </article>
+          </div>
+          <div v-if="trustedSources.length" class="trusted-sources"><p class="overline">{{t('apps.trustedOverline')}}</p><a v-for="source in trustedSources" :key="source.id" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">{{t('apps.trustedHint')}}</p></div>
+          <div v-if="microApps.length" class="micro-app-grid">
+            <article v-for="item in microApps" :key="item.id" class="app-tile">
+              <div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div>
+              <h3>{{item.name}}</h3><p>{{item.description}}</p>
+              <div class="app-tile-actions"><button v-if="!item.installed" type="button" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button type="button" :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="subtle-action" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div>
+              <details v-if="item.installed&&item.settings?.length" class="micro-app-settings"><summary>{{t('micro.settings')}}</summary><label v-for="spec in item.settings" :key="spec.key"><span>{{spec.label}}</span><select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select><input v-else-if="spec.type==='boolean'" type="checkbox" v-model="microSettingValues(item)[spec.key]"><input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]"><input v-else type="text" v-model="microSettingValues(item)[spec.key]"></label><button type="button" class="primary-button" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button></details>
+            </article>
+          </div>
+          <p class="apps-footnote">{{t('apps.footnote')}}</p>
+        </template>
+        <template v-else>
+          <h3 class="sun-apps-section">{{t('apps.notesTitle')}}</h3>
+          <div v-if="notesAppEnabled" class="notes-widget">
+            <form class="note-form" @submit.prevent="addNote"><input v-model="noteTitle" maxlength="120" required :placeholder="t('notes.titlePlaceholder')"><textarea v-model="noteContent" maxlength="4000" required :placeholder="t('notes.contentPlaceholder')"></textarea><button type="submit" class="primary-button" :disabled="notesBusy">{{notesBusy?t('notes.saving'):t('notes.save')}}</button></form>
+            <div v-if="notes.length" class="notes-list"><article v-for="note in notes" :key="note.id" class="note-item"><div><strong>{{note.title}}</strong><p>{{note.content}}</p><small>{{new Date(note.updated_at).toLocaleString(locale)}}</small></div><button type="button" @click="deleteNote(note.id)" :disabled="notesBusy" :title="t('notes.delete')" :aria-label="t('notes.delete')">×</button></article></div>
+            <p v-else class="widget-muted">{{t('notes.empty')}}</p>
+          </div>
+          <p v-else class="sun-apps-empty">{{t('apps.notesDisabled')}}</p>
+          <template v-if="activeMicroApps.length">
+            <h3 class="sun-apps-section">{{t('apps.microWidgets')}}</h3>
+            <div class="sun-micro-widgets">
+              <article v-for="item in activeMicroApps" :key="'frame-'+item.id" class="micro-app-frame" :class="'size-'+(item.size||'1x1')">
+                <div class="widget-title"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="widget-muted">{{item.author||t('apps.isolated')}}</span></div>
+                <iframe :ref="el=>registerMicroFrame(item.id,el)" :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name" @load="onMicroFrameLoad(item)"></iframe>
+              </article>
+            </div>
+          </template>
+          <template v-else>
+            <p class="sun-apps-empty">{{t('apps.microDisabled')}}</p>
+          </template>
+        </template>
+      </div>
+    </div>
+  </section>
 </div>
-<div v-if="apps.some(x=>x.app.key==='search'&&x.installed&&x.enabled)" class="widget-card search-widget"><p class="overline">{{t('apps.webSearch')}}</p><form class="search-form" @submit.prevent="runSearch"><input v-model="searchText" :placeholder="t('apps.searchPlaceholder')"><button class="primary-button">{{t('apps.search')}}</button></form></div>
-<div v-if="apps.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled)" class="widget-card system-widget"><div class="widget-title"><div><p class="overline">{{t('apps.runtimeStatus')}}</p><h3>{{t('apps.systemTitle')}}</h3></div><button class="panel-close" :disabled="systemBusy" @click="loadSystemStatus">{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button></div><p v-if="systemStatusError" class="widget-muted">{{systemStatusError}}</p><div v-else-if="systemStatus" class="status-grid"><div><small>{{t('status.service')}}</small><b>{{systemStatus.status}}</b></div><div><small>{{t('status.uptime')}}</small><b>{{systemStatus.uptime}}</b></div><div><small>{{t('status.goVersion')}}</small><b>{{systemStatus.go_version}}</b></div><div><small>{{t('status.goroutines')}}</small><b>{{systemStatus.goroutines}}</b></div><div><small>{{t('status.memory')}}</small><b>{{(systemStatus.memory_alloc_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>{{t('status.memorySys')}}</small><b>{{(systemStatus.memory_sys_bytes/1024/1024).toFixed(1)}} MB</b></div></div><div v-if="systemStatus && systemStatus.host_metrics" class="status-grid host-status"><div><small>{{t('status.cpuLoad')}}</small><b>{{t('status.cores',{count:systemStatus.host_metrics.cpu_count})}} · {{systemStatus.host_metrics.load_average?.map(x=>x.toFixed(2)).join(' / ')||'—'}}</b></div><div><small>{{t('status.hostMemory')}}</small><b>{{(systemStatus.host_metrics.memory_available_bytes/1024/1024/1024).toFixed(1)}} / {{(systemStatus.host_metrics.memory_total_bytes/1024/1024/1024).toFixed(1)}} GB</b></div><div><small>{{t('status.disk')}}</small><b>{{(systemStatus.host_metrics.disk_available_bytes/1024/1024/1024).toFixed(1)}} / {{(systemStatus.host_metrics.disk_total_bytes/1024/1024/1024).toFixed(1)}} GB</b></div><div><small>{{t('status.kernelUptime')}}</small><b>{{t('status.hours',{count:Math.floor(systemStatus.host_metrics.uptime_seconds/3600)})}}</b></div><div><small>{{t('status.networkRx')}}</small><b>{{(systemStatus.host_metrics.network_rx_bytes/1024/1024).toFixed(1)}} MB</b></div><div><small>{{t('status.networkTx')}}</small><b>{{(systemStatus.host_metrics.network_tx_bytes/1024/1024).toFixed(1)}} MB</b></div></div><p class="widget-muted">{{t('status.hint')}}</p></div>
-<div v-if="apps.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled)" class="widget-card notes-widget"><div class="widget-title"><div><p class="overline">{{t('apps.notesOverline')}}</p><h3>{{t('apps.notesTitle')}}</h3></div><span class="widget-muted">{{t('apps.notesCount',{count:notes.length})}}</span></div><form class="note-form" @submit.prevent="addNote"><input v-model="noteTitle" maxlength="120" required :placeholder="t('notes.titlePlaceholder')"><textarea v-model="noteContent" maxlength="4000" required :placeholder="t('notes.contentPlaceholder')"></textarea><button class="primary-button" :disabled="notesBusy">{{notesBusy?t('notes.saving'):t('notes.save')}}</button></form><div v-if="notes.length" class="notes-list"><article v-for="note in notes" :key="note.id" class="note-item"><div><strong>{{note.title}}</strong><p>{{note.content}}</p><small>{{new Date(note.updated_at).toLocaleString(locale)}}</small></div><button @click="deleteNote(note.id)" :disabled="notesBusy" :title="t('notes.delete')" :aria-label="t('notes.delete')">×</button></article></div><p v-else class="widget-muted">{{t('notes.empty')}}</p></div>
-<div v-for="item in microApps.filter(x=>x.installed&&x.installation_enabled)" :key="'frame-'+item.id" class="widget-card micro-app-frame" :class="'size-'+(item.size||'1x1')"><div class="widget-title"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="widget-muted">{{item.author||t('apps.isolated')}}</span></div><iframe :ref="el=>registerMicroFrame(item.id,el)" :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name" @load="onMicroFrameLoad(item)"></iframe></div>
-</section>
-<section v-if="showApps && user" class="apps-panel">
-<div class="apps-heading"><div><p class="overline">{{t('apps.overline')}}</p><h2>{{t('apps.title')}}</h2><p class="subheading">{{t('apps.subtitle')}}</p></div><button class="panel-close" @click="showApps=false">{{t('apps.collapse')}}</button></div>
-<div v-if="appsLoading" class="empty-state">{{t('apps.loading')}}</div>
-<div v-else class="apps-grid">
-<article v-for="item in apps" :key="item.app.key" class="app-tile">
-<div class="app-tile-top"><span class="app-icon">{{item.app.icon==='clock'?'◷':item.app.icon==='activity'?'⌁':item.app.icon==='search'?'⌕':'✎'}}</span><span class="app-category">{{item.app.category}}</span></div>
-<h3>{{item.app.name}}</h3><p>{{item.app.description}}</p>
-<div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installApp(item.app.key)">{{t('apps.install')}}</button><template v-else><button :disabled="busy" @click="toggleApp(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">{{t('apps.uninstall')}}</button></template></div>
-</article>
-</div>
-<div v-if="trustedSources.length" class="trusted-sources"><p class="overline">{{t('apps.trustedOverline')}}</p><a v-for="source in trustedSources" :key="source.id" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">{{t('apps.trustedHint')}}</p></div>
-<div v-if="microApps.length" class="micro-app-grid"><article v-for="item in microApps" :key="item.id" class="app-tile"><div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div><h3>{{item.name}}</h3><p>{{item.description}}</p><div class="app-tile-actions"><button v-if="!item.installed" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button class="subtle-action" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div><details v-if="item.installed&&item.settings?.length" class="micro-app-settings"><summary>{{t('micro.settings')}}</summary><label v-for="spec in item.settings" :key="spec.key"><span>{{spec.label}}</span><select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select><input v-else-if="spec.type==='boolean'" type="checkbox" v-model="microSettingValues(item)[spec.key]"><input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]"><input v-else type="text" v-model="microSettingValues(item)[spec.key]"></label><button class="primary-button" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button></details></article></div>
-<p class="apps-footnote">{{t('apps.footnote')}}</p>
-</section>
-<div v-if="error" class="notice" role="alert">{{error}} <button v-if="!user" @click="loginMode=true">{{t('app.login')}}</button><button @click="load">{{t('app.retry')}}</button></div>
-<div v-if="loading" class="empty-state">{{t('app.loading')}}</div>
-<section v-if="!loading && publicMode && publicData" class="public-page"><div class="public-heading"><p class="overline">{{t('public.overline')}}</p><h1>{{t('public.title')}}</h1><p class="subheading">{{t('public.subtitle')}}</p></div><section v-for="group in publicData.groups" :key="group.title" class="group-section"><div class="section-heading"><h2>{{group.title}}</h2></div><div class="card-grid"><a v-for="card in group.cards" :key="card.url+card.title" class="link-card public-link-card" :class="'size-'+card.size" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer"><div class="card-top"><span class="app-icon"><img v-if="iconSrc(card.icon)" :src="iconSrc(card.icon)" alt=""><template v-else>{{card.icon||'↗'}}</template></span></div><div><strong>{{card.title}}</strong><p>{{card.description||card.url}}</p></div></a></div></section><p v-if="!publicData.groups.length" class="empty-state">{{t('public.empty')}}</p></section>
-<template v-else-if="!publicMode && dashboard">
-<section v-for="g in dashboard.groups" :key="g.id" class="group-section" draggable="true" @dragstart="draggedGroup=g.id" @dragover.prevent @drop.stop="onGroupDrop(g)" @dragend="draggedGroup=null">
-<div class="section-heading"><div><h2>{{g.title}}</h2><span class="count">{{t('group.count',{count:g.cards?.length||0})}}</span></div><div class="group-tools"><button @click="openAddCard(g.id)">{{t('group.addCard')}}</button><button :title="t('group.shareTitle')" @click="shareTarget={scope:'group',targetId:g.id,title:g.title}">{{t('group.share')}}</button><button :title="t('group.renameTitle')" @click="renameGroup(g)">✎</button><button :title="t('group.deleteTitle')" @click="delGroup(g)">×</button></div></div>
-<div class="card-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
-<article v-for="c in g.cards" :key="c.id" class="link-card" :class="['size-'+c.size, {'docker-card': c.kind==='docker'}]" tabindex="0" role="link" draggable="true" :title="c.kind==='docker'?dockerSummary:resolveCardURL(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
-<div class="card-top"><span class="app-icon"><img v-if="iconSrc(c.icon)" :src="iconSrc(c.icon)" alt=""><template v-else>{{c.icon||'↗'}}</template></span><div class="card-actions"><button :title="t('card.edit')" @click.stop="openEditCard(g.id,c)">✎</button><button :title="t('card.delete')" @click.stop="delCard(c)">×</button></div></div>
-<div><strong>{{c.title}}</strong><p v-if="c.kind==='docker'">{{c.description||dockerSummary}}</p><p v-else>{{c.description||resolveCardURL(c)||t('card.open')}}</p><p v-if="c.note" class="card-note">{{c.note}}</p></div></article>
-<button v-if="!g.cards?.length" class="add-tile" @click="openAddCard(g.id)">{{t('group.addFirst')}}</button>
-</div></section>
-<button class="add-group" @click="showGroup=true">{{t('group.addGroup')}}</button>
-</template>
-<div v-else-if="!publicMode" class="empty-state"><h2>{{t('empty.title')}}</h2><p>{{t('empty.subtitle')}}</p><button class="primary-button" @click="loginMode=true;bootstrapMode=true">{{t('empty.bootstrap')}}</button><button class="secondary-button" @click="loginMode=true;bootstrapMode=false">{{t('empty.login')}}</button></div>
 <div v-if="contextMenu" class="context-menu" role="menu" :style="{left:contextMenu.x+'px',top:contextMenu.y+'px'}" @click.stop>
 <p class="context-title">{{contextMenu.card.title}}</p>
 <template v-if="contextMenu.card.kind==='docker'"><button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()">{{t('docker.title')}}</button></template>
@@ -394,12 +635,10 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <button role="menuitem" class="danger" @click="delCard(contextMenu.card);closeContextMenu()">{{t('menu.delete')}}</button>
 </div>
 <div v-if="toast" class="toast" role="status">{{toast}}</div>
-<footer class="footer">SUN-PANEL NEXT · PERSONAL WORKSPACE</footer>
 <AdminPanel v-if="showAdmin" @close="showAdmin=false" @appearance-changed="loadAppearance" />
 <PasswordPanel v-if="showPassword" @close="showPassword=false" />
 <IconPicker v-if="iconPickerOpen" :model-value="cardIcon" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
 <ShareDialog v-if="shareTarget" :scope="shareTarget.scope" :target-id="shareTarget.targetId" :title="shareTarget.title" @close="shareTarget=null" />
-</main>
 <datalist id="scope-options"><option value="default"></option><option value="lan"></option><option value="wan"></option></datalist>
 <div v-if="showRules" class="modal-backdrop modal-top" @click.self="showRules=false">
 <form class="dialog dialog-wide" role="dialog" aria-modal="true" @submit.prevent="saveRules">
