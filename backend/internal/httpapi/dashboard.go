@@ -230,6 +230,7 @@ func (h *DashboardHandler) UpdateGroup(c *gin.Context) {
 	c.Status(204)
 }
 func (h *DashboardHandler) DeleteGroup(c *gin.Context) {
+	var luckyRuleIDs []string
 	e := h.DB.Transaction(func(tx *gorm.DB) error {
 		var g database.DashboardGroup
 		if e := tx.Where("id = ? AND user_id = ?", c.Param("id"), c.GetUint("user_id")).First(&g).Error; e != nil {
@@ -240,6 +241,9 @@ func (h *DashboardHandler) DeleteGroup(c *gin.Context) {
 			return e
 		}
 		if len(cardIDs) > 0 {
+			if e := tx.Model(&database.DashboardCard{}).Where("id IN ? AND user_id = ? AND lucky_rule_id <> ''", cardIDs, g.UserID).Pluck("lucky_rule_id", &luckyRuleIDs).Error; e != nil {
+				return e
+			}
 			if e := tx.Where("card_id IN ? AND user_id = ?", cardIDs, g.UserID).Delete(&database.DashboardCardAddress{}).Error; e != nil {
 				return e
 			}
@@ -256,6 +260,9 @@ func (h *DashboardHandler) DeleteGroup(c *gin.Context) {
 	if e != nil {
 		c.JSON(500, gin.H{"error": "group_delete_failed"})
 		return
+	}
+	for _, ruleID := range luckyRuleIDs {
+		recordDeletedLuckyRule(h.DB, ruleID)
 	}
 	c.Status(204)
 }
@@ -396,15 +403,18 @@ func (h *DashboardHandler) UpdateCard(c *gin.Context) {
 	c.Status(204)
 }
 func (h *DashboardHandler) DeleteCard(c *gin.Context) {
+	uid := c.GetUint("user_id")
+	var luckyRuleID string
 	err := h.DB.Transaction(func(tx *gorm.DB) error {
-		r := tx.Where("id = ? AND user_id = ?", c.Param("cardId"), c.GetUint("user_id")).Delete(&database.DashboardCard{})
-		if r.Error != nil {
-			return r.Error
+		var card database.DashboardCard
+		if e := tx.Where("id = ? AND user_id = ?", c.Param("cardId"), uid).First(&card).Error; e != nil {
+			return e
 		}
-		if r.RowsAffected == 0 {
-			return gorm.ErrRecordNotFound
+		luckyRuleID = card.LuckyRuleID
+		if e := tx.Where("id = ? AND user_id = ?", card.ID, uid).Delete(&database.DashboardCard{}).Error; e != nil {
+			return e
 		}
-		return tx.Where("card_id = ?", c.Param("cardId")).Delete(&database.DashboardCardAddress{}).Error
+		return tx.Where("card_id = ?", card.ID).Delete(&database.DashboardCardAddress{}).Error
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		c.JSON(404, gin.H{"error": "card_not_found"})
@@ -413,6 +423,9 @@ func (h *DashboardHandler) DeleteCard(c *gin.Context) {
 	if err != nil {
 		c.JSON(500, gin.H{"error": "card_delete_failed"})
 		return
+	}
+	if luckyRuleID != "" {
+		recordDeletedLuckyRule(h.DB, luckyRuleID)
 	}
 	c.Status(204)
 }

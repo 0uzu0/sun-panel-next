@@ -20,6 +20,7 @@
 - **微应用**：管理员在「系统管理 → 应用」中上传 ZIP 静态包（manifest.json + index.html），校验路径、符号链接、文件类型、数量与展开大小，运行时以 sandbox iframe + 严格 CSP 隔离；manifest 可声明卡片尺寸、入口文件、图标与能力清单。
 - **统一的系统管理面板**：工作台右下角的入口打开同一个「系统管理」面板，左侧导航分为「个人与设置」「应用」「系统设置」「用户与角色」「数据导入」（后三项仅管理员可见）。个人设置里直接修改本机密码，应用分区统一管理内置应用与微应用（安装、启停、设置、预览、发布与可信来源）；分组与便签只在工作台首页管理。
 - **数据导入**：导入浏览器书签 HTML（Chrome/Edge/Firefox 导出）或 Sun-Panel V1 JSON，自动创建分组与卡片并跳过重复链接。
+- **Lucky 同步**：连接 Lucky 后台，把反向代理 Web 服务规则同步为导航卡片（外网域名/内网地址自动写入），支持手动/定时同步、失效卡片标记与已删除规则防复活。
 - **持久化**：SQLite 单文件或 MySQL 8.4，统一 GORM 模型与版本化 migration，首次启动自动建表。
 - **运维**：健康检查 `/api/v1/health`、备份/恢复脚本、CI 校验与 GHCR amd64/arm64 镜像。
 
@@ -156,6 +157,15 @@ MySQL 覆盖文件要求 `DB_MYSQL_PASSWORD` 与 `DB_MYSQL_ROOT_PASSWORD` 必填
 
 导入是增量操作：同名分组会复用，重复链接（同分组同 URL）自动跳过，不会删除已有数据。
 
+## Lucky 反向代理同步
+
+管理员在「系统管理 → Lucky 反向代理同步」中填写 Lucky 后台地址（如 `http://192.168.1.10:16601`）和「安全」页的 OpenToken，即可把 Lucky 的 Web 服务规则同步成导航卡片：
+
+- 每条启用中的反向代理规则生成一张卡片：外网域名作为默认/外网地址，后端地址作为内网地址，标题取备注（无备注时取域名首段）。
+- 支持手动「立即同步」与后台自动同步（最小间隔 15 分钟），按规则 ID 幂等更新，不会重复创建卡片。
+- Lucky 中删除的规则不会删除卡片，只标记为「失效」（卡片虚线弱化并显示失效角标），可在管理面板一键清理。
+- 手动删除的 Lucky 卡片会被记录，后续同步不会再次创建；点击「恢复已跳过规则并同步」可清空该记录并重新生成。
+
 ## 主题与语言
 
 顶栏提供主题与语言开关，选择保存在浏览器 `localStorage`（`sunpanel.theme`、`sunpanel.lang`），不同设备可各自设置。主题通过 `<html data-theme="light">` 切换，样式全部由 CSS 变量驱动；语言默认中文，可切换英文。管理员面板目前保持中文。
@@ -265,6 +275,8 @@ cd backend && gofmt -l . && go vet ./... && go test ./...
 cd frontend && npm run build
 ```
 
+界面样式以仓库根目录的 [DESIGN.md](DESIGN.md) 为唯一规范（令牌、圆角、间距、动效与组件清单），`frontend/src/style.css` 中的令牌与之一一对应；改样式前先改规范，再同步 CSS。
+
 ## 目录结构
 
 ```text
@@ -274,6 +286,7 @@ deploy/                  面向 NAS 的部署文件（compose.yml、Dockerfile.b
 scripts/                 backup.sh、restore.sh、smoke-test.sh
 docs/                    部署与微应用开发文档（micro-app-development.md）
 examples/hello-counter/  可上传的最小微应用示例
+DESIGN.md                界面设计规范（令牌 / 组件 / 动效）
 docker-compose.yml       默认 SQLite 部署（配合 .env）
 docker-compose.sqlite.yml 单文件整合式 SQLite 部署
 docker-compose.mysql.yml MySQL 覆盖文件

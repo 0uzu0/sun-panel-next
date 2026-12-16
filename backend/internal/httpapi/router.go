@@ -28,6 +28,8 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	r.GET("/api/v1/public/dashboard", PublicRateLimit(120, time.Minute), publicDashboard.Get)
 	icons := &IconHandler{DB: db, StorageDir: cfg.IconStorageDir}
 	r.GET("/api/v1/uploads/icons/:name", icons.Serve)
+	wallpapers := &WallpaperHandler{DB: db, StorageDir: cfg.WallpaperStorageDir}
+	r.GET("/api/v1/uploads/wallpapers/:name", wallpapers.Serve)
 	r.GET("/api/v1/health", func(c *gin.Context) {
 		sqlDB, err := db.DB()
 		if err != nil || sqlDB.Ping() != nil {
@@ -81,6 +83,15 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	admin := r.Group("/api/v1/admin", RequireSession(db), SameOriginGuard(), RequirePermission(db, "system.admin"))
 	admin.GET("/settings", apps.Settings)
 	admin.PUT("/settings/:key", apps.UpdateSetting)
+	luckySync := &LuckyHandler{DB: db}
+	admin.GET("/lucky/config", luckySync.Config)
+	admin.PATCH("/lucky/config", luckySync.UpdateConfig)
+	admin.POST("/lucky/sync", luckySync.Sync)
+	admin.GET("/lucky/missing-cards", luckySync.MissingCards)
+	admin.DELETE("/lucky/missing-cards", luckySync.DeleteMissing)
+	admin.GET("/wallpapers", wallpapers.List)
+	admin.POST("/wallpapers", wallpapers.Upload)
+	admin.DELETE("/wallpapers/:name", wallpapers.Delete)
 	users := &UserManagementHandler{DB: db}
 	admin.GET("/users", users.ListUsers)
 	admin.GET("/users/:id/sessions", users.ListUserSessions)

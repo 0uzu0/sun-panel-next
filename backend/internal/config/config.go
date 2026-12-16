@@ -11,49 +11,51 @@ import (
 )
 
 type Config struct {
-	AppEnv             string
-	AppName            string
-	AppPort            string
-	AppBaseURL         string
-	BootstrapToken     string
-	DBDriver           string
-	SQLitePath         string
-	MySQLHost          string
-	MySQLPort          string
-	MySQLUser          string
-	MySQLPassword      string
-	MySQLDatabase      string
-	MySQLParams        string
-	SessionTTLHours    int
-	CookieSecure       bool
-	CookieSameSite     string
-	MicroAppStorageDir string
-	IconStorageDir     string
-	AdminUsername      string
-	AdminPassword      string
+	AppEnv              string
+	AppName             string
+	AppPort             string
+	AppBaseURL          string
+	BootstrapToken      string
+	DBDriver            string
+	SQLitePath          string
+	MySQLHost           string
+	MySQLPort           string
+	MySQLUser           string
+	MySQLPassword       string
+	MySQLDatabase       string
+	MySQLParams         string
+	SessionTTLHours     int
+	CookieSecure        bool
+	CookieSameSite      string
+	MicroAppStorageDir  string
+	IconStorageDir      string
+	WallpaperStorageDir string
+	AdminUsername       string
+	AdminPassword       string
 }
 
 func Load() (Config, error) {
 	cfg := Config{
-		AppEnv:             env("APP_ENV", "development"),
-		AppName:            env("APP_NAME", "Sun-Panel Next"),
-		AppPort:            env("APP_PORT", "3002"),
-		AppBaseURL:         env("APP_BASE_URL", "http://localhost:3002"),
-		BootstrapToken:     strings.TrimSpace(os.Getenv("BOOTSTRAP_TOKEN")),
-		DBDriver:           strings.ToLower(env("DB_DRIVER", "sqlite")),
-		SQLitePath:         env("DB_SQLITE_PATH", "./data/sun-panel-next.db"),
-		MySQLHost:          env("DB_MYSQL_HOST", "127.0.0.1"),
-		MySQLPort:          env("DB_MYSQL_PORT", "3306"),
-		MySQLUser:          env("DB_MYSQL_USER", "sunpanel"),
-		MySQLPassword:      os.Getenv("DB_MYSQL_PASSWORD"),
-		MySQLDatabase:      env("DB_MYSQL_DATABASE", "sun_panel_next"),
-		MySQLParams:        env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
-		CookieSecure:       env("COOKIE_SECURE", "false") == "true",
-		CookieSameSite:     strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
-		MicroAppStorageDir: env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
-		IconStorageDir:     env("ICON_STORAGE_DIR", ""),
-		AdminUsername:      strings.TrimSpace(os.Getenv("SUN_PANEL_ADMIN_USERNAME")),
-		AdminPassword:      os.Getenv("SUN_PANEL_ADMIN_PASSWORD"),
+		AppEnv:              env("APP_ENV", "development"),
+		AppName:             env("APP_NAME", "Sun-Panel Next"),
+		AppPort:             env("APP_PORT", "3002"),
+		AppBaseURL:          env("APP_BASE_URL", "http://localhost:3002"),
+		BootstrapToken:      strings.TrimSpace(os.Getenv("BOOTSTRAP_TOKEN")),
+		DBDriver:            strings.ToLower(env("DB_DRIVER", "sqlite")),
+		SQLitePath:          env("DB_SQLITE_PATH", "./data/sun-panel-next.db"),
+		MySQLHost:           env("DB_MYSQL_HOST", "127.0.0.1"),
+		MySQLPort:           env("DB_MYSQL_PORT", "3306"),
+		MySQLUser:           env("DB_MYSQL_USER", "sunpanel"),
+		MySQLPassword:       os.Getenv("DB_MYSQL_PASSWORD"),
+		MySQLDatabase:       env("DB_MYSQL_DATABASE", "sun_panel_next"),
+		MySQLParams:         env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
+		CookieSecure:        env("COOKIE_SECURE", "false") == "true",
+		CookieSameSite:      strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
+		MicroAppStorageDir:  env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
+		IconStorageDir:      env("ICON_STORAGE_DIR", ""),
+		WallpaperStorageDir: env("WALLPAPER_STORAGE_DIR", ""),
+		AdminUsername:       strings.TrimSpace(os.Getenv("SUN_PANEL_ADMIN_USERNAME")),
+		AdminPassword:       os.Getenv("SUN_PANEL_ADMIN_PASSWORD"),
 	}
 	port, portErr := strconv.Atoi(cfg.AppPort)
 	if portErr != nil || port < 1 || port > 65535 {
@@ -79,6 +81,13 @@ func Load() (Config, error) {
 			cfg.IconStorageDir = filepath.Join(filepath.Dir(cfg.SQLitePath), "icons")
 		} else {
 			cfg.IconStorageDir = filepath.Join(".", "data", "icons")
+		}
+	}
+	if cfg.WallpaperStorageDir == "" {
+		if cfg.DBDriver == "sqlite" {
+			cfg.WallpaperStorageDir = filepath.Join(filepath.Dir(cfg.SQLitePath), "wallpapers")
+		} else {
+			cfg.WallpaperStorageDir = filepath.Join(".", "data", "wallpapers")
 		}
 	}
 	if cfg.AppEnv != "test" {

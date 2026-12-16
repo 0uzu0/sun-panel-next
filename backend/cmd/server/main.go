@@ -41,6 +41,7 @@ func main() {
 		log.Printf("administrator %s initialized from SUN_PANEL_ADMIN_USERNAME", cfg.AdminUsername)
 	}
 	httpapi.Version = version
+	httpapi.StartLuckyAutoSync(db)
 
 	server := &http.Server{
 		Addr:              ":" + cfg.AppPort,

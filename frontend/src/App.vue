@@ -4,6 +4,7 @@ import {computed,onMounted,onUnmounted,ref} from 'vue'
 import type {ComponentPublicInstance} from 'vue'
 import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,networkRulesApi,adminApi,describeError,isAuthError,ApiError,type TrustedSource,type Dashboard,type Group,type Card,type CardAddress,type CardInput,type CardSize,type MonitorWidget,type MonitorWidgetId,type AppEntry,type QuickNote,type MicroApp,type Appearance,type NetworkRule} from './api'
 import AdminSections from './AdminSections.vue'
+import AppIcon from './components/AppIcon.vue'
 import IconPicker from './components/IconPicker.vue'
 import { useI18n } from './i18n'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[];permissions:string[]}|null>(null)
@@ -12,16 +13,49 @@ const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
 const showSystem=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
 const microSettings=ref<Record<number,Record<string,any>>>({}),microSettingBusy=ref<number|null>(null)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),notesComposerOpen=ref(false),searchText=ref('')
-/** 与原版一致：搜索框默认使用 Google，可切换 Baidu/Bing，偏好保存在本机。 */
-const SEARCH_ENGINES=[
+/** 与原版一致：搜索框默认使用 Google，可切换 Baidu/Bing，也可自定义引擎；偏好保存在本机。 */
+interface SearchEngineDef{id:string;name:string;short:string;url:string}
+const DEFAULT_SEARCH_ENGINES:SearchEngineDef[]=[
   {id:'google',name:'Google',short:'G',url:'https://www.google.com/search?q=%s'},
   {id:'baidu',name:'Baidu',short:'百',url:'https://www.baidu.com/s?wd=%s'},
   {id:'bing',name:'Bing',short:'B',url:'https://www.bing.com/search?q=%s'}
-] as const
-type SearchEngine=typeof SEARCH_ENGINES[number]
+]
+function loadSearchEngines():SearchEngineDef[]{
+  try{
+    const parsed=JSON.parse(localStorage.getItem('sunpanel.searchEngines')||'null') as unknown
+    if(Array.isArray(parsed)){
+      const list=parsed.filter((item):item is SearchEngineDef=>{
+        if(!item||typeof item!=='object')return false
+        const x=item as Record<string,unknown>
+        return typeof x.id==='string'&&typeof x.name==='string'&&typeof x.short==='string'&&typeof x.url==='string'&&/^https?:\/\//i.test(x.url)&&x.url.includes('%s')
+      })
+      if(list.length)return list
+    }
+  }catch{/* 损坏的本机配置回退到内置引擎 */}
+  return DEFAULT_SEARCH_ENGINES.map(x=>({...x}))
+}
+const searchEngines=ref<SearchEngineDef[]>(loadSearchEngines())
 const savedSearchEngine=localStorage.getItem('sunpanel.searchEngine')
-const searchEngine=ref<SearchEngine>(SEARCH_ENGINES.find(x=>x.id===savedSearchEngine)||SEARCH_ENGINES[0])
+const searchEngine=ref<SearchEngineDef>(searchEngines.value.find(x=>x.id===savedSearchEngine)||searchEngines.value[0])
 const searchNewWindow=ref(localStorage.getItem('sunpanel.searchNewWindow')==='1')
+const engineDraft=ref({name:'',short:'',url:''}),engineError=ref('')
+function persistSearchEngines(){
+  localStorage.setItem('sunpanel.searchEngines',JSON.stringify(searchEngines.value))
+  if(!searchEngines.value.some(x=>x.id===searchEngine.value.id)){searchEngine.value=searchEngines.value[0];localStorage.setItem('sunpanel.searchEngine',searchEngine.value.id)}
+}
+function addSearchEngine(){
+  engineError.value=''
+  const name=engineDraft.value.name.trim(),short=engineDraft.value.short.trim(),url=engineDraft.value.url.trim()
+  if(!name||!short||!/^https?:\/\//i.test(url)||!url.includes('%s')){engineError.value=t('apps.searchEngineInvalid');return}
+  searchEngines.value.push({id:'custom-'+Date.now().toString(36),name,short,url})
+  engineDraft.value={name:'',short:'',url:''}
+  persistSearchEngines()
+}
+function removeSearchEngine(engine:SearchEngineDef){
+  if(searchEngines.value.length<=1)return
+  searchEngines.value=searchEngines.value.filter(x=>x.id!==engine.id)
+  persistSearchEngines()
+}
 const engineMenu=ref(false),systemSection=ref<'account'|'apps'|'settings'|'users'|'import'>('account')
 const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),systemStatusError=ref('')
 let clockTimer:number|undefined,loadSeq=0,appsSeq=0
@@ -50,10 +84,23 @@ const showRules=ref(false),rulesBusy=ref(false),rulesDraft=ref<Array<{pattern:st
 const iframePreview=ref<{url:string;title:string}|null>(null)
 const contextMenu=ref<{x:number;y:number;card:Card;group:Group}|null>(null)
 const toast=ref(''),iconPickerOpen=ref(false)
-const theme=ref<'dark'|'light'>(localStorage.getItem('sunpanel.theme')==='light'?'light':'dark')
-const wallpaper=ref<Appearance>({site_title:'Sun-Panel',wallpaper_type:'none',wallpaper_url:''})
+type ThemeMode='dark'|'light'|'system'
+const savedTheme=localStorage.getItem('sunpanel.theme')
+const themeMode=ref<ThemeMode>(savedTheme==='light'||savedTheme==='dark'?savedTheme:'system')
+const themeMedia=window.matchMedia('(prefers-color-scheme: light)')
+const systemPrefersLight=ref(themeMedia.matches)
+const theme=computed<'dark'|'light'>(()=>themeMode.value==='system'?(systemPrefersLight.value?'light':'dark'):themeMode.value)
+const FONT_SCALE_MIN=90,FONT_SCALE_MAX=150,FONT_SCALE_DEFAULT=100
+function readFontScale(){const n=Number(localStorage.getItem('sunpanel.fontScale'));return Number.isFinite(n)&&n>=FONT_SCALE_MIN&&n<=FONT_SCALE_MAX?Math.round(n/5)*5:FONT_SCALE_DEFAULT}
+const fontScale=ref(readFontScale())
+const cardSimpleMode=ref(localStorage.getItem('sunpanel.cardSimpleMode')==='1')
+const wallpaper=ref<Appearance>({site_title:'Sun-Panel',site_logo_url:'',show_site_logo:'true',show_site_title:'true',wallpaper_type:'none',wallpaper_url:'',wallpaper_scrim:'70'})
 /** 站点标题可在系统设置中自定义，未设置时保持原版默认值。 */
 const siteTitle=computed(()=>wallpaper.value.site_title?.trim()||'Sun-Panel')
+const siteLogoUrl=computed(()=>imageWallpaperUrl(wallpaper.value.site_logo_url||''))
+const showSiteLogo=computed(()=>wallpaper.value.show_site_logo!=='false')
+const showSiteTitle=computed(()=>wallpaper.value.show_site_title!=='false')
+const showBrand=computed(()=>(showSiteLogo.value&&!!siteLogoUrl.value)||showSiteTitle.value)
 /** 内置渐变壁纸：颜色与后端 gradientWallpaperPresets 的键保持一致。 */
 const WALLPAPER_GRADIENTS:Record<string,string>={
   aurora:'radial-gradient(ellipse at 20% 0%, rgba(64,196,190,.22), transparent 55%), radial-gradient(ellipse at 80% 10%, rgba(138,92,255,.20), transparent 55%)',
@@ -73,8 +120,11 @@ function applyWallpaper(){
   const type=wallpaper.value.wallpaper_type
   const image=type==='image'?imageWallpaperUrl(wallpaper.value.wallpaper_url):''
   if(image){
-    // 首页始终使用深色遮罩承载白色文字，与原版一致；浅色主题下也不要冲淡壁纸。
-    const bg=`linear-gradient(rgba(6,10,18,.70), rgba(6,10,18,.70)), url("${image.replace(/"/g,'%22')}") center / cover no-repeat fixed`
+    // 遮罩随主题取深/浅底色，保证文字对比度并避免浅色主题被压暗。
+    const parsed=Number(wallpaper.value.wallpaper_scrim)
+    const scrim=(Number.isFinite(parsed)?Math.min(80,Math.max(0,parsed)):70)/100
+    const base=theme.value==='light'?'244,246,251':'6,10,18'
+    const bg=`linear-gradient(rgba(${base},${scrim}), rgba(${base},${scrim})), url("${image.replace(/"/g,'%22')}") center / cover no-repeat fixed`
     root.style.setProperty('--bg-shell',bg)
     root.style.setProperty('--home-bg',bg)
     return
@@ -82,15 +132,24 @@ function applyWallpaper(){
   const preset=WALLPAPER_GRADIENTS[wallpaper.value.wallpaper_url]
   if(type==='gradient'&&preset){
     root.style.setProperty('--bg-shell',preset+', var(--bg)')
-    root.style.setProperty('--home-bg',preset+', #0b1220')
+    root.style.setProperty('--home-bg',preset+', var(--home-base)')
     return
   }
   root.style.removeProperty('--bg-shell')
   root.style.removeProperty('--home-bg')
 }
-function applyTheme(){document.documentElement.dataset.theme=theme.value;localStorage.setItem('sunpanel.theme',theme.value);applyWallpaper()}
-function toggleTheme(){theme.value=theme.value==='light'?'dark':'light';applyTheme()}
-async function loadAppearance(){try{const data=await appearanceApi.get();if(!data)return;wallpaper.value={site_title:data.site_title||'Sun-Panel',wallpaper_type:data.wallpaper_type||'none',wallpaper_url:data.wallpaper_url||''};document.title=siteTitle.value;applyWallpaper()}catch{/* 外观设置加载失败时保留默认背景 */}}
+function applyTheme(){document.documentElement.dataset.theme=theme.value;localStorage.setItem('sunpanel.theme',themeMode.value);applyWallpaper()}
+function setThemeMode(mode:ThemeMode){themeMode.value=mode;applyTheme()}
+function onThemeMediaChange(event:MediaQueryListEvent){systemPrefersLight.value=event.matches;if(themeMode.value==='system')applyTheme()}
+function applyFontScale(){document.documentElement.style.setProperty('--ui-scale',String(fontScale.value/100))}
+function setFontScale(value:number){
+  const n=Math.min(FONT_SCALE_MAX,Math.max(FONT_SCALE_MIN,Math.round(value/5)*5))
+  fontScale.value=n;localStorage.setItem('sunpanel.fontScale',String(n));applyFontScale()
+}
+function onFontScaleInput(event:Event){setFontScale(Number((event.target as HTMLInputElement).value))}
+function setCardSimpleMode(on:boolean){cardSimpleMode.value=on;localStorage.setItem('sunpanel.cardSimpleMode',on?'1':'0')}
+function onCardSimpleChange(event:Event){setCardSimpleMode((event.target as HTMLInputElement).checked)}
+async function loadAppearance(){try{const data=await appearanceApi.get();if(!data)return;wallpaper.value={site_title:data.site_title||'Sun-Panel',site_logo_url:data.site_logo_url||'',show_site_logo:data.show_site_logo||'true',show_site_title:data.show_site_title||'true',wallpaper_type:data.wallpaper_type||'none',wallpaper_url:data.wallpaper_url||'',wallpaper_scrim:data.wallpaper_scrim||'70'};document.title=siteTitle.value;applyWallpaper()}catch{/* 外观设置加载失败时保留默认背景 */}}
 const {lang,t,setLang}=useI18n()
 /** 日期/时间格式跟随界面语言；中文仍为 zh-CN，显示与之前完全一致。 */
 const locale=computed(()=>lang.value==='zh'?'zh-CN':'en-US')
@@ -138,7 +197,7 @@ const notesAppEnabled=computed(()=>apps.value.some(x=>x.app.key==='quick-notes'&
 const activeMicroApps=computed(()=>microApps.value.filter(x=>x.installed&&x.installation_enabled))
 const endpointLabel=computed(()=>endpointMode.value==='auto'?t('endpoint.auto'):endpointMode.value==='lan'?t('endpoint.lan'):t('endpoint.wan'))
 function openSystem(section:'account'|'apps'|'settings'|'users'|'import'='account'){systemSection.value=section;showSystem.value=true;engineMenu.value=false;void loadApps();void loadAdminMicroApps()}
-function selectEngine(engine:SearchEngine){searchEngine.value=engine;localStorage.setItem('sunpanel.searchEngine',engine.id);engineMenu.value=false}
+function selectEngine(engine:SearchEngineDef){searchEngine.value=engine;localStorage.setItem('sunpanel.searchEngine',engine.id);engineMenu.value=false}
 function saveSearchNewWindow(){localStorage.setItem('sunpanel.searchNewWindow',searchNewWindow.value?'1':'0')}
 function cycleEndpoint(){setEndpointMode(endpointMode.value==='auto'?'lan':endpointMode.value==='lan'?'wan':'auto')}
 function goLogin(){window.location.href='/'}
@@ -597,34 +656,35 @@ function beginSizePointerDrag(event:PointerEvent,grid:HTMLElement,origin:CardSiz
   window.addEventListener('pointerup',up,{once:true})
   window.addEventListener('pointercancel',cancel,{once:true})
 }
-onMounted(()=>{applyTheme();loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true);window.addEventListener('message',onMicroMessage)})
-onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true);window.removeEventListener('message',onMicroMessage);microFrames.clear()})
+onMounted(()=>{applyTheme();applyFontScale();themeMedia.addEventListener('change',onThemeMediaChange);loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true);window.addEventListener('message',onMicroMessage)})
+onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);themeMedia.removeEventListener('change',onThemeMediaChange);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true);window.removeEventListener('message',onMicroMessage);microFrames.clear()})
 </script>
 <template>
-<div class="app-shell">
+<div class="app-shell" :class="{'simple-cards':cardSimpleMode}">
 <main class="sun-home">
   <div v-if="publicMode" class="sun-home-inner">
     <header class="sun-header">
       <div class="sun-brandline">
-        <span class="sun-logo">{{siteTitle}}</span>
-        <span class="sun-logo-sep"></span>
+        <span v-if="showSiteLogo&&siteLogoUrl" class="sun-logo sun-logo-image"><img :src="siteLogoUrl" :alt="siteTitle"></span>
+        <span v-if="showSiteTitle" class="sun-logo">{{siteTitle}}</span>
+        <span v-if="showBrand" class="sun-logo-sep"></span>
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
-      <form v-if="publicData?.groups.length" class="sun-search" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
-        <span class="sun-engine" aria-hidden="true">⌕</span>
+      <form v-if="publicData?.groups.length" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
+        <span class="sun-engine" aria-hidden="true"><AppIcon name="search" :size="15"/></span>
         <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')">
-        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch">×</button>
-        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')">⌕</button>
+        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
+        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
       </form>
     </header>
-    <div v-if="error" class="sun-notice" role="alert">{{error}} <button type="button" @click="load">{{t('app.retry')}}</button></div>
+    <div v-if="error" class="sun-notice" role="alert"><span>{{error}}</span><button type="button" class="btn btn-secondary btn-sm" @click="load">{{t('app.retry')}}</button></div>
     <div v-if="loading" class="sun-empty">{{t('app.loading')}}</div>
     <template v-else-if="publicData">
       <section v-for="group in filteredPublicGroups" :key="group.title" class="sun-group">
-        <div class="sun-group-head"><h2>{{group.title}}</h2></div>
+        <div class="sun-section-head"><h2>{{group.title}}</h2></div>
         <div class="sun-grid">
           <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item" :class="'size-'+(card.size||'1x1')" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
-            <span class="sun-card-shell">
+            <span class="sun-card-shell glass">
               <span class="sun-card-icon"><img v-if="iconSrc(card.icon)" :src="iconSrc(card.icon)" alt=""><template v-else>{{card.icon||'↗'}}</template></span>
             </span>
             <span class="sun-card-label">{{card.title}}</span>
@@ -640,63 +700,68 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
   <div v-else class="sun-home-inner">
     <header class="sun-header">
       <div class="sun-brandline">
-        <span class="sun-logo">{{siteTitle}}</span>
-        <span class="sun-logo-sep"></span>
+        <span v-if="showSiteLogo&&siteLogoUrl" class="sun-logo sun-logo-image"><img :src="siteLogoUrl" :alt="siteTitle"></span>
+        <span v-if="showSiteTitle" class="sun-logo">{{siteTitle}}</span>
+        <span v-if="showBrand" class="sun-logo-sep"></span>
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
-      <form v-if="searchEnabled" class="sun-search" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
+      <form v-if="searchEnabled" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
         <button type="button" class="sun-engine" :title="t('apps.searchEngine')" :aria-label="t('apps.searchEngine')" @click.stop="engineMenu=!engineMenu">{{searchEngine.short}}</button>
         <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')" @input="engineMenu=false">
-        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch">×</button>
-        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')">⌕</button>
+        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
+        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
         <div v-if="engineMenu" class="sun-engine-menu" @click.stop>
           <div class="sun-engine-list">
-            <button v-for="engine in SEARCH_ENGINES" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)">{{engine.short}}</button>
+            <button v-for="engine in searchEngines" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)">{{engine.short}}</button>
           </div>
           <label class="sun-engine-check"><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"><span>{{t('apps.newWindow')}}</span></label>
         </div>
       </form>
     </header>
-    <div v-if="error" class="sun-notice" role="alert">{{error}} <button type="button" @click="load">{{t('app.retry')}}</button></div>
+    <div v-if="error" class="sun-notice" role="alert"><span>{{error}}</span><button type="button" class="btn btn-secondary btn-sm" @click="load">{{t('app.retry')}}</button></div>
     <div v-if="loading" class="sun-empty">{{t('app.loading')}}</div>
     <template v-else>
       <section v-if="systemMonitorEnabled" class="sun-monitor">
-        <div class="sun-monitor-head">
+        <div class="sun-section-head">
           <h2>{{t('apps.systemTitle')}}</h2>
-          <div class="sun-monitor-tools">
-            <span class="sun-monitor-hint">{{t('monitor.layoutHint')}}</span>
-            <button type="button" :disabled="systemBusy" @click="loadSystemStatus">{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button>
+          <div class="sun-section-tools">
+            <span class="hint">{{t('monitor.layoutHint')}}</span>
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="systemBusy" @click="loadSystemStatus"><AppIcon name="refresh" :size="13"/>{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button>
           </div>
         </div>
         <p v-if="systemStatusError" class="sun-monitor-error">{{systemStatusError}}</p>
         <div v-else-if="systemStatus && hostMetrics" class="sun-monitor-grid">
-          <article v-for="(w,index) in monitorWidgets" :key="w.id" class="sun-metric" :class="['m-size-'+w.size,{dragging:draggedMonitor===w.id}]" draggable="true" @dragstart.stop="draggedMonitor=w.id" @dragover.prevent @drop.stop="onMonitorDrop(w.id)" @dragend="draggedMonitor=null">
-            <span class="sun-metric-grip" aria-hidden="true" title="">⋮⋮</span>
-            <div class="sun-metric-actions">
-              <button type="button" :disabled="index===0" :title="t('monitor.movePrev')" :aria-label="t('monitor.movePrev')" @click.stop="moveMonitorWidget(index,-1)" @dragstart.stop.prevent>←</button>
-              <button type="button" :disabled="index===monitorWidgets.length-1" :title="t('monitor.moveNext')" :aria-label="t('monitor.moveNext')" @click.stop="moveMonitorWidget(index,1)" @dragstart.stop.prevent>→</button>
+          <article v-for="(w,index) in monitorWidgets" :key="w.id" class="sun-metric glass" :class="['m-size-'+w.size,{dragging:draggedMonitor===w.id}]" draggable="true" @dragstart.stop="draggedMonitor=w.id" @dragover.prevent @drop.stop="onMonitorDrop(w.id)" @dragend="draggedMonitor=null">
+            <div class="sun-metric-top">
+              <span class="sun-metric-grip" aria-hidden="true"><AppIcon name="grip" :size="14"/></span>
+              <div class="sun-metric-actions">
+                <button type="button" class="icon-btn" :disabled="index===0" :title="t('monitor.movePrev')" :aria-label="t('monitor.movePrev')" @click.stop="moveMonitorWidget(index,-1)" @dragstart.stop.prevent><AppIcon name="chevron-left" :size="14"/></button>
+                <button type="button" class="icon-btn" :disabled="index===monitorWidgets.length-1" :title="t('monitor.moveNext')" :aria-label="t('monitor.moveNext')" @click.stop="moveMonitorWidget(index,1)" @dragstart.stop.prevent><AppIcon name="chevron-right" :size="14"/></button>
+              </div>
             </div>
             <div class="sun-metric-title"><span>{{w.title}}</span><b>{{w.value}}</b></div>
             <div class="sun-bar"><span :style="{width:w.percent+'%'}"></span></div>
             <small>{{w.detail}}</small>
-            <button type="button" class="sun-metric-resize" draggable="false" :title="t('monitor.resize',{size:sizeLabel(w.size)})" :aria-label="t('monitor.resize',{size:sizeLabel(w.size)})" @pointerdown.stop.prevent="startMonitorSizeDrag($event,w)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleMonitorSize(w.id)" @keydown.space.prevent.stop="cycleMonitorSize(w.id)">⤢</button>
+            <button type="button" class="sun-metric-resize" draggable="false" :title="t('monitor.resize',{size:sizeLabel(w.size)})" :aria-label="t('monitor.resize',{size:sizeLabel(w.size)})" @pointerdown.stop.prevent="startMonitorSizeDrag($event,w)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleMonitorSize(w.id)" @keydown.space.prevent.stop="cycleMonitorSize(w.id)"><AppIcon name="expand" :size="12"/></button>
           </article>
         </div>
         <p v-else-if="!systemBusy" class="sun-monitor-error">{{t('status.hint')}}</p>
       </section>
       <section v-if="notesAppEnabled" class="sun-notes">
-        <div class="sun-monitor-head">
+        <div class="sun-section-head">
           <h2>{{t('apps.notesTitle')}}</h2>
-          <button type="button" @click="notesComposerOpen=!notesComposerOpen">{{notesComposerOpen?t('notes.cancel'):t('notes.add')}}</button>
+          <div class="sun-section-tools">
+            <button type="button" class="btn btn-secondary btn-sm" @click="notesComposerOpen=!notesComposerOpen"><AppIcon :name="notesComposerOpen?'close':'plus'" :size="13"/>{{notesComposerOpen?t('notes.cancel'):t('notes.add')}}</button>
+          </div>
         </div>
-        <form v-if="notesComposerOpen" class="sun-note-form" @submit.prevent="addNote">
+        <form v-if="notesComposerOpen" class="sun-note-form glass" @submit.prevent="addNote">
           <input v-model="noteTitle" maxlength="120" required :placeholder="t('notes.titlePlaceholder')" :aria-label="t('notes.titlePlaceholder')">
           <textarea v-model="noteContent" maxlength="4000" required :placeholder="t('notes.contentPlaceholder')" :aria-label="t('notes.contentPlaceholder')"></textarea>
-          <button type="submit" :disabled="notesBusy">{{notesBusy?t('notes.saving'):t('notes.save')}}</button>
+          <button type="submit" class="btn btn-primary btn-sm" :disabled="notesBusy">{{notesBusy?t('notes.saving'):t('notes.save')}}</button>
         </form>
         <div v-if="notes.length" class="sun-notes-list">
-          <article v-for="note in notes" :key="note.id" class="sun-note">
-            <div class="sun-note-head"><strong>{{note.title}}</strong><button type="button" @click="deleteNote(note.id)" :disabled="notesBusy" :title="t('notes.delete')" :aria-label="t('notes.delete')">×</button></div>
+          <article v-for="note in notes" :key="note.id" class="sun-note glass">
+            <div class="sun-note-head"><strong>{{note.title}}</strong><button type="button" class="icon-btn" @click="deleteNote(note.id)" :disabled="notesBusy" :title="t('notes.delete')" :aria-label="t('notes.delete')"><AppIcon name="trash" :size="14"/></button></div>
             <p>{{note.content}}</p>
             <small>{{new Date(note.updated_at).toLocaleString(locale)}}</small>
           </article>
@@ -705,65 +770,66 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       </section>
       <template v-if="dashboard">
         <section v-for="g in visibleGroups" :key="g.id" class="sun-group" draggable="true" @dragstart="draggedGroup=g.id" @dragover.prevent @drop.stop="onGroupDrop(g)" @dragend="draggedGroup=null">
-          <div class="sun-group-head">
+          <div class="sun-section-head">
             <h2>{{g.title}}</h2>
-            <div class="sun-group-tools">
-              <button type="button" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)">＋</button>
-              <button type="button" :title="t('group.renameTitle')" :aria-label="t('group.renameTitle')" @click="renameGroup(g)">✎</button>
-              <button type="button" :title="t('group.deleteTitle')" :aria-label="t('group.deleteTitle')" @click="delGroup(g)">×</button>
+            <div class="sun-section-tools sun-group-tools">
+              <button type="button" class="icon-btn" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)"><AppIcon name="plus" :size="15"/></button>
+              <button type="button" class="icon-btn" :title="t('group.renameTitle')" :aria-label="t('group.renameTitle')" @click="renameGroup(g)"><AppIcon name="edit" :size="14"/></button>
+              <button type="button" class="icon-btn" :title="t('group.deleteTitle')" :aria-label="t('group.deleteTitle')" @click="delGroup(g)"><AppIcon name="trash" :size="14"/></button>
             </div>
           </div>
           <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
-            <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note'}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
-              <span class="sun-card-shell">
+            <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
+              <span class="sun-card-shell glass">
                 <span class="sun-card-icon"><img v-if="iconSrc(c.icon)" :src="iconSrc(c.icon)" alt=""><template v-else>{{c.icon||'↗'}}</template></span>
                 <span class="sun-card-actions">
-                  <button type="button" :title="t('card.edit')" :aria-label="t('card.edit')" @click.stop="openEditCard(g.id,c)">✎</button>
-                  <button type="button" :title="t('card.delete')" :aria-label="t('card.delete')" @click.stop="delCard(c)">×</button>
+                  <button type="button" class="icon-btn" :title="t('card.edit')" :aria-label="t('card.edit')" @click.stop="openEditCard(g.id,c)"><AppIcon name="edit" :size="13"/></button>
+                  <button type="button" class="icon-btn" :title="t('card.delete')" :aria-label="t('card.delete')" @click.stop="delCard(c)"><AppIcon name="close" :size="13"/></button>
                 </span>
-                <button type="button" class="sun-card-resize" draggable="false" :title="t('card.resize',{size:sizeLabel(c.size)})" :aria-label="t('card.resize',{size:sizeLabel(c.size)})" @pointerdown.stop.prevent="startCardSizeDrag($event,c,g)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleCardSize(c,g)" @keydown.space.prevent.stop="cycleCardSize(c,g)">⤢</button>
+                <button type="button" class="sun-card-resize" draggable="false" :title="t('card.resize',{size:sizeLabel(c.size)})" :aria-label="t('card.resize',{size:sizeLabel(c.size)})" @pointerdown.stop.prevent="startCardSizeDrag($event,c,g)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleCardSize(c,g)" @keydown.space.prevent.stop="cycleCardSize(c,g)"><AppIcon name="expand" :size="12"/></button>
               </span>
               <span class="sun-card-label">{{c.title}}</span>
               <span v-if="cardFaceText(c)" class="sun-card-desc">{{cardFaceText(c)}}</span>
+              <span v-if="c.lucky_missing" class="sun-card-missing">失效</span>
             </article>
-            <button v-if="!g.cards?.length" type="button" class="sun-add-card" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)">＋</button>
+            <button v-if="!g.cards?.length" type="button" class="sun-add-card" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)"><AppIcon name="plus" :size="20"/></button>
           </div>
         </section>
         <p v-if="searchActive && !visibleGroups.length" class="sun-empty">{{t('apps.noResults')}}</p>
-        <button v-if="!searchActive && !visibleGroups.length" type="button" class="sun-add-group" @click="showGroup=true">{{t('group.addGroup')}}</button>
+        <button v-if="!searchActive && !visibleGroups.length" type="button" class="sun-add-group" @click="showGroup=true"><AppIcon name="plus" :size="14"/>{{t('group.addGroup')}}</button>
       </template>
       <div v-else class="sun-empty">
         <h2>{{t('empty.title')}}</h2><p>{{t('empty.subtitle')}}</p>
-        <button type="button" class="sun-action" @click="loginMode=true;bootstrapMode=true">{{t('empty.bootstrap')}}</button>
-        <button type="button" class="sun-action sun-action-ghost" @click="loginMode=true;bootstrapMode=false">{{t('empty.login')}}</button>
+        <button type="button" class="btn btn-primary" @click="loginMode=true;bootstrapMode=true">{{t('empty.bootstrap')}}</button>
+        <button type="button" class="btn btn-secondary" @click="loginMode=true;bootstrapMode=false">{{t('empty.login')}}</button>
       </div>
     </template>
   </div>
   <div v-if="!publicMode" class="sun-floating">
-    <button type="button" class="sun-fab sun-fab-pill" :title="endpointLabel" :aria-label="endpointLabel" @click="cycleEndpoint"><span aria-hidden="true">⇄</span><span class="sun-fab-dot" :class="'mode-'+endpointMode"></span></button>
-    <button type="button" class="sun-fab" :title="t('nav.system')" :aria-label="t('nav.system')" @click="toggleSystem"><span aria-hidden="true">▦</span></button>
+    <button type="button" class="sun-fab sun-fab-pill" :title="endpointLabel" :aria-label="endpointLabel" @click="cycleEndpoint"><AppIcon name="swap" :size="15"/><span class="sun-fab-dot" :class="'mode-'+endpointMode"></span></button>
+    <button type="button" class="sun-fab" :title="t('nav.system')" :aria-label="t('nav.system')" @click="toggleSystem"><AppIcon name="grid" :size="16"/></button>
   </div>
   <div v-else class="sun-floating">
-    <button type="button" class="sun-fab" :title="t('app.login')" :aria-label="t('app.login')" @click="goLogin"><span aria-hidden="true">◉</span></button>
+    <button type="button" class="sun-fab" :title="t('app.login')" :aria-label="t('app.login')" @click="goLogin"><AppIcon name="lock" :size="15"/></button>
   </div>
 </main>
 <div v-if="showSystem && user" class="sun-apps-layer" @click.self="showSystem=false" @keydown.esc.stop="showSystem=false">
   <section class="sun-apps-dialog" role="dialog" aria-modal="true" :aria-label="t('apps.title')">
     <header class="sun-apps-top">
       <div><p class="overline">{{t('apps.overline')}}</p><h2>{{t('apps.title')}}</h2><p class="subheading">{{t('apps.subtitle')}}</p></div>
-      <button type="button" class="sun-apps-close" :aria-label="t('apps.collapse')" @click="showSystem=false">×</button>
+      <button type="button" class="icon-btn sun-apps-close" :aria-label="t('apps.collapse')" @click="showSystem=false"><AppIcon name="close" :size="16"/></button>
     </header>
     <div class="sun-apps-body">
       <aside class="sun-apps-nav">
-        <button type="button" :class="{active:systemSection==='account'}" @click="systemSection='account'">{{t('apps.tabAccount')}}</button>
-        <button type="button" :class="{active:systemSection==='apps'}" @click="systemSection='apps'">{{t('apps.tabApps')}}</button>
+        <button type="button" :class="{active:systemSection==='account'}" @click="systemSection='account'"><AppIcon name="user" :size="15"/>{{t('apps.tabAccount')}}</button>
+        <button type="button" :class="{active:systemSection==='apps'}" @click="systemSection='apps'"><AppIcon name="grid" :size="15"/>{{t('apps.tabApps')}}</button>
         <template v-if="isAdmin">
-          <button type="button" :class="{active:systemSection==='settings'}" @click="systemSection='settings'">{{t('apps.tabSettings')}}</button>
-          <button type="button" :class="{active:systemSection==='users'}" @click="systemSection='users'">{{t('apps.tabUsers')}}</button>
-          <button type="button" :class="{active:systemSection==='import'}" @click="systemSection='import'">{{t('apps.tabImport')}}</button>
+          <button type="button" :class="{active:systemSection==='settings'}" @click="systemSection='settings'"><AppIcon name="settings" :size="15"/>{{t('apps.tabSettings')}}</button>
+          <button type="button" :class="{active:systemSection==='users'}" @click="systemSection='users'"><AppIcon name="users" :size="15"/>{{t('apps.tabUsers')}}</button>
+          <button type="button" :class="{active:systemSection==='import'}" @click="systemSection='import'"><AppIcon name="upload" :size="15"/>{{t('apps.tabImport')}}</button>
         </template>
         <span class="sun-apps-nav-spacer"></span>
-        <button type="button" @click="logout">{{t('nav.logout')}}</button>
+        <button type="button" @click="logout"><AppIcon name="logout" :size="15"/>{{t('nav.logout')}}</button>
       </aside>
       <div class="sun-apps-content">
         <template v-if="systemSection==='account'">
@@ -771,84 +837,138 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             <span class="sun-account-avatar">{{(user.display_name||user.email).slice(0,1).toUpperCase()}}</span>
             <div><strong>{{user.display_name||user.email}}</strong><p>{{user.email}}</p></div>
           </div>
-          <h3 class="sun-apps-section">{{t('apps.preferences')}}</h3>
-          <div class="sun-preference-grid">
-            <button type="button" @click="toggleTheme">{{theme==='light'?t('theme.toDark'):t('theme.toLight')}}</button>
-            <button type="button" @click="setLang(lang==='zh'?'en':'zh')">{{lang==='zh'?t('lang.switchToEn'):t('lang.switchToZh')}}</button>
-            <button type="button" @click="showSystem=false;openRules()">{{t('nav.rules')}}</button>
+          <h3 class="section-title">{{t('apps.preferences')}}</h3>
+          <div class="setting-row">
+            <span>{{t('apps.themeMode')}}</span>
+            <div class="setting-control">
+              <div class="segmented" role="group" :aria-label="t('apps.themeMode')">
+                <button type="button" class="segment" :class="{active:themeMode==='light'}" @click="setThemeMode('light')"><AppIcon name="sun" :size="13"/>{{t('theme.light')}}</button>
+                <button type="button" class="segment" :class="{active:themeMode==='dark'}" @click="setThemeMode('dark')"><AppIcon name="moon" :size="13"/>{{t('theme.dark')}}</button>
+                <button type="button" class="segment" :class="{active:themeMode==='system'}" @click="setThemeMode('system')"><AppIcon name="monitor" :size="13"/>{{t('theme.system')}}</button>
+              </div>
+            </div>
           </div>
-          <h3 class="sun-apps-section">{{t('nav.endpointGroup')}}</h3>
-          <div class="sun-preference-grid endpoint-choice" role="group" :aria-label="t('nav.endpointGroup')">
-            <button type="button" :class="{active:endpointMode==='auto'}" :title="t('endpoint.autoHint')" @click="setEndpointMode('auto')">{{t('endpoint.auto')}}</button>
-            <button type="button" :class="{active:endpointMode==='lan'}" :title="t('endpoint.lanHint')" @click="setEndpointMode('lan')">{{t('endpoint.lan')}}</button>
-            <button type="button" :class="{active:endpointMode==='wan'}" :title="t('endpoint.wanHint')" @click="setEndpointMode('wan')">{{t('endpoint.wan')}}</button>
+          <label class="setting-row">
+            <span>{{t('apps.uiScale')}}</span>
+            <div class="setting-control"><input type="range" :min="90" :max="150" step="5" :value="fontScale" :aria-label="t('apps.uiScale')" @input="onFontScaleInput"><b class="badge">{{fontScale}}%</b></div>
+          </label>
+          <label class="setting-row">
+            <span>{{t('apps.cardSimpleMode')}}</span>
+            <div class="setting-control"><input type="checkbox" :checked="cardSimpleMode" @change="onCardSimpleChange"></div>
+          </label>
+          <div class="form-row">
+            <button type="button" class="btn btn-secondary" @click="setLang(lang==='zh'?'en':'zh')">{{lang==='zh'?t('lang.switchToEn'):t('lang.switchToZh')}}</button>
+            <button type="button" class="btn btn-secondary" @click="showSystem=false;openRules()">{{t('nav.rules')}}</button>
           </div>
-          <p class="sun-apps-hint">{{t('apps.accountHint')}}</p>
-          <h3 class="sun-apps-section">{{t('apps.passwordTitle')}}</h3>
-          <form class="sun-panel-form" @submit.prevent="changeOwnPassword">
+          <h3 class="section-title">{{t('nav.endpointGroup')}}</h3>
+          <div class="segmented" role="group" :aria-label="t('nav.endpointGroup')">
+            <button type="button" class="segment" :class="{active:endpointMode==='auto'}" :title="t('endpoint.autoHint')" @click="setEndpointMode('auto')">{{t('endpoint.auto')}}</button>
+            <button type="button" class="segment" :class="{active:endpointMode==='lan'}" :title="t('endpoint.lanHint')" @click="setEndpointMode('lan')">{{t('endpoint.lan')}}</button>
+            <button type="button" class="segment" :class="{active:endpointMode==='wan'}" :title="t('endpoint.wanHint')" @click="setEndpointMode('wan')">{{t('endpoint.wan')}}</button>
+          </div>
+          <p class="hint">{{t('apps.accountHint')}}</p>
+          <h3 class="section-title">{{t('apps.searchEngines')}}</h3>
+          <ul class="list sun-engine-list">
+            <li v-for="engine in searchEngines" :key="engine.id" class="list-row">
+              <span class="badge sun-engine-badge">{{engine.short}}</span>
+              <div class="meta"><strong>{{engine.name}}</strong><small>{{engine.url}}</small></div>
+              <div class="list-actions"><button type="button" class="btn btn-ghost btn-sm" :disabled="searchEngines.length<=1" :aria-label="t('apps.removeEngine')" @click="removeSearchEngine(engine)">{{t('apps.removeEngine')}}</button></div>
+            </li>
+          </ul>
+          <form class="form-row" @submit.prevent="addSearchEngine">
+            <input v-model="engineDraft.name" required :placeholder="t('apps.engineName')" :aria-label="t('apps.engineName')">
+            <input v-model="engineDraft.short" required maxlength="2" :placeholder="t('apps.engineShort')" :aria-label="t('apps.engineShort')">
+            <input v-model="engineDraft.url" required :placeholder="t('apps.engineUrl')" :aria-label="t('apps.engineUrl')">
+            <button type="submit" class="btn btn-primary">{{t('apps.addEngine')}}</button>
+          </form>
+          <p v-if="engineError" class="alert alert-error">{{engineError}}</p>
+          <p class="hint">{{t('apps.engineHint')}}</p>
+          <h3 class="section-title">{{t('apps.passwordTitle')}}</h3>
+          <form class="form-row" @submit.prevent="changeOwnPassword">
             <input v-model="passwordDraft.current" type="password" required autocomplete="current-password" :placeholder="t('apps.passwordCurrent')" :aria-label="t('apps.passwordCurrent')">
             <input v-model="passwordDraft.next" type="password" required minlength="12" autocomplete="new-password" :placeholder="t('apps.passwordNew')" :aria-label="t('apps.passwordNew')">
             <input v-model="passwordDraft.confirm" type="password" required minlength="12" autocomplete="new-password" :placeholder="t('apps.passwordConfirm')" :aria-label="t('apps.passwordConfirm')">
-            <button type="submit" class="primary-button" :disabled="passwordBusy">{{passwordBusy?t('apps.passwordSaving'):t('apps.passwordSubmit')}}</button>
+            <button type="submit" class="btn btn-primary" :disabled="passwordBusy">{{passwordBusy?t('apps.passwordSaving'):t('apps.passwordSubmit')}}</button>
           </form>
-          <p v-if="passwordError" class="admin-error">{{passwordError}}</p>
-          <p v-if="passwordNotice" class="admin-notice">{{passwordNotice}}</p>
-          <p class="sun-apps-hint">{{t('apps.passwordHint')}}</p>
+          <p v-if="passwordError" class="alert alert-error">{{passwordError}}</p>
+          <p v-if="passwordNotice" class="alert alert-info">{{passwordNotice}}</p>
+          <p class="hint">{{t('apps.passwordHint')}}</p>
         </template>
         <template v-else-if="systemSection==='apps'">
-          <div v-if="appsLoading" class="sun-apps-empty">{{t('apps.loading')}}</div>
+          <div v-if="appsLoading" class="sun-empty">{{t('apps.loading')}}</div>
           <div v-else class="apps-grid">
             <article v-for="item in apps" :key="item.app.key" class="app-tile">
-              <div class="app-tile-top"><span class="app-icon">{{item.app.icon==='clock'?'◷':item.app.icon==='activity'?'⌁':item.app.icon==='search'?'⌕':'✎'}}</span><span class="app-category">{{item.app.category}}</span></div>
+              <div class="app-tile-top"><span class="app-icon"><AppIcon :name="item.app.icon==='clock'?'clock':item.app.icon==='activity'?'activity':item.app.icon==='search'?'search':'edit'" :size="18"/></span><span class="app-category">{{item.app.category}}</span></div>
               <h3>{{item.app.name}}</h3><p>{{item.app.description}}</p>
-              <div class="app-tile-actions"><button v-if="!item.installed" type="button" :disabled="busy" @click="installApp(item.app.key)">{{t('apps.install')}}</button><template v-else><button type="button" :disabled="busy" @click="toggleApp(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="subtle-action" :disabled="busy" @click="uninstallApp(item.app.key)">{{t('apps.uninstall')}}</button></template></div>
+              <div class="app-tile-actions"><button v-if="!item.installed" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="installApp(item.app.key)">{{t('apps.install')}}</button><template v-else><button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="toggleApp(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="uninstallApp(item.app.key)">{{t('apps.uninstall')}}</button></template></div>
             </article>
           </div>
-          <h3 class="sun-apps-section">{{t('apps.microTitle')}}</h3>
+          <h3 class="section-title">{{t('apps.microTitle')}}</h3>
           <div v-if="microApps.length" class="micro-app-grid">
             <article v-for="item in microApps" :key="item.id" class="app-tile">
-              <div class="app-tile-top"><span class="app-icon">◇</span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div>
+              <div class="app-tile-top"><span class="app-icon"><AppIcon name="layers" :size="18"/></span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div>
               <h3>{{item.name}}</h3><p>{{item.description}}</p>
-              <div class="app-tile-actions"><button v-if="!item.installed" type="button" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button type="button" :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="subtle-action" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div>
-              <details v-if="item.installed&&item.settings?.length" class="micro-app-settings"><summary>{{t('micro.settings')}}</summary><label v-for="spec in item.settings" :key="spec.key"><span>{{spec.label}}</span><select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select><input v-else-if="spec.type==='boolean'" type="checkbox" v-model="microSettingValues(item)[spec.key]"><input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]"><input v-else type="text" v-model="microSettingValues(item)[spec.key]"></label><button type="button" class="primary-button" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button></details>
+              <div class="app-tile-actions"><button v-if="!item.installed" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div>
+              <details v-if="item.installed&&item.settings?.length" class="micro-app-settings">
+                <summary>{{t('micro.settings')}}</summary>
+                <template v-for="spec in item.settings" :key="spec.key">
+                  <label v-if="spec.type==='boolean'" class="check-field"><input type="checkbox" v-model="microSettingValues(item)[spec.key]"><span>{{spec.label}}</span></label>
+                  <label v-else class="field"><span>{{spec.label}}</span>
+                    <select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select>
+                    <input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]">
+                    <input v-else type="text" v-model="microSettingValues(item)[spec.key]">
+                  </label>
+                </template>
+                <button type="button" class="btn btn-primary btn-sm" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button>
+              </details>
             </article>
           </div>
-          <p v-else class="sun-apps-empty">{{t('apps.microEmpty')}}</p>
+          <p v-else class="sun-empty">{{t('apps.microEmpty')}}</p>
           <template v-if="activeMicroApps.length">
-            <h3 class="sun-apps-section">{{t('apps.microWidgets')}}</h3>
+            <h3 class="section-title">{{t('apps.microWidgets')}}</h3>
             <div class="sun-micro-widgets">
               <article v-for="item in activeMicroApps" :key="'frame-'+item.id" class="micro-app-frame" :class="'size-'+(item.size||'1x1')">
-                <div class="widget-title"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="widget-muted">{{item.author||t('apps.isolated')}}</span></div>
+                <div class="micro-frame-head"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="hint">{{item.author||t('apps.isolated')}}</span></div>
                 <iframe :ref="el=>registerMicroFrame(item.id,el)" :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name" @load="onMicroFrameLoad(item)"></iframe>
               </article>
             </div>
           </template>
           <template v-else>
-            <p class="sun-apps-empty">{{t('apps.microDisabled')}}</p>
+            <p class="sun-empty">{{t('apps.microDisabled')}}</p>
           </template>
-          <div v-if="trustedSources.length" class="trusted-sources"><p class="overline">{{t('apps.trustedOverline')}}</p><a v-for="source in trustedSources" :key="source.id" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}} ↗</a><p class="widget-muted">{{t('apps.trustedHint')}}</p></div>
+          <div v-if="trustedSources.length" class="trusted-sources">
+            <p class="overline">{{t('apps.trustedOverline')}}</p>
+            <a v-for="source in trustedSources" :key="source.id" class="trusted-link" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}}<AppIcon name="external" :size="12"/></a>
+            <p class="hint">{{t('apps.trustedHint')}}</p>
+          </div>
           <template v-if="isAdmin">
-            <h3 class="sun-apps-section">{{t('apps.adminApps')}}</h3>
-            <form class="sun-panel-form" @submit.prevent="uploadMicroPackage">
+            <h3 class="section-title">{{t('apps.adminApps')}}</h3>
+            <form class="form-row" @submit.prevent="uploadMicroPackage">
               <input type="file" accept=".zip,application/zip" required :aria-label="t('apps.uploadMicro')" @change="onPackageSelected">
-              <button type="submit" class="primary-button" :disabled="packageBusy||!packageFile">{{packageBusy?t('apps.uploading'):t('apps.uploadMicro')}}</button>
+              <button type="submit" class="btn btn-primary" :disabled="packageBusy||!packageFile">{{packageBusy?t('apps.uploading'):t('apps.uploadMicro')}}</button>
             </form>
-            <p class="sun-apps-hint">{{t('apps.uploadHint')}}</p>
-            <h4 class="sun-apps-subtitle">{{t('apps.packagesTitle')}}</h4>
-            <ul class="sun-panel-list">
-              <li v-for="item in adminPackages" :key="item.id"><span><strong>{{item.name}}</strong><small>{{item.key}} · {{item.version}}</small></span><span class="sun-panel-list-actions"><button type="button" :disabled="packageBusy" @click="togglePackage(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="danger" :disabled="packageBusy" @click="deletePackage(item)">{{t('apps.delete')}}</button></span></li>
+            <p class="hint">{{t('apps.uploadHint')}}</p>
+            <h4 class="section-subtitle">{{t('apps.packagesTitle')}}</h4>
+            <ul class="list">
+              <li v-for="item in adminPackages" :key="item.id" class="list-row">
+                <span class="meta"><strong>{{item.name}}</strong><small>{{item.key}} · {{item.version}}</small></span>
+                <span class="list-actions"><button type="button" class="btn btn-secondary btn-sm" :disabled="packageBusy" @click="togglePackage(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-danger btn-sm" :disabled="packageBusy" @click="deletePackage(item)">{{t('apps.delete')}}</button></span>
+              </li>
             </ul>
-            <h4 class="sun-apps-subtitle">{{t('apps.sourcesTitle')}}</h4>
-            <form class="sun-panel-form" @submit.prevent="addTrustedSource">
+            <h4 class="section-subtitle">{{t('apps.sourcesTitle')}}</h4>
+            <form class="form-row" @submit.prevent="addTrustedSource">
               <input v-model="sourceDraft.name" required maxlength="80" :placeholder="t('apps.sourceName')" :aria-label="t('apps.sourceName')">
               <input v-model="sourceDraft.url" type="url" required :placeholder="t('apps.sourceUrl')" :aria-label="t('apps.sourceUrl')">
-              <button type="submit" :disabled="sourceBusy">{{t('apps.sourceAdd')}}</button>
+              <button type="submit" class="btn btn-primary" :disabled="sourceBusy">{{t('apps.sourceAdd')}}</button>
             </form>
-            <ul class="sun-panel-list">
-              <li v-for="source in adminSources" :key="source.id"><span><strong>{{source.name}}</strong><small>{{source.url}}</small></span><button type="button" class="danger" :disabled="sourceBusy" @click="removeTrustedSource(source)">{{t('apps.delete')}}</button></li>
+            <ul class="list">
+              <li v-for="source in adminSources" :key="source.id" class="list-row">
+                <span class="meta"><strong>{{source.name}}</strong><small>{{source.url}}</small></span>
+                <span class="list-actions"><button type="button" class="btn btn-danger btn-sm" :disabled="sourceBusy" @click="removeTrustedSource(source)">{{t('apps.delete')}}</button></span>
+              </li>
             </ul>
           </template>
-          <p class="apps-footnote">{{t('apps.footnote')}}</p>
+          <p class="hint">{{t('apps.footnote')}}</p>
         </template>
         <AdminSections v-else :section="adminSection" @appearance-changed="loadAppearance" />
       </div>
@@ -857,73 +977,107 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 </div>
 <div v-if="contextMenu" class="context-menu" role="menu" :style="{left:contextMenu.x+'px',top:contextMenu.y+'px'}" @click.stop>
 <p class="context-title">{{contextMenu.card.title}}</p>
-<template v-if="contextMenu.card.kind==='note'"><button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()">{{t('menu.viewDetail')}}</button></template>
+<template v-if="contextMenu.card.kind==='note'"><button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()"><AppIcon name="note" :size="14"/>{{t('menu.viewDetail')}}</button></template>
 <template v-else>
-<button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()">{{t('menu.openNewTab')}}</button>
-<button role="menuitem" @click="openCard(contextMenu.card,false);closeContextMenu()">{{t('menu.openHere')}}</button>
-<button role="menuitem" @click="copyCardLink(contextMenu.card)">{{t('menu.copyLink')}}</button>
+<button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()"><AppIcon name="external" :size="14"/>{{t('menu.openNewTab')}}</button>
+<button role="menuitem" @click="openCard(contextMenu.card,false);closeContextMenu()"><AppIcon name="arrow-right" :size="14"/>{{t('menu.openHere')}}</button>
+<button role="menuitem" @click="copyCardLink(contextMenu.card)"><AppIcon name="link" :size="14"/>{{t('menu.copyLink')}}</button>
 <div v-if="contextMenu.card.kind==='link'&&effectiveAddresses(contextMenu.card).length" class="context-addresses">
 <p class="context-title">{{t('field.addresses')}}</p>
 <div v-for="(addr,idx) in effectiveAddresses(contextMenu.card)" :key="idx" class="context-address">
 <span class="context-address-label" :title="addr.url">{{scopeLabel(addr.scope)}}{{addr.label?' · '+addr.label:''}}</span>
 <div class="context-address-actions">
-<button role="menuitem" :title="t('menu.openNewTab')" :aria-label="t('menu.openNewTab')" @click="openAddress(addr.url,'new')">↗</button>
-<button role="menuitem" :title="t('menu.openHere')" :aria-label="t('menu.openHere')" @click="openAddress(addr.url,'here')">→</button>
-<button role="menuitem" :title="t('menu.openEmbed')" :aria-label="t('menu.openEmbed')" @click="openIframe(contextMenu.card,addr.url)">▣</button>
+<button role="menuitem" :title="t('menu.openNewTab')" :aria-label="t('menu.openNewTab')" @click="openAddress(addr.url,'new')"><AppIcon name="external" :size="13"/></button>
+<button role="menuitem" :title="t('menu.openHere')" :aria-label="t('menu.openHere')" @click="openAddress(addr.url,'here')"><AppIcon name="arrow-right" :size="13"/></button>
+<button role="menuitem" :title="t('menu.openEmbed')" :aria-label="t('menu.openEmbed')" @click="openIframe(contextMenu.card,addr.url)"><AppIcon name="embed" :size="13"/></button>
 </div>
 </div>
 </div>
 </template>
-<button role="menuitem" @click="openEditCard(contextMenu.group.id,contextMenu.card);closeContextMenu()">{{t('menu.edit')}}</button>
-<button role="menuitem" class="danger" @click="delCard(contextMenu.card);closeContextMenu()">{{t('menu.delete')}}</button>
+<button role="menuitem" @click="openEditCard(contextMenu.group.id,contextMenu.card);closeContextMenu()"><AppIcon name="edit" :size="14"/>{{t('menu.edit')}}</button>
+<button role="menuitem" class="danger" @click="delCard(contextMenu.card);closeContextMenu()"><AppIcon name="trash" :size="14"/>{{t('menu.delete')}}</button>
 </div>
 <div v-if="toast" class="toast" role="status">{{toast}}</div>
 <IconPicker v-if="iconPickerOpen" :model-value="cardIcon" @update:model-value="cardIcon=$event" @close="iconPickerOpen=false" />
 <datalist id="scope-options"><option value="default"></option><option value="lan"></option><option value="wan"></option></datalist>
 <div v-if="showRules" class="modal-backdrop modal-top" @click.self="showRules=false">
 <form class="dialog dialog-wide" role="dialog" aria-modal="true" @submit.prevent="saveRules">
-<button type="button" class="dialog-close" :aria-label="t('dialog.close')" @click="showRules=false">×</button>
+<button type="button" class="icon-btn dialog-close" :aria-label="t('dialog.close')" @click="showRules=false"><AppIcon name="close" :size="16"/></button>
 <p class="overline">{{t('nav.rules')}}</p><h2>{{t('dialog.rulesTitle')}}</h2>
-<p class="field-hint">{{t('dialog.rulesHint')}}</p>
-<p v-if="!rulesDraft.length" class="field-hint">{{t('rules.empty')}}</p>
+<p class="hint">{{t('dialog.rulesHint')}}</p>
+<p v-if="!rulesDraft.length" class="hint">{{t('rules.empty')}}</p>
 <div v-for="(rule,idx) in rulesDraft" :key="idx" class="rule-row">
 <input v-model="rule.pattern" maxlength="255" required :placeholder="t('placeholder.rulePattern')" :aria-label="t('field.rulePattern')">
 <input v-model="rule.target_scope" maxlength="32" list="scope-options" required :placeholder="t('field.ruleScope')" :aria-label="t('field.ruleScope')">
-<label class="rule-enabled"><input v-model="rule.enabled" type="checkbox"> {{t('field.ruleEnabled')}}</label>
-<button type="button" class="secondary-button" :title="t('rules.remove')" :aria-label="t('rules.remove')" @click="removeRuleRow(idx)">×</button>
+<label class="check-field"><input v-model="rule.enabled" type="checkbox"><span>{{t('field.ruleEnabled')}}</span></label>
+<button type="button" class="icon-btn" :title="t('rules.remove')" :aria-label="t('rules.remove')" @click="removeRuleRow(idx)"><AppIcon name="close" :size="14"/></button>
 </div>
-<button type="button" class="secondary-button" @click="addRuleRow">{{t('rules.add')}}</button>
-<button class="primary-button" :disabled="rulesBusy">{{rulesBusy?t('rules.saving'):t('rules.save')}}</button>
+<div class="form-row"><button type="button" class="btn btn-secondary" @click="addRuleRow"><AppIcon name="plus" :size="14"/>{{t('rules.add')}}</button></div>
+<div class="dialog-actions"><button class="btn btn-primary" :disabled="rulesBusy">{{rulesBusy?t('rules.saving'):t('rules.save')}}</button></div>
 </form>
 </div>
 <div v-if="noteDetail" class="modal-backdrop modal-top" @click.self="noteDetail=null">
 <div class="dialog dialog-wide note-detail" role="dialog" aria-modal="true">
-<button type="button" class="dialog-close" :aria-label="t('dialog.close')" @click="noteDetail=null">×</button>
+<button type="button" class="icon-btn dialog-close" :aria-label="t('dialog.close')" @click="noteDetail=null"><AppIcon name="close" :size="16"/></button>
 <p class="overline">{{t('kind.note')}}</p><h2>{{noteDetail.title}}</h2>
 <p v-if="noteDetail.description" class="note-detail-text">{{noteDetail.description}}</p>
 <template v-if="noteDetail.note"><p class="overline note-detail-sub">{{t('field.note')}}</p><p class="note-detail-text">{{noteDetail.note}}</p></template>
-<p v-if="!noteDetail.description&&!noteDetail.note" class="field-hint">{{t('noteDetail.empty')}}</p>
+<p v-if="!noteDetail.description&&!noteDetail.note" class="hint">{{t('noteDetail.empty')}}</p>
 </div>
 </div>
 <div v-if="iframePreview" class="modal-backdrop modal-top" @click.self="iframePreview=null">
 <div class="dialog dialog-wide" role="dialog" aria-modal="true">
-<button type="button" class="dialog-close" :aria-label="t('dialog.close')" @click="iframePreview=null">×</button>
+<button type="button" class="icon-btn dialog-close" :aria-label="t('dialog.close')" @click="iframePreview=null"><AppIcon name="close" :size="16"/></button>
 <p class="overline">{{iframePreview.title}}</p><h2>{{t('menu.openEmbed')}}</h2>
 <iframe class="embed-frame" :src="iframePreview.url" :title="iframePreview.title" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-downloads" referrerpolicy="no-referrer" loading="lazy"></iframe>
-<p class="field-hint">{{iframePreview.url}}</p>
+<p class="hint">{{iframePreview.url}}</p>
 </div>
 </div>
 <div v-if="showGroup||showCard||loginMode" class="modal-backdrop" @click.self="closeDialogs" @keydown.esc.stop="closeDialogs">
 <form :class="['dialog', showCard?'dialog-wide':'']" role="dialog" aria-modal="true" aria-labelledby="dialog-title" @submit.prevent="loginMode?(bootstrapMode?bootstrap():login()):showGroup?addGroup():saveCard()">
-<button type="button" class="dialog-close" :aria-label="t('dialog.close')" @click="closeDialogs">×</button>
+<button type="button" class="icon-btn dialog-close" :aria-label="t('dialog.close')" @click="closeDialogs"><AppIcon name="close" :size="16"/></button>
 <p class="overline">{{loginMode?t('dialog.overlineAccount'):showGroup?t('dialog.overlineOrganize'):t('dialog.overlineLink')}}</p><h2 id="dialog-title">{{loginMode?(bootstrapMode?t('dialog.bootstrapTitle'):t('dialog.loginTitle')):showGroup?t('dialog.groupTitle'):editingCard?t('dialog.editCardTitle'):t('dialog.addCardTitle')}}</h2>
-<template v-if="loginMode"><label>{{t('field.email')}}<input v-model="email" type="email" autocomplete="username" required></label><label v-if="bootstrapMode">{{t('field.displayName')}}<input v-model="bootstrapName" maxlength="100" required></label><label v-if="bootstrapMode">{{t('field.bootstrapToken')}}<input v-model="bootstrapToken" type="password" required autocomplete="off"></label><label>{{t('field.password')}}<input v-model="password" type="password" :minlength="bootstrapMode?12:1" :autocomplete="bootstrapMode?'new-password':'current-password'" required></label><p v-if="bootstrapMode" class="widget-muted">{{t('field.passwordHint')}}</p><button v-if="!bootstrapMode" type="button" class="link-button" @click="forgotMode=!forgotMode">{{t('login.forgot')}}</button><p v-if="!bootstrapMode&&forgotMode" class="field-hint">{{t('login.forgotHint')}}</p></template>
-<template v-else-if="showGroup"><label>{{t('field.groupName')}}<input v-model="groupTitle" required maxlength="100" :placeholder="t('placeholder.groupName')"></label></template>
-<template v-else><label>{{t('field.cardName')}}<input v-model="cardTitle" required maxlength="120" :placeholder="t('placeholder.cardName')"></label><label>{{t('field.kind')}}<select v-model="cardKind"><option value="link">{{t('kind.link')}}</option><option value="note">{{t('kind.note')}}</option></select></label><p v-if="cardKind==='note'" class="field-hint">{{t('field.noteKindHint')}}</p><template v-if="cardKind==='link'"><p class="field-label">{{t('field.addresses')}}</p><div v-for="(addr,idx) in cardAddresses" :key="idx" class="address-row"><input v-model="addr.label" maxlength="100" :placeholder="t('field.addressLabel')" :aria-label="t('field.addressLabel')"><select class="address-scope" :value="scopePreset(addr.scope)" :aria-label="t('field.addressScope')" @change="onScopePresetChange(addr,$event)"><option value="default">{{t('scope.default')}}</option><option value="lan">{{t('scope.lan')}}</option><option value="wan">{{t('scope.wan')}}</option><option value="custom">{{t('scope.custom')}}</option></select><input v-if="isCustomScope(addr.scope)" v-model="addr.scope" maxlength="32" class="address-scope-custom" :placeholder="t('field.addressScope')" :aria-label="t('field.addressScope')"><input v-model="addr.url" type="url" placeholder="https://…" :aria-label="t('field.addressUrl')"><button type="button" class="secondary-button" :disabled="cardAddresses.length<=1" :title="t('field.removeAddress')" :aria-label="t('field.removeAddress')" @click="removeCardAddress(idx)">×</button></div><button type="button" class="secondary-button" @click="addCardAddress">{{t('field.addAddress')}}</button><p class="field-hint">{{t('field.scopeHint')}}</p></template><label>{{t('field.description')}}<textarea v-model="cardDescription" maxlength="500" rows="2" :placeholder="t('placeholder.description')"></textarea></label><label>{{t('field.note')}}<textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label><label>{{t('field.icon')}}<div class="icon-field"><span class="icon-preview"><img v-if="iconSrc(cardIcon)" :src="iconSrc(cardIcon)" alt=""><template v-else>{{cardIcon||'↗'}}</template></span><input v-model="cardIcon" maxlength="512" :placeholder="t('placeholder.icon')"><button type="button" class="secondary-button" @click="iconPickerOpen=true">{{t('field.pickIcon')}}</button></div></label><label class="public-card-toggle"><input v-model="cardPublic" type="checkbox"> {{t('field.publicCard')}}</label><label>{{t('field.cardSize')}}<select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">{{t('field.sizeFull')}}</option></select></label></template>
-<button class="primary-button" :disabled="busy">{{busy?t('dialog.processing'):loginMode?(bootstrapMode?t('dialog.bootstrapSubmit'):t('dialog.login')):showGroup?t('dialog.groupSubmit'):editingCard?t('dialog.saveChanges'):t('dialog.addCardSubmit')}}</button>
-</form></div></div>
+<template v-if="loginMode">
+<label class="field"><span>{{t('field.email')}}</span><input v-model="email" type="email" autocomplete="username" required></label>
+<label v-if="bootstrapMode" class="field"><span>{{t('field.displayName')}}</span><input v-model="bootstrapName" maxlength="100" required></label>
+<label v-if="bootstrapMode" class="field"><span>{{t('field.bootstrapToken')}}</span><input v-model="bootstrapToken" type="password" required autocomplete="off"></label>
+<label class="field"><span>{{t('field.password')}}</span><input v-model="password" type="password" :minlength="bootstrapMode?12:1" :autocomplete="bootstrapMode?'new-password':'current-password'" required></label>
+<p v-if="bootstrapMode" class="hint">{{t('field.passwordHint')}}</p>
+<button v-if="!bootstrapMode" type="button" class="btn-link" @click="forgotMode=!forgotMode">{{t('login.forgot')}}</button>
+<p v-if="!bootstrapMode&&forgotMode" class="hint">{{t('login.forgotHint')}}</p>
 </template>
-<style scoped>
-/* 顶栏的语言/主题按钮放在一起，保持与改造前一致的两端对齐布局。 */
-.topbar-tools{display:flex;align-items:center;gap:10px}
-</style>
+<template v-else-if="showGroup">
+<label class="field"><span>{{t('field.groupName')}}</span><input v-model="groupTitle" required maxlength="100" :placeholder="t('placeholder.groupName')"></label>
+</template>
+<template v-else>
+<label class="field"><span>{{t('field.cardName')}}</span><input v-model="cardTitle" required maxlength="120" :placeholder="t('placeholder.cardName')"></label>
+<label class="field"><span>{{t('field.kind')}}</span><select v-model="cardKind"><option value="link">{{t('kind.link')}}</option><option value="note">{{t('kind.note')}}</option></select></label>
+<p v-if="cardKind==='note'" class="hint">{{t('field.noteKindHint')}}</p>
+<template v-if="cardKind==='link'">
+<p class="field-label">{{t('field.addresses')}}</p>
+<div v-for="(addr,idx) in cardAddresses" :key="idx" class="address-row">
+<input v-model="addr.label" maxlength="100" :placeholder="t('field.addressLabel')" :aria-label="t('field.addressLabel')">
+<select class="address-scope" :value="scopePreset(addr.scope)" :aria-label="t('field.addressScope')" @change="onScopePresetChange(addr,$event)"><option value="default">{{t('scope.default')}}</option><option value="lan">{{t('scope.lan')}}</option><option value="wan">{{t('scope.wan')}}</option><option value="custom">{{t('scope.custom')}}</option></select>
+<input v-if="isCustomScope(addr.scope)" v-model="addr.scope" maxlength="32" class="address-scope-custom" :placeholder="t('field.addressScope')" :aria-label="t('field.addressScope')">
+<input v-model="addr.url" type="url" placeholder="https://…" :aria-label="t('field.addressUrl')">
+<button type="button" class="icon-btn" :disabled="cardAddresses.length<=1" :title="t('field.removeAddress')" :aria-label="t('field.removeAddress')" @click="removeCardAddress(idx)"><AppIcon name="close" :size="14"/></button>
+</div>
+<div class="form-row"><button type="button" class="btn btn-secondary btn-sm" @click="addCardAddress"><AppIcon name="plus" :size="13"/>{{t('field.addAddress')}}</button></div>
+<p class="hint">{{t('field.scopeHint')}}</p>
+</template>
+<label class="field"><span>{{t('field.description')}}</span><textarea v-model="cardDescription" maxlength="500" rows="2" :placeholder="t('placeholder.description')"></textarea></label>
+<label class="field"><span>{{t('field.note')}}</span><textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label>
+<label class="field"><span>{{t('field.icon')}}</span>
+<div class="icon-field">
+<span class="icon-preview"><img v-if="iconSrc(cardIcon)" :src="iconSrc(cardIcon)" alt=""><template v-else>{{cardIcon||'↗'}}</template></span>
+<input v-model="cardIcon" maxlength="512" :placeholder="t('placeholder.icon')">
+<button type="button" class="btn btn-secondary btn-sm" @click="iconPickerOpen=true">{{t('field.pickIcon')}}</button>
+</div>
+</label>
+<label class="check-field"><input v-model="cardPublic" type="checkbox"><span>{{t('field.publicCard')}}</span></label>
+<label class="field"><span>{{t('field.cardSize')}}</span><select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">{{t('field.sizeFull')}}</option></select></label>
+</template>
+<div class="dialog-actions"><button class="btn btn-primary" :disabled="busy">{{busy?t('dialog.processing'):loginMode?(bootstrapMode?t('dialog.bootstrapSubmit'):t('dialog.login')):showGroup?t('dialog.groupSubmit'):editingCard?t('dialog.saveChanges'):t('dialog.addCardSubmit')}}</button></div>
+</form></div>
+</div>
+</template>

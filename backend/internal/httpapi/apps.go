@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"runtime"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -162,9 +163,24 @@ func (h *AppHandler) Settings(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "settings_load_failed"})
 		return
 	}
-	out := map[string]bool{}
+	out := map[string]any{}
+	for key, definition := range settingDefinitions {
+		if definition.kind == settingKindBool {
+			out[key] = definition.defaultValue == "true"
+		} else {
+			out[key] = definition.defaultValue
+		}
+	}
 	for _, item := range settings {
-		out[item.Key] = strings.EqualFold(item.Value, "true")
+		definition, ok := settingDefinitions[item.Key]
+		if !ok {
+			continue
+		}
+		if definition.kind == settingKindBool {
+			out[item.Key] = strings.EqualFold(item.Value, "true")
+		} else {
+			out[item.Key] = item.Value
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{"data": out})
 }
@@ -195,8 +211,12 @@ var settingDefinitions = map[string]settingDefinition{
 	"public_access_enabled":    {kind: settingKindBool},
 	"micro_app_upload_enabled": {kind: settingKindBool},
 	"site_title":               {kind: settingKindString, public: true, defaultValue: defaultSiteTitle},
+	"site_logo_url":            {kind: settingKindString, public: true, defaultValue: ""},
+	"show_site_logo":           {kind: settingKindBool, public: true, defaultValue: "true"},
+	"show_site_title":          {kind: settingKindBool, public: true, defaultValue: "true"},
 	"wallpaper_type":           {kind: settingKindString, public: true, defaultValue: "none"},
 	"wallpaper_url":            {kind: settingKindString, public: true, defaultValue: ""},
+	"wallpaper_scrim":          {kind: settingKindString, public: true, defaultValue: "70"},
 }
 
 var gradientWallpaperPresets = map[string]bool{
@@ -248,12 +268,36 @@ func normalizeSettingValue(key string, raw json.RawMessage) (string, string) {
 		if value != "" {
 			lower := strings.ToLower(value)
 			isURL := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
-			if !isURL && !gradientWallpaperPresets[value] {
+			if !isURL && !gradientWallpaperPresets[value] && !isSameOriginUploadPath(value, wallpaperURLPrefix) {
+				return "", "invalid_setting_value"
+			}
+		}
+	case "wallpaper_scrim":
+		scrim, err := strconv.Atoi(value)
+		if err != nil || scrim < 0 || scrim > 80 {
+			return "", "invalid_setting_value"
+		}
+		value = strconv.Itoa(scrim)
+	case "site_logo_url":
+		if len(value) > 2048 {
+			return "", "invalid_setting_value"
+		}
+		if value != "" {
+			lower := strings.ToLower(value)
+			isURL := strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://")
+			if !isURL && !isSameOriginUploadPath(value, "/api/v1/uploads/") {
 				return "", "invalid_setting_value"
 			}
 		}
 	}
 	return value, ""
+}
+
+// isSameOriginUploadPath accepts only a path into the local upload store so a
+// logo or wallpaper can point at an uploaded file without widening the URL
+// policy to arbitrary relative paths.
+func isSameOriginUploadPath(value, prefix string) bool {
+	return strings.HasPrefix(value, prefix) && !strings.Contains(value, "..")
 }
 
 // PublicSettings exposes the non-sensitive appearance settings that any

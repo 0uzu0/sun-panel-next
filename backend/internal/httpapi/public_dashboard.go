@@ -40,6 +40,11 @@ func (h *PublicDashboardHandler) Get(c *gin.Context) {
 		}
 		safe := make([]gin.H, 0, len(cards))
 		for _, card := range cards {
+			// A card whose Lucky rule disappeared points at a dead address;
+			// keep it out of the public dashboard until the rule returns.
+			if card.LuckyMissing {
+				continue
+			}
 			// Visitors outside the owner's network must only ever receive the
 			// public address, and the private note stays behind the login.
 			// Text cards (kind=note) carry no URL: publish only their

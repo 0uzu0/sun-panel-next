@@ -49,14 +49,20 @@ type DashboardCard struct {
 	Description string `json:"description" gorm:"size:500"`
 	// Note is shown only to signed-in users and is never part of a public
 	// dashboard response.
-	Note      string    `json:"note" gorm:"size:500"`
-	Icon      string    `json:"icon" gorm:"size:512"`
-	Kind      string    `json:"kind" gorm:"size:24;not null;default:link"`
-	Size      string    `json:"size" gorm:"size:8;not null;default:1x1"`
-	SortOrder int       `json:"sort_order" gorm:"not null;default:0"`
-	IsPublic  bool      `json:"is_public" gorm:"not null;default:false;index"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Note      string `json:"note" gorm:"size:500"`
+	Icon      string `json:"icon" gorm:"size:512"`
+	Kind      string `json:"kind" gorm:"size:24;not null;default:link"`
+	Size      string `json:"size" gorm:"size:8;not null;default:1x1"`
+	SortOrder int    `json:"sort_order" gorm:"not null;default:0"`
+	IsPublic  bool   `json:"is_public" gorm:"not null;default:false;index"`
+	// LuckyRuleID links a card to the Lucky reverse-proxy rule that created it;
+	// LuckyMissing flags a card whose rule disappeared from Lucky. Synced cards
+	// are matched by rule id across syncs, so manual cards never collide.
+	LuckyRuleID   string     `json:"lucky_rule_id" gorm:"size:255;index"`
+	LuckyMissing  bool       `json:"lucky_missing" gorm:"not null;default:false"`
+	LuckySyncedAt *time.Time `json:"lucky_synced_at"`
+	CreatedAt     time.Time  `json:"created_at"`
+	UpdatedAt     time.Time  `json:"updated_at"`
 	// Addresses holds every configured address of a link card; the three URL
 	// columns above mirror the first address of scope default/lan/wan.
 	Addresses []DashboardCardAddress `json:"addresses,omitempty" gorm:"foreignKey:CardID"`

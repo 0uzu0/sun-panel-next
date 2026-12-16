@@ -3,7 +3,7 @@ export interface CardAddress { label:string; scope:string; url:string }
 export type CardSize='1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'
 export type MonitorWidgetId='cpu'|'memory'|'disk'
 export interface MonitorWidget { id:MonitorWidgetId; size:CardSize }
-export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:CardSize; sort_order:number; is_public:boolean; addresses?:CardAddress[] }
+export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:CardSize; sort_order:number; is_public:boolean; addresses?:CardAddress[]; lucky_rule_id?:string; lucky_missing?:boolean; lucky_synced_at?:string }
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
 export interface Dashboard { id:number; name:string; groups:Group[]; monitor_widgets?:MonitorWidget[] }
 export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'; size:CardSize; is_public:boolean; addresses?:CardAddress[] }
@@ -41,7 +41,22 @@ const ERROR_MESSAGES:Record<string,string>={
   unsupported_icon_type:'仅支持 PNG、JPEG、WebP、GIF 或 ICO 图标',
   icon_too_large:'图标不能超过 512 KB',
   invalid_icon_upload:'图标上传失败',
-  icon_forbidden:'只能删除自己上传的图标'
+  icon_forbidden:'只能删除自己上传的图标',
+  wallpaper_too_large:'壁纸不能超过 8 MB',
+  unsupported_wallpaper_type:'壁纸仅支持 PNG、JPEG 或 WebP 图片',
+  invalid_wallpaper_upload:'壁纸上传失败',
+  wallpaper_not_found:'壁纸不存在',
+  wallpaper_storage_unavailable:'壁纸存储不可用',
+  lucky_disabled:'Lucky 同步未启用',
+  lucky_config_incomplete:'Lucky 配置不完整，请填写后台地址和 OpenToken',
+  lucky_config_changed:'Lucky 配置已变更，请重新同步',
+  lucky_api_failed:'Lucky API 请求失败，请检查后台地址与 OpenToken',
+  invalid_lucky_base_url:'Lucky 后台地址需以 http:// 或 https:// 开头',
+  lucky_config_load_failed:'加载 Lucky 配置失败',
+  lucky_config_save_failed:'保存 Lucky 配置失败',
+  lucky_sync_failed:'Lucky 同步失败',
+  lucky_cards_load_failed:'加载失效卡片失败',
+  lucky_card_delete_failed:'删除失效卡片失败'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
 function messageForCode(code:string,status:number):string{
@@ -190,13 +205,44 @@ export const trustedSourcesApi = {
  list:()=>request<TrustedSource[]>('/micro-app-sources')
 }
 
+export interface LuckyConfig { enabled:boolean; auto_sync:boolean; auto_sync_interval_minutes:number; base_url:string; open_token:string; default_group_id:number; deleted_rule_ids:string[]; last_sync_at:string|null }
+export interface LuckyConfigInput { enabled?:boolean; auto_sync?:boolean; auto_sync_interval_minutes?:number; base_url?:string; open_token?:string; default_group_id?:number }
+export interface LuckySyncResult { created:number; updated:number; marked_missing:number; skipped:number; errors:string[] }
+export interface LuckyMissingCard { id:number; title:string; rule_id:string }
+/** Lucky 反代规则同步：配置、手动同步与失效卡片清理，仅管理员可用。 */
+export const luckyApi = {
+  config:()=>request<LuckyConfig>('/admin/lucky/config'),
+  updateConfig:(data:LuckyConfigInput)=>request<LuckyConfig>('/admin/lucky/config',json('PATCH',data)),
+  sync:(restore_skipped=false)=>request<LuckySyncResult>('/admin/lucky/sync',json('POST',{restore_skipped})),
+  missingCards:()=>request<LuckyMissingCard[]>('/admin/lucky/missing-cards'),
+  deleteMissing:(ids:number[])=>request<{deleted:number}>('/admin/lucky/missing-cards',json('DELETE',{ids}))
+}
+
 export interface IconAsset { id:number; hash:string; url:string; name:string; size:number; mime_type:string; created_at:string }
 export interface IconList { items:IconAsset[]; total:number; page:number; page_size:number }
 export interface IconUploaded { hash:string; url:string; name:string; size:number }
-export interface Appearance { site_title:string; wallpaper_type:'none'|'image'|'gradient'|string; wallpaper_url:string }
+export interface Appearance { site_title:string; site_logo_url:string; show_site_logo:string; show_site_title:string; wallpaper_type:'none'|'image'|'gradient'|string; wallpaper_url:string; wallpaper_scrim:string }
 /** 外观设置：匿名可读，供工作台应用壁纸。 */
 export const appearanceApi = {
   get:()=>request<Appearance>('/public/settings')
+}
+export interface WallpaperItem { name:string; url:string; size:number; created_at:string }
+/** 壁纸库：仅管理员可管理，上传走 multipart。 */
+export const wallpapersApi = {
+  list:()=>request<{items:WallpaperItem[]}>('/admin/wallpapers'),
+  upload:async(file:File)=>{
+    if(file.size>8*1024*1024)throw new ApiError('壁纸不能超过 8 MB',413,'wallpaper_too_large')
+    const controller=new AbortController()
+    const timer=window.setTimeout(()=>controller.abort(),UPLOAD_TIMEOUT_MS)
+    try{
+      const data=new FormData();data.append('file',file)
+      const r=await fetch(API_BASE+'/admin/wallpapers',{method:'POST',credentials:'include',body:data,signal:controller.signal})
+      const body=await readJson(r)
+      if(!r.ok)throw errorFrom(r,body)
+      return body as WallpaperItem
+    }finally{window.clearTimeout(timer)}
+  },
+  remove:(name:string)=>request<{deleted:number}>('/admin/wallpapers/'+encodeURIComponent(name),{method:'DELETE'})
 }
 /** 图标库：上传/浏览/删除。上传走 multipart，不能复用 JSON 请求封装。 */
 export const iconsApi = {
