@@ -74,26 +74,40 @@ docker compose up -d
 
 推送 tag 后 GHCR 同时提供版本 tag、SHA tag 与 `latest`。
 
-### 单文件 SQLite 部署
+### 整合式单文件部署
 
-不想维护 `.env` 与覆盖文件、也不需要本地构建时，可直接使用仓库根目录的整合式部署文件，它已包含 SQLite、持久化目录与健康检查，适合直接粘贴进 NAS 的 Compose 项目：
+`docker-compose.yml` 自带 SQLite、持久化目录与健康检查，不需要覆盖文件或源码检出，可直接粘贴进 NAS 的 Compose 项目：
 
 ```bash
 mkdir -p data && sudo chown -R 10001:10001 data
-BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" docker compose -f docker-compose.sqlite.yml up -d
+BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" docker compose up -d
 ```
 
 可选变量：`SUN_PANEL_IMAGE`、`SUN_PANEL_DATA_DIR`（默认 `./data`）、`PUBLISH_ADDRESS`、`PUBLISH_PORT`、`APP_BASE_URL`、`COOKIE_SECURE`。未设置 `BOOTSTRAP_TOKEN` 时 Compose 会直接报错，避免启动一个永远无法初始化的实例。
 
-## MySQL 部署
+### 可选：把 Docker socket 挂进容器
 
-在 `.env` 中设置 `DB_MYSQL_USER`、`DB_MYSQL_PASSWORD`、`DB_MYSQL_ROOT_PASSWORD`、`DB_MYSQL_DATABASE`，然后：
+需要在容器内访问宿主机 Docker API 时，不需要额外的部署文件，取消 `docker-compose.yml` 里 `sun-panel` 服务 `volumes` 下方的注释即可：
 
-```bash
-docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
+```yaml
+    volumes:
+      - "${SUN_PANEL_DATA_DIR:-./data}:/app/data"
+      - /var/run/docker.sock:/var/run/docker.sock
 ```
 
-MySQL 覆盖文件要求 `DB_MYSQL_PASSWORD` 与 `DB_MYSQL_ROOT_PASSWORD` 必填，并等待数据库健康后再启动后端。SQLite 与 MySQL 使用同一套 GORM 模型和版本化 migration，首次部署自动建表。
+重新创建容器使挂载生效：`docker compose up -d --force-recreate sun-panel`。
+
+> 挂载 socket 等于把宿主机的 Docker 控制权交给容器内进程，可读写任意容器、挂载宿主目录，接近 root 权限。请只在受信任的环境中开启，并在反向代理上限制访问来源。v1.7.0 起内置的 Docker 容器卡片与容器管理页已下线，socket 本身不会自动开启任何功能，仅为你自行接入的外部工具提供通道。
+
+## MySQL 部署
+
+仍使用同一个 `docker-compose.yml`：删除 `sun-panel` 服务里 `#depends_on:` 两行开头的 `#`，并取消文件末尾「MySQL 模式」整段的注释，把 `.env` 中的 `DB_DRIVER` 改为 `mysql`，设置 `DB_MYSQL_USER`、`DB_MYSQL_PASSWORD`、`DB_MYSQL_ROOT_PASSWORD`、`DB_MYSQL_DATABASE`，然后：
+
+```bash
+docker compose up -d
+```
+
+MySQL 段会等待数据库健康后再启动后端；`DB_MYSQL_PASSWORD` 与 `DB_MYSQL_ROOT_PASSWORD` 必填。SQLite 与 MySQL 使用同一套 GORM 模型和版本化 migration，首次部署自动建表。
 
 ## 微应用包
 
@@ -181,7 +195,7 @@ sudo ./scripts/restore.sh ./backups/sun-panel-backup-YYYYMMDD-HHMMSS.tar.gz
 
 - 备份脚本在 SQLite 模式下短暂停止应用以保证数据库文件一致，MySQL 模式使用 `mysqldump --single-transaction`；生成后立即用 `tar -tzf` 校验归档完整性，失败即报错而不是留下半成品。
 - 恢复脚本会先为当前状态生成一份备份，恢复失败时尝试自动回滚；恢复后会把 `./data` 重新 `chown` 到 `10001:10001`，并在 MySQL 模式下等待数据库就绪后再导入。
-- 可用环境变量：`BACKUP_DIR`（默认 `./backups`）、`RETENTION_DAYS`（默认 14 天，`0` 表示不清理）、`COMPOSE_FILES`（默认 `docker-compose.yml`，使用整合文件时设为 `docker-compose.sqlite.yml`）。
+- 可用环境变量：`BACKUP_DIR`（默认 `./backups`）、`RETENTION_DAYS`（默认 14 天，`0` 表示不清理）、`COMPOSE_FILES`（默认 `docker-compose.yml`）。
 - 备份文件包含 `.env`（内含密钥），脚本以 `umask 077` 和 `600` 权限写入，请勿放进 Web 根目录。
 
 宿主机 cron 示例（每天 2:30，保留 14 天，请替换为实际路径并确保备份目录仅管理员可读）：
@@ -286,9 +300,7 @@ scripts/                 backup.sh、restore.sh、smoke-test.sh
 docs/                    部署与微应用开发文档（micro-app-development.md）
 examples/hello-counter/  可上传的最小微应用示例
 DESIGN.md                界面设计规范（令牌 / 组件 / 动效）
-docker-compose.yml       默认 SQLite 部署（配合 .env）
-docker-compose.sqlite.yml 单文件整合式 SQLite 部署
-docker-compose.mysql.yml MySQL 覆盖文件
+docker-compose.yml       单容器部署（默认 SQLite，取消末尾注释启用 MySQL）
 ```
 
 ## 安全说明

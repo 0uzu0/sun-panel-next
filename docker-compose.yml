@@ -1,33 +1,47 @@
-# Default single-container deployment: SQLite by default.
+# Sun-Panel Next 单容器部署文件（默认 SQLite，数据保存在 ./data）
 #
-#   - Start:                   docker compose up -d
-#   - MySQL instead of SQLite: docker compose -f docker-compose.yml -f docker-compose.mysql.yml up -d
-#   - One-file SQLite deploy:  docker compose -f docker-compose.sqlite.yml up -d
+# 启动：
+#   BOOTSTRAP_TOKEN="$(openssl rand -hex 32)" docker compose up -d
+# 也可以把 BOOTSTRAP_TOKEN 写进同目录 .env，再执行 docker compose up -d。
 #
+# 切换 MySQL：把 .env 里的 DB_DRIVER 改为 mysql，并填写 DB_MYSQL_PASSWORD、
+# DB_MYSQL_ROOT_PASSWORD，然后取消本文件末尾「MySQL 模式」整段的注释，
+# 最后执行 docker compose up -d。无需其他 compose 文件。
 services:
   sun-panel:
     image: ${SUN_PANEL_IMAGE:-ghcr.io/0uzu0/sun-panel-next:latest}
     container_name: sun-panel-next
     restart: unless-stopped
-    env_file: [.env]
     environment:
       APP_ENV: production
       APP_PORT: 3002
-      DB_DRIVER: ${DB_DRIVER:-sqlite}
-      DB_SQLITE_PATH: /app/data/sun-panel-next.db
-      MICRO_APP_STORAGE_DIR: /app/data/micro-apps
-      # Set this to the URL you browse (scheme + host + port). Micro-app assets and their
-      # strict CSP are pinned to this origin, so a mismatch breaks micro-app rendering.
+      APP_NAME: ${APP_NAME:-Sun-Panel Next}
+      # 填浏览器实际访问的地址（协议 + 主机 + 端口）。微应用的严格 CSP 绑定该地址，
+      # 不一致会导致微应用白屏。
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3002}
-      COOKIE_SECURE: ${COOKIE_SECURE:-true}
-      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}
-      # Optional: create the first administrator on startup (ignored once any user exists).
+      BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN, generate it with openssl rand -hex 32}
+      # 可选：首次启动创建管理员（已有用户后忽略）。
       SUN_PANEL_ADMIN_USERNAME: ${SUN_PANEL_ADMIN_USERNAME:-}
       SUN_PANEL_ADMIN_PASSWORD: ${SUN_PANEL_ADMIN_PASSWORD:-}
+      DB_DRIVER: ${DB_DRIVER:-sqlite}
+      DB_SQLITE_PATH: /app/data/sun-panel-next.db
+      DB_MYSQL_HOST: mysql
+      DB_MYSQL_PORT: 3306
+      DB_MYSQL_USER: ${DB_MYSQL_USER:-sunpanel}
+      DB_MYSQL_PASSWORD: ${DB_MYSQL_PASSWORD:-}
+      DB_MYSQL_DATABASE: ${DB_MYSQL_DATABASE:-sun_panel_next}
+      DB_MYSQL_PARAMS: charset=utf8mb4&parseTime=True&loc=UTC
+      MICRO_APP_STORAGE_DIR: /app/data/micro-apps
+      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}
     ports:
       - "${PUBLISH_ADDRESS:-127.0.0.1}:${PUBLISH_PORT:-3002}:3002"
     volumes:
-      - "./data:/app/data"
+      - "${SUN_PANEL_DATA_DIR:-./data}:/app/data"
+      # 需要在容器内访问宿主机 Docker API 时，取消下面一行的注释（无需额外的部署文件）：
+      # 挂载后容器内的进程可完全控制宿主机 Docker，属于高权限操作，务必确认网络与访问来源可信。
+      #- /var/run/docker.sock:/var/run/docker.sock
     read_only: true
     tmpfs: ["/tmp:size=64m,noexec,nosuid"]
     cap_drop: [ALL]
@@ -38,3 +52,26 @@ services:
       timeout: 5s
       retries: 3
       start_period: 20s
+    # MySQL 模式：删掉下面两行开头的 #，让 sun-panel 等 MySQL 就绪后再启动
+    #depends_on:
+    #  mysql: { condition: service_healthy }
+
+# ===== MySQL 模式：取消以下整段注释（并把 .env 的 DB_DRIVER 改为 mysql）=====
+#  mysql:
+#    image: mysql:8.4
+#    container_name: sun-panel-next-mysql
+#    restart: unless-stopped
+#    environment:
+#      MYSQL_DATABASE: ${DB_MYSQL_DATABASE:-sun_panel_next}
+#      MYSQL_USER: ${DB_MYSQL_USER:-sunpanel}
+#      MYSQL_PASSWORD: ${DB_MYSQL_PASSWORD:?Set DB_MYSQL_PASSWORD in .env}
+#      MYSQL_ROOT_PASSWORD: ${DB_MYSQL_ROOT_PASSWORD:?Set DB_MYSQL_ROOT_PASSWORD in .env}
+#    volumes: ["mysql-data:/var/lib/mysql"]
+#    healthcheck:
+#      test: ["CMD-SHELL","mysqladmin ping -h 127.0.0.1 -u root -p$$MYSQL_ROOT_PASSWORD"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 12
+#
+#volumes:
+#  mysql-data:

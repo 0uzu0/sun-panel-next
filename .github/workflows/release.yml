@@ -57,8 +57,8 @@ jobs:
         run: |
           cp .env.example .env
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config --quiet
-          BOOTSTRAP_TOKEN=ci-bootstrap-token DB_MYSQL_PASSWORD=ci DB_MYSQL_ROOT_PASSWORD=ci docker compose -f docker-compose.yml -f docker-compose.mysql.yml config --quiet
-          BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.sqlite.yml config --quiet
+          awk 'BEGIN{on=0} /^ *#depends_on:/{on=1} on && !/=====/ {sub(/#/,""); print; next} {print}' docker-compose.yml > /tmp/docker-compose.mysql.yml
+          BOOTSTRAP_TOKEN=ci-bootstrap-token DB_DRIVER=mysql DB_MYSQL_PASSWORD=ci DB_MYSQL_ROOT_PASSWORD=ci docker compose -f /tmp/docker-compose.mysql.yml config --quiet
           bash -n scripts/backup.sh scripts/restore.sh scripts/smoke-test.sh
       - name: Build and smoke-test image
         run: |
