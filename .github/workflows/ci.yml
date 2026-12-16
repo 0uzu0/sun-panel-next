@@ -94,13 +94,12 @@ jobs:
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config --quiet
           BOOTSTRAP_TOKEN=ci-bootstrap-token DB_MYSQL_PASSWORD=ci DB_MYSQL_ROOT_PASSWORD=ci docker compose -f docker-compose.yml -f docker-compose.mysql.yml config --quiet
           BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.sqlite.yml config --quiet
-          BOOTSTRAP_TOKEN=ci-bootstrap-token APP_BASE_URL=http://localhost:8080 DB_MYSQL_PASSWORD=ci DB_MYSQL_ROOT_PASSWORD=ci docker compose -f deploy/compose.yml config --quiet
       - name: Verify no Docker socket is mounted
         run: |
           # Docker integration was retired, so no deployment file may mount the host
           # Docker socket any more. Mounting it would grant the container root-equivalent
           # access to the host without any way to use it.
-          for file in docker-compose.yml docker-compose.sqlite.yml docker-compose.mysql.yml deploy/compose.yml; do
+          for file in docker-compose.yml docker-compose.sqlite.yml docker-compose.mysql.yml; do
             if grep -q 'docker.sock' "$file"; then
               echo "$file still references the Docker socket" >&2
               exit 1

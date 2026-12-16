@@ -7,7 +7,6 @@
 services:
   sun-panel:
     image: ${SUN_PANEL_IMAGE:-ghcr.io/0uzu0/sun-panel-next:latest}
-    build: { context: ., dockerfile: Dockerfile }
     container_name: sun-panel-next
     restart: unless-stopped
     env_file: [.env]

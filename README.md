@@ -63,16 +63,16 @@ docker compose logs -f sun-panel
 
 首次管理员初始化：打开首页点击“首次初始化管理员”，填写 `.env` 中的 `BOOTSTRAP_TOKEN`、邮箱、显示名称和至少 12 位密码。初始化成功后自动登录，bootstrap 入口随即关闭；也可直接调用 `POST /api/v1/auth/bootstrap`。不要把 token 提交到仓库。
 
-### 使用 GHCR 预构建镜像
+### 镜像与更新
 
-不想在服务器本地编译时，在 `.env` 中设置 `SUN_PANEL_IMAGE=ghcr.io/0uzu0/sun-panel-next:latest`（私有镜像需先 `docker login ghcr.io`），然后：
+镜像由 GitHub Actions 在推送 `main` 或 tag 时构建并推送到 GHCR，本地无需构建。默认拉取 `ghcr.io/0uzu0/sun-panel-next:latest`，也可在 `.env` 中通过 `SUN_PANEL_IMAGE` 固定版本（如 `ghcr.io/0uzu0/sun-panel-next:v1.8.0`；私有镜像需先 `docker login ghcr.io`）：
 
 ```bash
 docker compose pull sun-panel
-docker compose up -d --no-build
+docker compose up -d
 ```
 
-要从当前源码构建则执行 `docker compose up -d --build`。发布 tag 后 GHCR 同时提供版本 tag、SHA tag 与 `latest`。
+推送 tag 后 GHCR 同时提供版本 tag、SHA tag 与 `latest`。
 
 ### 单文件 SQLite 部署
 
@@ -282,7 +282,6 @@ cd frontend && npm run build
 ```text
 backend/                 Go 服务（cmd/server、internal/{config,database,httpapi,security}）
 frontend/                Vue 3 前端（src/{App.vue,AdminSections.vue,api.ts,i18n.ts}）
-deploy/                  面向 NAS 的部署文件（compose.yml、Dockerfile.backend）
 scripts/                 backup.sh、restore.sh、smoke-test.sh
 docs/                    部署与微应用开发文档（micro-app-development.md）
 examples/hello-counter/  可上传的最小微应用示例

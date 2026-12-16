@@ -2,6 +2,13 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。版本号的唯一来源是仓库根目录的 [`VERSION`](VERSION)，发布标签为 `vX.Y.Z`。
 
+## [Unreleased]
+
+### 移除
+
+- **前后端分离部署文件**：删除 `deploy/` 目录（`compose.yml`、`Dockerfile.backend`、`Dockerfile.frontend`、`nginx.conf`、`README.md`）。前端已由根目录 `Dockerfile` 构建进后端静态资源，前后端始终在同一个容器中运行，不再保留两容器部署方式。
+- **本地构建**：`docker-compose.yml` 移除 `build` 配置，Compose 只使用 GHCR 镜像，不再在本地构建；镜像由 GitHub Actions 在推送 `main` 或 tag 时构建发布。
+
 ## [1.8.0] - 2026-12-16
 
 ### 新增
