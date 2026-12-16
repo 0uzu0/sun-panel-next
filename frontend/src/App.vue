@@ -1,6 +1,6 @@
 
 <script setup lang="ts">
-import {computed,onMounted,onUnmounted,ref} from 'vue'
+import {computed,onMounted,onUnmounted,reactive,ref} from 'vue'
 import type {ComponentPublicInstance} from 'vue'
 import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,networkRulesApi,adminApi,describeError,isAuthError,ApiError,type TrustedSource,type Dashboard,type Group,type Card,type CardAddress,type CardInput,type CardSize,type MonitorWidget,type MonitorWidgetId,type AppEntry,type QuickNote,type MicroApp,type Appearance,type NetworkRule} from './api'
 import AdminSections from './AdminSections.vue'
@@ -14,11 +14,11 @@ const showSystem=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([
 const microSettings=ref<Record<number,Record<string,any>>>({}),microSettingBusy=ref<number|null>(null)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),notesComposerOpen=ref(false),searchText=ref('')
 /** 与原版一致：搜索框默认使用 Google，可切换 Baidu/Bing，也可自定义引擎；偏好保存在本机。 */
-interface SearchEngineDef{id:string;name:string;short:string;url:string}
+interface SearchEngineDef{id:string;name:string;short:string;url:string;icon?:string}
 const DEFAULT_SEARCH_ENGINES:SearchEngineDef[]=[
-  {id:'google',name:'Google',short:'G',url:'https://www.google.com/search?q=%s'},
-  {id:'baidu',name:'Baidu',short:'百',url:'https://www.baidu.com/s?wd=%s'},
-  {id:'bing',name:'Bing',short:'B',url:'https://www.bing.com/search?q=%s'}
+  {id:'google',name:'Google',short:'G',url:'https://www.google.com/search?q=%s',icon:'https://www.google.com/favicon.ico'},
+  {id:'baidu',name:'Baidu',short:'百',url:'https://www.baidu.com/s?wd=%s',icon:'https://www.baidu.com/favicon.ico'},
+  {id:'bing',name:'Bing',short:'B',url:'https://www.bing.com/search?q=%s',icon:'https://www.bing.com/favicon.ico'}
 ]
 function loadSearchEngines():SearchEngineDef[]{
   try{
@@ -29,7 +29,7 @@ function loadSearchEngines():SearchEngineDef[]{
         const x=item as Record<string,unknown>
         return typeof x.id==='string'&&typeof x.name==='string'&&typeof x.short==='string'&&typeof x.url==='string'&&/^https?:\/\//i.test(x.url)&&x.url.includes('%s')
       })
-      if(list.length)return list
+      if(list.length)return list.map(engine=>({...engine,icon:typeof engine.icon==='string'?engine.icon:DEFAULT_SEARCH_ENGINES.find(x=>x.id===engine.id)?.icon}))
     }
   }catch{/* 损坏的本机配置回退到内置引擎 */}
   return DEFAULT_SEARCH_ENGINES.map(x=>({...x}))
@@ -38,17 +38,28 @@ const searchEngines=ref<SearchEngineDef[]>(loadSearchEngines())
 const savedSearchEngine=localStorage.getItem('sunpanel.searchEngine')
 const searchEngine=ref<SearchEngineDef>(searchEngines.value.find(x=>x.id===savedSearchEngine)||searchEngines.value[0])
 const searchNewWindow=ref(localStorage.getItem('sunpanel.searchNewWindow')==='1')
-const engineDraft=ref({name:'',short:'',url:''}),engineError=ref('')
+const engineDraft=ref({name:'',short:'',url:'',icon:''}),engineError=ref('')
+/** 图标加载失败的引擎回退到文字，避免外链 favicon 不可达时留白。 */
+const failedEngineIcons=ref<Record<string,boolean>>({})
+/** 只接受 http(s) 或同源地址的引擎图标，避免 javascript: 之类的地址进入 img。 */
+function engineIconUrl(engine:SearchEngineDef):string{
+  const raw=(engine.icon||'').trim()
+  if(failedEngineIcons.value[raw])return ''
+  if(/^https?:\/\//i.test(raw))return raw
+  if(/^\/(?!\/)/.test(raw))return raw
+  return ''
+}
+function markEngineIconFailed(engine:SearchEngineDef){failedEngineIcons.value={...failedEngineIcons.value,[(engine.icon||'').trim()]:true}}
 function persistSearchEngines(){
   localStorage.setItem('sunpanel.searchEngines',JSON.stringify(searchEngines.value))
   if(!searchEngines.value.some(x=>x.id===searchEngine.value.id)){searchEngine.value=searchEngines.value[0];localStorage.setItem('sunpanel.searchEngine',searchEngine.value.id)}
 }
 function addSearchEngine(){
   engineError.value=''
-  const name=engineDraft.value.name.trim(),short=engineDraft.value.short.trim(),url=engineDraft.value.url.trim()
-  if(!name||!short||!/^https?:\/\//i.test(url)||!url.includes('%s')){engineError.value=t('apps.searchEngineInvalid');return}
-  searchEngines.value.push({id:'custom-'+Date.now().toString(36),name,short,url})
-  engineDraft.value={name:'',short:'',url:''}
+  const name=engineDraft.value.name.trim(),short=engineDraft.value.short.trim(),url=engineDraft.value.url.trim(),icon=engineDraft.value.icon.trim()
+  if(!name||!short||!/^https?:\/\//i.test(url)||!url.includes('%s')||(icon&&!/^(https?:\/\/|\/(?!\/))/i.test(icon))){engineError.value=t('apps.searchEngineInvalid');return}
+  searchEngines.value.push({id:'custom-'+Date.now().toString(36),name,short,url,icon:icon||undefined})
+  engineDraft.value={name:'',short:'',url:'',icon:''}
   persistSearchEngines()
 }
 function removeSearchEngine(engine:SearchEngineDef){
@@ -90,9 +101,6 @@ const themeMode=ref<ThemeMode>(savedTheme==='light'||savedTheme==='dark'?savedTh
 const themeMedia=window.matchMedia('(prefers-color-scheme: light)')
 const systemPrefersLight=ref(themeMedia.matches)
 const theme=computed<'dark'|'light'>(()=>themeMode.value==='system'?(systemPrefersLight.value?'light':'dark'):themeMode.value)
-const FONT_SCALE_MIN=90,FONT_SCALE_MAX=150,FONT_SCALE_DEFAULT=100
-function readFontScale(){const n=Number(localStorage.getItem('sunpanel.fontScale'));return Number.isFinite(n)&&n>=FONT_SCALE_MIN&&n<=FONT_SCALE_MAX?Math.round(n/5)*5:FONT_SCALE_DEFAULT}
-const fontScale=ref(readFontScale())
 const cardSimpleMode=ref(localStorage.getItem('sunpanel.cardSimpleMode')==='1')
 const wallpaper=ref<Appearance>({site_title:'Sun-Panel',site_logo_url:'',show_site_logo:'true',show_site_title:'true',wallpaper_type:'none',wallpaper_url:'',wallpaper_scrim:'70'})
 /** 站点标题可在系统设置中自定义，未设置时保持原版默认值。 */
@@ -141,12 +149,6 @@ function applyWallpaper(){
 function applyTheme(){document.documentElement.dataset.theme=theme.value;localStorage.setItem('sunpanel.theme',themeMode.value);applyWallpaper()}
 function setThemeMode(mode:ThemeMode){themeMode.value=mode;applyTheme()}
 function onThemeMediaChange(event:MediaQueryListEvent){systemPrefersLight.value=event.matches;if(themeMode.value==='system')applyTheme()}
-function applyFontScale(){document.documentElement.style.setProperty('--ui-scale',String(fontScale.value/100))}
-function setFontScale(value:number){
-  const n=Math.min(FONT_SCALE_MAX,Math.max(FONT_SCALE_MIN,Math.round(value/5)*5))
-  fontScale.value=n;localStorage.setItem('sunpanel.fontScale',String(n));applyFontScale()
-}
-function onFontScaleInput(event:Event){setFontScale(Number((event.target as HTMLInputElement).value))}
 function setCardSimpleMode(on:boolean){cardSimpleMode.value=on;localStorage.setItem('sunpanel.cardSimpleMode',on?'1':'0')}
 function onCardSimpleChange(event:Event){setCardSimpleMode((event.target as HTMLInputElement).checked)}
 async function loadAppearance(){try{const data=await appearanceApi.get();if(!data)return;wallpaper.value={site_title:data.site_title||'Sun-Panel',site_logo_url:data.site_logo_url||'',show_site_logo:data.show_site_logo||'true',show_site_title:data.show_site_title||'true',wallpaper_type:data.wallpaper_type||'none',wallpaper_url:data.wallpaper_url||'',wallpaper_scrim:data.wallpaper_scrim||'70'};document.title=siteTitle.value;applyWallpaper()}catch{/* 外观设置加载失败时保留默认背景 */}}
@@ -349,6 +351,14 @@ function iconSrc(icon:string):string{
     if(/^[a-z0-9-]+\/[a-z0-9-]+$/.test(name))return 'https://api.iconify.design/'+name+'.svg?height=48'
   }
   return ''
+}
+/** 外链图标常被防盗链拦截，加载失败时退回纯文本，不显示破图占位。 */
+const failedIcons=reactive(new Set<string>())
+function markIconFailed(src:string){failedIcons.add(src)}
+function iconFallback(icon:string):string{
+  const value=(icon||'').trim()
+  if(!value)return '↗'
+  return iconSrc(value)?'↗':value
 }
 function closeDialogs(){showGroup.value=false;showCard.value=false;loginMode.value=false;forgotMode.value=false}
 async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board,rules]=await Promise.all([api.me(),api.dashboard(),networkRulesApi.list().catch(()=>[] as NetworkRule[])]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board;applyMonitorLayout(board);networkRules.value=rules;loadApps()}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
@@ -630,6 +640,12 @@ function beginSizePointerDrag(event:PointerEvent,grid:HTMLElement,origin:CardSiz
   const colGap=Number.parseFloat(style.columnGap)||18
   const rowGap=Number.parseFloat(style.rowGap)||16
   const start=sizeSpans(origin,gridCols)
+  const el=event.currentTarget as HTMLElement|null
+  // 行高用被拖动卡片自身的实际高度推算：monitor 网格的行高远小于列宽，
+  // 之前按列宽换算行数，向上拖动一百多像素也减不了一行，卡片看起来无法缩小。
+  const card=el?.closest('.sun-metric,.sun-card-item') as HTMLElement|null
+  const cardHeight=card?.getBoundingClientRect().height||0
+  const rowUnit=cardHeight>0?cardHeight/start.rows:Math.max(64,track)
   const startX=event.clientX,startY=event.clientY
   let last=origin,moved=false,done=false
   const finish=(commit:boolean)=>{
@@ -644,7 +660,7 @@ function beginSizePointerDrag(event:PointerEvent,grid:HTMLElement,origin:CardSiz
   }
   const move=(e:PointerEvent)=>{
     const dCols=Math.round((e.clientX-startX)/(track+colGap))
-    const dRows=Math.round((e.clientY-startY)/(Math.max(64,track)+rowGap))
+    const dRows=Math.round((e.clientY-startY)/(rowUnit+rowGap))
     const cols=Math.max(1,Math.min(gridCols,start.cols+dCols))
     const rows=Math.max(1,Math.min(allowTall?4:2,start.rows+dRows))
     const size=sizeFromCells(cols,rows,gridCols,allowTall)
@@ -656,7 +672,7 @@ function beginSizePointerDrag(event:PointerEvent,grid:HTMLElement,origin:CardSiz
   window.addEventListener('pointerup',up,{once:true})
   window.addEventListener('pointercancel',cancel,{once:true})
 }
-onMounted(()=>{applyTheme();applyFontScale();themeMedia.addEventListener('change',onThemeMediaChange);loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true);window.addEventListener('message',onMicroMessage)})
+onMounted(()=>{applyTheme();themeMedia.addEventListener('change',onThemeMediaChange);loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true);window.addEventListener('message',onMicroMessage)})
 onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);themeMedia.removeEventListener('change',onThemeMediaChange);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true);window.removeEventListener('message',onMicroMessage);microFrames.clear()})
 </script>
 <template>
@@ -683,12 +699,14 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       <section v-for="group in filteredPublicGroups" :key="group.title" class="sun-group">
         <div class="sun-section-head"><h2>{{group.title}}</h2></div>
         <div class="sun-grid">
-          <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item" :class="'size-'+(card.size||'1x1')" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
-            <span class="sun-card-shell glass">
-              <span class="sun-card-icon"><img v-if="iconSrc(card.icon)" :src="iconSrc(card.icon)" alt=""><template v-else>{{card.icon||'↗'}}</template></span>
+          <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item glass" :class="'size-'+(card.size||'1x1')" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
+            <span class="sun-card-shell">
+              <span class="sun-card-icon"><img v-if="iconSrc(card.icon)&&!failedIcons.has(iconSrc(card.icon))" :src="iconSrc(card.icon)" alt="" @error="markIconFailed(iconSrc(card.icon))"><template v-else>{{iconFallback(card.icon)}}</template></span>
             </span>
-            <span class="sun-card-label">{{card.title}}</span>
-            <span v-if="card.size&&card.size!=='1x1'&&card.description" class="sun-card-desc">{{card.description}}</span>
+            <span class="sun-card-body">
+              <span class="sun-card-label">{{card.title}}</span>
+              <span v-if="card.size&&card.size!=='1x1'&&card.description" class="sun-card-desc">{{card.description}}</span>
+            </span>
           </a>
         </div>
       </section>
@@ -706,15 +724,15 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
       <form v-if="searchEnabled" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
-        <button type="button" class="sun-engine" :title="t('apps.searchEngine')" :aria-label="t('apps.searchEngine')" @click.stop="engineMenu=!engineMenu">{{searchEngine.short}}</button>
+        <button type="button" class="sun-engine" :title="t('apps.searchEngine')" :aria-label="t('apps.searchEngine')" @click.stop="engineMenu=!engineMenu"><img v-if="engineIconUrl(searchEngine)" :src="engineIconUrl(searchEngine)" alt="" @error="markEngineIconFailed(searchEngine)"><template v-else>{{searchEngine.short}}</template></button>
         <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')" @input="engineMenu=false">
         <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
         <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
         <div v-if="engineMenu" class="sun-engine-menu" @click.stop>
           <div class="sun-engine-list">
-            <button v-for="engine in searchEngines" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)">{{engine.short}}</button>
+            <button v-for="engine in searchEngines" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)"><img v-if="engineIconUrl(engine)" :src="engineIconUrl(engine)" alt="" @error="markEngineIconFailed(engine)"><template v-else>{{engine.short}}</template><span>{{engine.name}}</span></button>
           </div>
-          <label class="sun-engine-check"><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"><span>{{t('apps.newWindow')}}</span></label>
+          <label class="switch sun-engine-check"><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"><span class="switch-track"></span><span>{{t('apps.newWindow')}}</span></label>
         </div>
       </form>
     </header>
@@ -779,17 +797,19 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             </div>
           </div>
           <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
-            <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
-              <span class="sun-card-shell glass">
-                <span class="sun-card-icon"><img v-if="iconSrc(c.icon)" :src="iconSrc(c.icon)" alt=""><template v-else>{{c.icon||'↗'}}</template></span>
-                <span class="sun-card-actions">
-                  <button type="button" class="icon-btn" :title="t('card.edit')" :aria-label="t('card.edit')" @click.stop="openEditCard(g.id,c)"><AppIcon name="edit" :size="13"/></button>
-                  <button type="button" class="icon-btn" :title="t('card.delete')" :aria-label="t('card.delete')" @click.stop="delCard(c)"><AppIcon name="close" :size="13"/></button>
-                </span>
-                <button type="button" class="sun-card-resize" draggable="false" :title="t('card.resize',{size:sizeLabel(c.size)})" :aria-label="t('card.resize',{size:sizeLabel(c.size)})" @pointerdown.stop.prevent="startCardSizeDrag($event,c,g)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleCardSize(c,g)" @keydown.space.prevent.stop="cycleCardSize(c,g)"><AppIcon name="expand" :size="12"/></button>
+            <article v-for="c in g.cards" :key="c.id" class="sun-card-item glass" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
+              <span class="sun-card-shell">
+                <span class="sun-card-icon"><img v-if="iconSrc(c.icon)&&!failedIcons.has(iconSrc(c.icon))" :src="iconSrc(c.icon)" alt="" @error="markIconFailed(iconSrc(c.icon))"><template v-else>{{iconFallback(c.icon)}}</template></span>
               </span>
-              <span class="sun-card-label">{{c.title}}</span>
-              <span v-if="cardFaceText(c)" class="sun-card-desc">{{cardFaceText(c)}}</span>
+              <span class="sun-card-body">
+                <span class="sun-card-label">{{c.title}}</span>
+                <span v-if="cardFaceText(c)" class="sun-card-desc">{{cardFaceText(c)}}</span>
+              </span>
+              <span class="sun-card-actions">
+                <button type="button" class="icon-btn" :title="t('card.edit')" :aria-label="t('card.edit')" @click.stop="openEditCard(g.id,c)"><AppIcon name="edit" :size="13"/></button>
+                <button type="button" class="icon-btn" :title="t('card.delete')" :aria-label="t('card.delete')" @click.stop="delCard(c)"><AppIcon name="close" :size="13"/></button>
+              </span>
+              <button type="button" class="sun-card-resize" draggable="false" :title="t('card.resize',{size:sizeLabel(c.size)})" :aria-label="t('card.resize',{size:sizeLabel(c.size)})" @pointerdown.stop.prevent="startCardSizeDrag($event,c,g)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleCardSize(c,g)" @keydown.space.prevent.stop="cycleCardSize(c,g)"><AppIcon name="expand" :size="12"/></button>
               <span v-if="c.lucky_missing" class="sun-card-missing">失效</span>
             </article>
             <button v-if="!g.cards?.length" type="button" class="sun-add-card" :title="t('group.addCard')" :aria-label="t('group.addCard')" @click="openAddCard(g.id)"><AppIcon name="plus" :size="20"/></button>
@@ -849,10 +869,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             </div>
           </div>
           <label class="setting-row">
-            <span>{{t('apps.uiScale')}}</span>
-            <div class="setting-control"><input type="range" :min="90" :max="150" step="5" :value="fontScale" :aria-label="t('apps.uiScale')" @input="onFontScaleInput"><b class="badge">{{fontScale}}%</b></div>
-          </label>
-          <label class="setting-row">
             <span>{{t('apps.cardSimpleMode')}}</span>
             <div class="setting-control"><input type="checkbox" :checked="cardSimpleMode" @change="onCardSimpleChange"></div>
           </label>
@@ -870,7 +886,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           <h3 class="section-title">{{t('apps.searchEngines')}}</h3>
           <ul class="list sun-engine-list">
             <li v-for="engine in searchEngines" :key="engine.id" class="list-row">
-              <span class="badge sun-engine-badge">{{engine.short}}</span>
+              <span class="badge sun-engine-badge"><img v-if="engineIconUrl(engine)" :src="engineIconUrl(engine)" alt="" @error="markEngineIconFailed(engine)"><template v-else>{{engine.short}}</template></span>
               <div class="meta"><strong>{{engine.name}}</strong><small>{{engine.url}}</small></div>
               <div class="list-actions"><button type="button" class="btn btn-ghost btn-sm" :disabled="searchEngines.length<=1" :aria-label="t('apps.removeEngine')" @click="removeSearchEngine(engine)">{{t('apps.removeEngine')}}</button></div>
             </li>
@@ -879,6 +895,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             <input v-model="engineDraft.name" required :placeholder="t('apps.engineName')" :aria-label="t('apps.engineName')">
             <input v-model="engineDraft.short" required maxlength="2" :placeholder="t('apps.engineShort')" :aria-label="t('apps.engineShort')">
             <input v-model="engineDraft.url" required :placeholder="t('apps.engineUrl')" :aria-label="t('apps.engineUrl')">
+            <input v-model="engineDraft.icon" :placeholder="t('apps.engineIcon')" :aria-label="t('apps.engineIcon')">
             <button type="submit" class="btn btn-primary">{{t('apps.addEngine')}}</button>
           </form>
           <p v-if="engineError" class="alert alert-error">{{engineError}}</p>
@@ -1069,7 +1086,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <label class="field"><span>{{t('field.note')}}</span><textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label>
 <label class="field"><span>{{t('field.icon')}}</span>
 <div class="icon-field">
-<span class="icon-preview"><img v-if="iconSrc(cardIcon)" :src="iconSrc(cardIcon)" alt=""><template v-else>{{cardIcon||'↗'}}</template></span>
+<span class="icon-preview"><img v-if="iconSrc(cardIcon)&&!failedIcons.has(iconSrc(cardIcon))" :src="iconSrc(cardIcon)" alt="" @error="markIconFailed(iconSrc(cardIcon))"><template v-else>{{iconFallback(cardIcon)}}</template></span>
 <input v-model="cardIcon" maxlength="512" :placeholder="t('placeholder.icon')">
 <button type="button" class="btn btn-secondary btn-sm" @click="iconPickerOpen=true">{{t('field.pickIcon')}}</button>
 </div>
