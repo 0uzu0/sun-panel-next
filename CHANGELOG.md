@@ -8,6 +8,14 @@
 
 - **前后端分离部署文件**：删除 `deploy/` 目录（`compose.yml`、`Dockerfile.backend`、`Dockerfile.frontend`、`nginx.conf`、`README.md`）。前端已由根目录 `Dockerfile` 构建进后端静态资源，前后端始终在同一个容器中运行，不再保留两容器部署方式。
 - **本地构建**：`docker-compose.yml` 移除 `build` 配置，Compose 只使用 GHCR 镜像，不再在本地构建；镜像由 GitHub Actions 在推送 `main` 或 tag 时构建发布。
+- **多余的 Compose 文件**：删除 `docker-compose.sqlite.yml` 与 `docker-compose.mysql.yml`，只保留 `docker-compose.yml`。SQLite 仍是默认模式；切换 MySQL 只需删除 `sun-panel` 服务里 `#depends_on:` 两行开头的 `#`，并取消文件末尾「MySQL 模式」整段的注释，无需再准备覆盖文件。
+
+### 变更
+
+- **首页卡片改为宽卡布局**：导航卡片由竖排方块改为「图标 + 标题」横排宽卡（图标在左、标题与描述在右），分组标题保持左对齐，整体排布对齐原版 Sun-Panel；外链图标被防盗链拦截时回退为箭头符号，不再出现破图占位。
+- **界面细节打磨**：首页头部、搜索框、设置项、系统管理面板统一到同一套设计令牌；修复搜索框在居中头部下被拉伸成超长竖条、渐变壁纸预设行被 flex 换行挤成多行的问题；搜索引擎图标加载失败时回退为文字缩写，不再留下空白。
+- **CI 与发布流程同步**：两个工作流改为只校验 `docker-compose.yml`，并额外校验取消注释后的 MySQL 变体；Docker socket 检查收敛到唯一部署文件。
+- **Docker socket 挂载回到单一部署文件**：`docker-compose.yml` 的 `volumes` 中提供 `/var/run/docker.sock` 的可选挂载行（默认注释），需要时取消注释即可，无需额外的 Compose 文件；README 补充开启方式与权限风险说明。
 
 ## [1.8.0] - 2026-12-16
 
