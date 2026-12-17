@@ -27,7 +27,7 @@
   --space-3xl: 48px;
   --page-margin: 24px;
   --page-margin-mobile: 14px;
-  --content-max: 1180px;
+  --content-max: 1320px;
 
   /* 动效（DESIGN.md · motion） */
   --ease: cubic-bezier(.2, .7, .3, 1);
@@ -219,7 +219,8 @@ img { max-width: 100%; }
   letter-spacing: .02em;
   white-space: nowrap;
 }
-.sun-engine-badge { flex: 0 0 auto; justify-content: center; min-width: 30px; }
+.sun-engine-badge { flex: 0 0 auto; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: var(--radius-sm); }
+.sun-engine-badge img { display: block; width: 18px; height: 18px; object-fit: contain; border-radius: 4px; }
 
 /* 3.1 提示条 */
 .alert { display: flex; align-items: center; gap: var(--space-sm); padding: 10px var(--space-md); border-radius: var(--radius-md); font-size: 12px; line-height: 1.5; }
@@ -590,27 +591,27 @@ select {
   z-index: 1;
   width: min(var(--content-max), calc(100% - 2 * var(--page-margin)));
   margin: 0 auto;
-  padding: 34px 0 120px;
+  padding: 40px 0 120px;
 }
 
 /* 4.1 顶栏 */
-.sun-header { display: flex; flex-direction: column; align-items: center; gap: 22px; margin-bottom: 30px; text-align: center; }
+.sun-header { display: flex; flex-direction: column; align-items: center; gap: 24px; margin-bottom: 34px; text-align: center; }
 .sun-brandline { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 16px; min-width: 0; max-width: 100%; }
 .sun-logo {
   display: inline-flex;
   align-items: center;
-  font-size: 42px;
+  font-size: 48px;
   font-weight: 800;
   letter-spacing: -.03em;
   line-height: 1.1;
   color: var(--glass-text);
   text-shadow: 0 2px 18px color-mix(in srgb, var(--home-bg, #000) 55%, transparent);
 }
-.sun-logo-image img { display: block; height: 50px; width: auto; max-width: 180px; object-fit: contain; }
-.sun-logo-sep { width: 1px; height: 36px; background: var(--glass-border); }
+.sun-logo-image img { display: block; height: 56px; width: auto; max-width: 200px; object-fit: contain; }
+.sun-logo-sep { width: 1px; height: 40px; background: var(--glass-border); }
 .sun-clock { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-xxs); padding-left: var(--space-xs); text-align: left; }
 .sun-clock strong {
-  font-size: 38px;
+  font-size: 44px;
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1;
@@ -618,7 +619,7 @@ select {
   font-variant-numeric: tabular-nums;
   text-shadow: 0 2px 18px color-mix(in srgb, var(--home-bg, #000) 55%, transparent);
 }
-.sun-clock span { font-size: 13px; color: var(--glass-muted); }
+.sun-clock span { font-size: 14px; color: var(--glass-muted); }
 
 /* 4.2 搜索框 */
 .sun-search {
@@ -627,23 +628,23 @@ select {
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
-  width: min(560px, 100%);
+  width: min(660px, 100%);
   min-width: 0;
-  height: 48px;
-  padding: 0 10px;
+  height: 54px;
+  padding: 0 12px;
   border-radius: 16px;
 }
 .sun-search input {
   flex: 1;
   min-width: 0;
-  height: 34px;
+  height: 40px;
   padding: 0 var(--space-xs);
   border: 0;
   border-radius: 0;
   background: transparent;
   box-shadow: none;
   color: var(--glass-text);
-  font-size: 15px;
+  font-size: 16px;
 }
 .sun-search input:focus { border: 0; box-shadow: none; }
 .sun-search input::placeholder { color: var(--glass-muted); }
@@ -651,8 +652,8 @@ select {
 .sun-engine {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
   padding: 0;
   border: 1px solid var(--glass-border);
@@ -669,8 +670,8 @@ select {
 .sun-search-icon {
   display: grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   flex-shrink: 0;
   padding: 0;
   border: 0;
@@ -703,21 +704,21 @@ select {
   justify-content: flex-start;
   gap: 8px;
   width: 100%;
-  height: 36px;
+  height: 40px;
   padding: 0 10px;
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   font-weight: 600;
   cursor: pointer;
   transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
 .sun-engine-choice:hover { background: var(--tint); }
 .sun-engine-choice.active { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-text); }
-.sun-engine-choice img, .sun-engine img { width: 16px; height: 16px; object-fit: contain; border-radius: 4px; flex-shrink: 0; }
+.sun-engine-choice img, .sun-engine img { width: 18px; height: 18px; object-fit: contain; border-radius: 4px; flex-shrink: 0; }
 .sun-engine-check { display: flex; align-items: center; gap: var(--space-sm); font-size: 12px; color: var(--text-muted); cursor: pointer; }
 
 /* 4.3 提示与空状态 */
@@ -747,9 +748,9 @@ select {
 .sun-empty h2 { font-size: 18px; font-weight: 700; color: var(--glass-text); }
 
 /* 4.4 分区标题（监控 / 便签 / 分组统一） */
-.sun-monitor, .sun-notes, .sun-group { margin-top: 36px; }
-.sun-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: var(--space-md); }
-.sun-section-head h2 { font-size: 14px; font-weight: 650; letter-spacing: .01em; color: var(--glass-text); }
+.sun-monitor, .sun-notes, .sun-group { margin-top: 44px; }
+.sun-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: 14px; }
+.sun-section-head h2 { font-size: 16px; font-weight: 650; letter-spacing: .01em; color: var(--glass-text); }
 .sun-section-tools { display: flex; align-items: center; gap: 6px; }
 .sun-section-tools .hint { color: var(--glass-muted); }
 .sun-section-tools .icon-btn { color: var(--glass-muted); }
@@ -758,14 +759,14 @@ select {
 .sun-group:hover .sun-group-tools, .sun-group:focus-within .sun-group-tools { opacity: 1; }
 
 /* 4.5 系统监控 */
-.sun-monitor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(76px, auto); gap: var(--space-md); }
+.sun-monitor-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: minmax(88px, auto); gap: var(--space-md); }
 .sun-metric {
   position: relative;
   display: flex;
   flex-direction: column;
   gap: var(--space-xs);
-  min-height: 76px;
-  padding: 10px 12px;
+  min-height: 88px;
+  padding: 12px 14px;
   border-radius: var(--radius-lg);
   color: var(--glass-text);
 }
@@ -776,9 +777,9 @@ select {
 .sun-metric-actions .icon-btn { color: var(--glass-muted); }
 .sun-metric-actions .icon-btn:hover:not(:disabled) { background: var(--glass-hover); color: var(--glass-text); }
 .sun-metric.dragging { opacity: .5; }
-.sun-metric-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 12px; color: var(--glass-muted); }
-.sun-metric-title b { font-size: 16px; font-weight: 700; color: var(--glass-text); font-variant-numeric: tabular-nums; }
-.sun-metric small { font-size: 11px; line-height: 1.4; color: var(--glass-muted); }
+.sun-metric-title { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: 13px; color: var(--glass-muted); }
+.sun-metric-title b { font-size: 18px; font-weight: 700; color: var(--glass-text); font-variant-numeric: tabular-nums; }
+.sun-metric small { font-size: 12px; line-height: 1.4; color: var(--glass-muted); }
 .sun-bar { height: 5px; overflow: hidden; border-radius: var(--radius-pill); background: var(--glass-hover); }
 .sun-bar span { display: block; height: 100%; border-radius: inherit; background: var(--accent-gradient); transition: width var(--dur-progress) var(--ease); }
 .sun-metric-resize {
@@ -824,27 +825,28 @@ select {
 .sun-note-form input::placeholder, .sun-note-form textarea::placeholder { color: var(--glass-muted); }
 .sun-note-form input:focus, .sun-note-form textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .sun-note-form .btn { align-self: flex-end; }
-.sun-notes-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-md); }
-.sun-note { display: flex; flex-direction: column; gap: var(--space-sm); padding: 14px; border-radius: var(--radius-lg); color: var(--glass-text); }
+.sun-notes-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: var(--space-md); }
+.sun-note { display: flex; flex-direction: column; gap: var(--space-sm); padding: 16px; border-radius: var(--radius-lg); color: var(--glass-text); }
 .sun-note-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
-.sun-note-head strong { font-size: 12.5px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
+.sun-note-head strong { font-size: 13.5px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
 .sun-note-head .icon-btn { flex-shrink: 0; color: var(--glass-muted); }
 .sun-note-head .icon-btn:hover:not(:disabled) { background: var(--glass-hover); color: var(--glass-text); }
-.sun-note p { font-size: 12px; line-height: 1.6; color: var(--glass-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
-.sun-note small { font-size: 10.5px; color: var(--glass-muted); opacity: .75; }
+.sun-note p { font-size: 13px; line-height: 1.6; color: var(--glass-muted); white-space: pre-wrap; overflow-wrap: anywhere; }
+.sun-note small { font-size: 11px; color: var(--glass-muted); opacity: .75; }
 .sun-notes-empty { margin: 0; font-size: 12px; color: var(--glass-muted); }
 
 /* 4.7 卡片网格 */
-.sun-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); grid-auto-rows: minmax(62px, auto); gap: var(--space-md); align-items: stretch; }
+.sun-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); grid-auto-rows: minmax(120px, auto); gap: var(--space-lg); align-items: stretch; }
 .sun-card-item {
   position: relative;
   display: flex;
   flex-direction: row;
   align-items: center;
+  justify-content: center;
   gap: var(--space-md);
   width: 100%;
   min-width: 0;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-radius: var(--radius-lg);
   color: var(--glass-text);
   text-decoration: none;
@@ -858,18 +860,18 @@ select {
   position: relative;
   display: grid;
   place-items: center;
-  width: 40px;
-  height: 40px;
+  width: 48px;
+  height: 48px;
   flex-shrink: 0;
   border-radius: var(--radius-sm);
 }
-.sun-card-icon { display: grid; place-items: center; width: 40px; height: 40px; font-size: 24px; line-height: 1; color: var(--glass-text); }
-.sun-card-icon img { width: 32px; height: 32px; object-fit: contain; border-radius: var(--radius-xs); }
-.sun-card-body { display: flex; flex: 1; flex-direction: column; gap: 2px; min-width: 0; }
+.sun-card-icon { display: grid; place-items: center; width: 48px; height: 48px; font-size: 30px; line-height: 1; color: var(--glass-text); }
+.sun-card-icon img { width: 38px; height: 38px; object-fit: contain; border-radius: var(--radius-xs); }
+.sun-card-body { display: flex; flex: 0 1 auto; flex-direction: column; gap: 2px; min-width: 0; }
 .sun-card-label {
   max-width: 100%;
   overflow: hidden;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 550;
   line-height: 1.35;
   color: var(--glass-text);
@@ -881,7 +883,7 @@ select {
   display: -webkit-box;
   max-width: 100%;
   overflow: hidden;
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.45;
   color: var(--glass-muted);
   -webkit-box-orient: vertical;
@@ -895,10 +897,32 @@ select {
 .sun-card-item.size-full { grid-column: 1 / -1; }
 .sun-card-item.size-1x2, .sun-card-item.size-2x2, .sun-card-item.size-2x4 {
   flex-direction: column;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: var(--space-sm);
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-md);
+  text-align: center;
 }
+.sun-card-item.size-1x2 .sun-card-shell, .sun-card-item.size-2x2 .sun-card-shell, .sun-card-item.size-2x4 .sun-card-shell {
+  width: 64px;
+  height: 64px;
+}
+.sun-card-item.size-1x2 .sun-card-icon, .sun-card-item.size-2x2 .sun-card-icon, .sun-card-item.size-2x4 .sun-card-icon {
+  width: 64px;
+  height: 64px;
+  font-size: 44px;
+}
+.sun-card-item.size-1x2 .sun-card-icon img, .sun-card-item.size-2x2 .sun-card-icon img, .sun-card-item.size-2x4 .sun-card-icon img {
+  width: 52px;
+  height: 52px;
+}
+.sun-card-item.size-1x2 .sun-card-body, .sun-card-item.size-2x2 .sun-card-body, .sun-card-item.size-2x4 .sun-card-body {
+  flex: 0 0 auto;
+  align-items: center;
+  text-align: center;
+}
+.sun-card-item.size-2x1 .sun-card-shell, .sun-card-item.size-full .sun-card-shell { width: 44px; height: 44px; }
+.sun-card-item.size-2x1 .sun-card-icon, .sun-card-item.size-full .sun-card-icon { width: 44px; height: 44px; font-size: 28px; }
+.sun-card-item.size-2x1 .sun-card-icon img, .sun-card-item.size-full .sun-card-icon img { width: 36px; height: 36px; }
 .sun-card-item.size-1x2 .sun-card-label, .sun-card-item.size-2x2 .sun-card-label, .sun-card-item.size-2x4 .sun-card-label {
   display: -webkit-box;
   white-space: normal;
@@ -958,7 +982,7 @@ select {
   display: grid;
   place-items: center;
   width: 100%;
-  min-height: 62px;
+  min-height: 120px;
   padding: 0;
   border: 1px dashed var(--glass-border);
   border-radius: var(--radius-lg);
@@ -988,7 +1012,7 @@ select {
 }
 .sun-add-group:hover { background: var(--glass-strong); }
 .simple-cards .sun-card-label, .simple-cards .sun-card-desc { display: none; }
-.simple-cards .sun-grid { grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); }
+.simple-cards .sun-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: auto; }
 .simple-cards .sun-card-item { flex-direction: column; justify-content: center; gap: var(--space-xs); padding: 10px 6px; }
 
 /* 4.8 右下角悬浮按钮 */
@@ -1175,15 +1199,19 @@ select {
   .sun-home-inner { width: calc(100% - 2 * var(--page-margin-mobile)); padding: 20px 0 100px; }
   .sun-header { flex-direction: column; align-items: stretch; gap: 14px; margin-bottom: 22px; }
   .sun-search { flex: 0 0 auto; width: 100%; min-width: 0; }
-  .sun-logo { font-size: 26px; }
-  .sun-clock strong { font-size: 22px; }
+  .sun-logo { font-size: 30px; }
+  .sun-clock strong { font-size: 26px; }
   .sun-monitor-grid { grid-template-columns: 1fr; }
   .sun-metric.m-size-2x1, .sun-metric.m-size-2x2, .sun-metric.m-size-full { grid-column: auto; }
   .sun-metric.m-size-1x2, .sun-metric.m-size-2x2, .sun-metric.m-size-2x4 { grid-row: span 1; }
-  .sun-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  .sun-grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); grid-auto-rows: minmax(88px, auto); }
   .sun-card-item.size-2x1, .sun-card-item.size-2x2, .sun-card-item.size-2x4, .sun-card-item.size-full { grid-column: auto; }
   .sun-card-item.size-1x2, .sun-card-item.size-2x2, .sun-card-item.size-2x4 { grid-row: auto; flex-direction: row; align-items: center; }
   .sun-card-item.size-1x2 .sun-card-label, .sun-card-item.size-2x2 .sun-card-label, .sun-card-item.size-2x4 .sun-card-label { display: block; white-space: nowrap; }
+  .sun-card-item.size-1x2 .sun-card-shell, .sun-card-item.size-2x2 .sun-card-shell, .sun-card-item.size-2x4 .sun-card-shell { width: 48px; height: 48px; }
+  .sun-card-item.size-1x2 .sun-card-icon, .sun-card-item.size-2x2 .sun-card-icon, .sun-card-item.size-2x4 .sun-card-icon { width: 48px; height: 48px; font-size: 30px; }
+  .sun-card-item.size-1x2 .sun-card-icon img, .sun-card-item.size-2x2 .sun-card-icon img, .sun-card-item.size-2x4 .sun-card-icon img { width: 38px; height: 38px; }
+  .sun-card-item.size-1x2 .sun-card-body, .sun-card-item.size-2x2 .sun-card-body, .sun-card-item.size-2x4 .sun-card-body { flex: 1; align-items: flex-start; text-align: left; }
   .sun-apps-layer { padding: var(--space-md); }
   .sun-apps-dialog { height: calc(100vh - 24px); border-radius: var(--radius-xl); }
   .sun-apps-body { grid-template-columns: 1fr; grid-template-rows: auto minmax(0, 1fr); }

@@ -193,10 +193,10 @@ typography:
 页面为单栏流式布局，内容最大宽度 **1180px**，两侧留白 24px（移动端 14px）；首页底部固定预留 120px 给悬浮按钮区。
 
 - **间距刻度**：以 4px 为最小步进、8px 为基础刻度：4 / 8 / 12 / 16 / 24 / 32 / 48。组件内边距常用 12–16px，区块间距 24–36px，表单控件间距 8px。
-- **首页**：顶栏（Logo + 时钟 + 搜索）→ 系统监控网格（桌面 3 列，≤960px 2 列，≤720px 1 列，行高最小 104px）→ 便签网格（`auto-fill minmax(230px, 1fr)`）→ 应用卡片网格（`auto-fill minmax(88px, 1fr)`，72px 图标壳）。卡片支持 `1x2 / 2x1 / 2x2 / 2x4 / full` 五种跨格尺寸。
+- **首页**：顶栏（Logo + 时钟 + 搜索）→ 系统监控网格（桌面 3 列，≤960px 2 列，≤720px 1 列，行高最小 88px）→ 便签网格（`auto-fill minmax(260px, 1fr)`）→ 应用卡片网格（`auto-fill minmax(190px, 1fr)`，行高最小 120px，图标壳 48px）。卡片支持 `1x1 / 1x2 / 2x1 / 2x2 / 2x4 / full` 六种尺寸，宽卡与竖卡内容均居中。
 - **应用中心**：桌面为 1060×760 的双栏弹窗（左 200px 导航，右内容），≤720px 变为上下结构。
 - **管理面板**：单列表单流，设置行「左侧说明 + 右侧控件」两端对齐，移动端折成上下两行。
-- **触控目标**：按钮高度 34px（小号 28px、图标按钮 28px），输入框 36px；卡片图标壳 72px。移动端所有悬停才出现的操作按钮（编辑、删除、拖拽手柄）常显。
+- **触控目标**：按钮高度 34px（小号 28px、图标按钮 28px），输入框 36px；卡片图标壳 48px。移动端所有悬停才出现的操作按钮（编辑、删除、拖拽手柄）常显。
 
 ```yaml
 spacing:
@@ -234,7 +234,7 @@ spacing:
 - **sm（10px）**：按钮、图标按钮、分段控件选项、上下文菜单项、图标预览、应用图标壳、内嵌 iframe、emoji 选择格。
 - **md（12px）**：输入框、下拉框、文本域、提示条、分段控件容器、嵌入框、图标库卡片。
 - **lg（16px）**：面板、监控卡片、便签、应用卡片、搜索框、右键菜单、信任来源块、账号卡片。
-- **xl（20px）**：首页 72px 图标壳、添加卡片按钮、移动端应用中心弹窗。
+- **xl（20px）**：首页 48px 图标壳、添加卡片按钮、移动端应用中心弹窗。
 - **2xl（24px）**：对话框、应用中心弹窗。
 - **pill（999px）**：徽标、Toast、悬浮按钮、状态点。
 
@@ -303,7 +303,7 @@ motion:
 - **对话框** → `.modal-backdrop` + `.dialog`（宽 460px，`.dialog-wide` 660px），`.dialog-actions` 右对齐按钮组。
 - **菜单与提示** → `.context-menu`（右键菜单）、`.toast`（底部居中轻提示）、`.alert` + `.alert-error/info/success`（行内提示条）。
 - **徽标** → `.badge`（胶囊形，20px 高，只放计数或短标签）。
-- **首页专属** → `.sun-search`（44px 玻璃搜索框）、`.sun-metric`（监控卡片）、`.sun-card-shell`（72px 图标壳）、`.sun-add-card`、`.sun-fab`（右下角悬浮按钮）、`.app-tile` / `.app-icon`（应用中心卡片）。
+- **首页专属** → `.sun-search`（54px 玻璃搜索框）、`.sun-metric`（监控卡片）、`.sun-card-shell`（48px 图标壳）、`.sun-add-card`、`.sun-fab`（右下角悬浮按钮）、`.app-tile` / `.app-icon`（应用中心卡片）。
 - **图标** → 统一使用 `AppIcon.vue`（24×24 线性图标，描边 1.8，`currentColor`），不混用 emoji 作为功能图标；emoji 只允许出现在用户自选的应用图标中。
 
 `components` 中的每个条目都以深色主题为默认值，带 `-light` 后缀的条目是浅色主题下的同名组件变体；`hover` / `-hover` 条目是悬停态。分割线与焦点环用 `divider*` / `focus-ring` 表达，因为规范里的组件属性不包含 `borderColor`。
@@ -608,19 +608,19 @@ components:
   sun-search:
     backgroundColor: "{colors.dark.glass}"
     rounded: "{rounded.lg}"
-    height: 44px
+    height: 54px
   sun-search-light:
     backgroundColor: "{colors.light.glass}"
     rounded: "{rounded.lg}"
-    height: 44px
+    height: 54px
   sun-card-shell:
     backgroundColor: "{colors.dark.glass}"
     rounded: "{rounded.xl}"
-    size: 72px
+    size: 48px
   sun-card-shell-light:
     backgroundColor: "{colors.light.glass}"
     rounded: "{rounded.xl}"
-    size: 72px
+    size: 48px
   sun-metric:
     backgroundColor: "{colors.dark.glass}"
     rounded: "{rounded.lg}"

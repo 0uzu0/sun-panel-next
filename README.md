@@ -227,8 +227,8 @@ docker compose logs --tail=200 sun-panel
 发布步骤：
 
 1. 更新 `VERSION`、`CHANGELOG.md`，并同步 `frontend/package.json` 的 `version`；
-2. 提交 `chore(release): vX.Y.Z`；
-3. `git tag -a vX.Y.Z -m "vX.Y.Z"`，推送分支与标签；
+2. 把功能改动、版本号与 `CHANGELOG.md` 合并成单个提交，提交信息为 `feat: vX.Y.Z <描述>`（修复类可用 `fix:`），不再单独提交 `chore(release)`；
+3. 在该提交上打附注标签 `git tag -a vX.Y.Z -m "vX.Y.Z"`，推送分支与标签；
 4. 标签流水线验证通过后发布 GHCR 镜像（`vX.Y.Z`、`sha-*`、`latest`）与 GitHub Release。
 
 运行中的版本可用 `curl http://127.0.0.1:3002/api/v1/health` 查看 `version` 字段。
