@@ -600,7 +600,7 @@ select {
   z-index: 1;
   width: min(var(--content-max), calc(100% - 2 * var(--page-margin)));
   margin: 0 auto;
-  padding: 40px 0 120px;
+  padding: 80px 0 120px;
 }
 
 /* 4.1 顶栏 */
