@@ -683,11 +683,15 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       <div class="sun-brandline">
         <span v-if="showSiteLogo&&siteLogoUrl" class="sun-logo sun-logo-image"><img :src="siteLogoUrl" :alt="siteTitle"></span>
         <span v-if="showSiteTitle" class="sun-logo">{{siteTitle}}</span>
-      </div>
-      <div class="sun-header-meta">
         <span v-if="showBrand" class="sun-logo-sep"></span>
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
+      <form v-if="publicData?.groups.length" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
+        <span class="sun-engine" aria-hidden="true"><AppIcon name="search" :size="15"/></span>
+        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')">
+        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
+        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
+      </form>
     </header>
     <div v-if="error" class="sun-notice" role="alert"><span>{{error}}</span><button type="button" class="btn btn-secondary btn-sm" @click="load">{{t('app.retry')}}</button></div>
     <div v-if="loading" class="sun-empty">{{t('app.loading')}}</div>
@@ -706,12 +710,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           </a>
         </div>
       </section>
-      <form v-if="publicData.groups.length" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
-        <span class="sun-engine" aria-hidden="true"><AppIcon name="search" :size="15"/></span>
-        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')">
-        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
-        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
-      </form>
       <p v-if="searchActive && !filteredPublicGroups.length" class="sun-empty">{{t('apps.noResults')}}</p>
       <p v-else-if="!publicData.groups.length" class="sun-empty">{{t('public.empty')}}</p>
     </template>
@@ -722,11 +720,21 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       <div class="sun-brandline">
         <span v-if="showSiteLogo&&siteLogoUrl" class="sun-logo sun-logo-image"><img :src="siteLogoUrl" :alt="siteTitle"></span>
         <span v-if="showSiteTitle" class="sun-logo">{{siteTitle}}</span>
-      </div>
-      <div class="sun-header-meta">
         <span v-if="showBrand" class="sun-logo-sep"></span>
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
+      <form v-if="searchEnabled" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
+        <button type="button" class="sun-engine" :title="t('apps.searchEngine')" :aria-label="t('apps.searchEngine')" @click.stop="engineMenu=!engineMenu"><img v-if="engineIconUrl(searchEngine)" :src="engineIconUrl(searchEngine)" alt="" @error="markEngineIconFailed(searchEngine)"><template v-else>{{searchEngine.short}}</template></button>
+        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')" @input="engineMenu=false">
+        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
+        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
+        <div v-if="engineMenu" class="sun-engine-menu" @click.stop>
+          <div class="sun-engine-list">
+            <button v-for="engine in searchEngines" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)"><img v-if="engineIconUrl(engine)" :src="engineIconUrl(engine)" alt="" @error="markEngineIconFailed(engine)"><template v-else>{{engine.short}}</template><span>{{engine.name}}</span></button>
+          </div>
+          <label class="switch sun-engine-check"><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"><span class="switch-track"></span><span>{{t('apps.newWindow')}}</span></label>
+        </div>
+      </form>
     </header>
     <div v-if="error" class="sun-notice" role="alert"><span>{{error}}</span><button type="button" class="btn btn-secondary btn-sm" @click="load">{{t('app.retry')}}</button></div>
     <div v-if="loading" class="sun-empty">{{t('app.loading')}}</div>
@@ -789,18 +797,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
         <button type="button" class="btn btn-primary" @click="loginMode=true;bootstrapMode=true">{{t('empty.bootstrap')}}</button>
         <button type="button" class="btn btn-secondary" @click="loginMode=true;bootstrapMode=false">{{t('empty.login')}}</button>
       </div>
-      <form v-if="searchEnabled" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
-        <button type="button" class="sun-engine" :title="t('apps.searchEngine')" :aria-label="t('apps.searchEngine')" @click.stop="engineMenu=!engineMenu"><img v-if="engineIconUrl(searchEngine)" :src="engineIconUrl(searchEngine)" alt="" @error="markEngineIconFailed(searchEngine)"><template v-else>{{searchEngine.short}}</template></button>
-        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')" @input="engineMenu=false">
-        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
-        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
-        <div v-if="engineMenu" class="sun-engine-menu" @click.stop>
-          <div class="sun-engine-list">
-            <button v-for="engine in searchEngines" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)"><img v-if="engineIconUrl(engine)" :src="engineIconUrl(engine)" alt="" @error="markEngineIconFailed(engine)"><template v-else>{{engine.short}}</template><span>{{engine.name}}</span></button>
-          </div>
-          <label class="switch sun-engine-check"><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"><span class="switch-track"></span><span>{{t('apps.newWindow')}}</span></label>
-        </div>
-      </form>
       <section v-if="systemMonitorEnabled" class="sun-monitor">
         <div class="sun-section-head">
           <h2>{{t('apps.systemTitle')}}</h2>
