@@ -95,13 +95,15 @@ jobs:
           # MySQL 模式：取消注释 compose 末尾的 MySQL 段后校验
           awk 'BEGIN{on=0} /^ *#depends_on:/{on=1} on && !/=====/ {sub(/#/,""); print; next} {print}' docker-compose.yml > /tmp/docker-compose.mysql.yml
           BOOTSTRAP_TOKEN=ci-bootstrap-token DB_DRIVER=mysql DB_MYSQL_PASSWORD=ci DB_MYSQL_ROOT_PASSWORD=ci docker compose -f /tmp/docker-compose.mysql.yml config --quiet
-      - name: Verify no Docker socket is mounted
+      - name: Verify the Docker socket is not mounted by default
         run: |
-          # Docker integration was retired, so no deployment file may mount the host
-          # Docker socket any more. Mounting it would grant the container root-equivalent
-          # access to the host without any way to use it.
-          if grep -q 'docker.sock' docker-compose.yml; then
-            echo "docker-compose.yml still references the Docker socket" >&2
+          # The socket is only offered as a commented, opt-in line in
+          # docker-compose.yml. Check the rendered configuration, not the raw file,
+          # so an opt-in comment stays allowed while a default mount still fails:
+          # mounting it grants the container root-equivalent access to the host.
+          rendered="$(BOOTSTRAP_TOKEN=ci-bootstrap-token docker compose -f docker-compose.yml config)"
+          if printf '%s\n' "$rendered" | grep -q 'docker.sock'; then
+            echo "docker-compose.yml mounts the Docker socket by default" >&2
             exit 1
           fi
       - name: Validate maintenance scripts
