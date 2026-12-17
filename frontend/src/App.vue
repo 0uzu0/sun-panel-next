@@ -683,15 +683,11 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       <div class="sun-brandline">
         <span v-if="showSiteLogo&&siteLogoUrl" class="sun-logo sun-logo-image"><img :src="siteLogoUrl" :alt="siteTitle"></span>
         <span v-if="showSiteTitle" class="sun-logo">{{siteTitle}}</span>
+      </div>
+      <div class="sun-header-meta">
         <span v-if="showBrand" class="sun-logo-sep"></span>
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
-      <form v-if="publicData?.groups.length" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
-        <span class="sun-engine" aria-hidden="true"><AppIcon name="search" :size="15"/></span>
-        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')">
-        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
-        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
-      </form>
     </header>
     <div v-if="error" class="sun-notice" role="alert"><span>{{error}}</span><button type="button" class="btn btn-secondary btn-sm" @click="load">{{t('app.retry')}}</button></div>
     <div v-if="loading" class="sun-empty">{{t('app.loading')}}</div>
@@ -699,7 +695,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       <section v-for="group in filteredPublicGroups" :key="group.title" class="sun-group">
         <div class="sun-section-head"><h2>{{group.title}}</h2></div>
         <div class="sun-grid">
-          <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item glass" :class="'size-'+(card.size||'1x1')" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
+          <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item" :class="'size-'+(card.size||'1x1')" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
             <span class="sun-card-shell">
               <span class="sun-card-icon"><img v-if="iconSrc(card.icon)&&!failedIcons.has(iconSrc(card.icon))" :src="iconSrc(card.icon)" alt="" @error="markIconFailed(iconSrc(card.icon))"><template v-else>{{iconFallback(card.icon)}}</template></span>
             </span>
@@ -710,6 +706,12 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           </a>
         </div>
       </section>
+      <form v-if="publicData.groups.length" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
+        <span class="sun-engine" aria-hidden="true"><AppIcon name="search" :size="15"/></span>
+        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')">
+        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
+        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
+      </form>
       <p v-if="searchActive && !filteredPublicGroups.length" class="sun-empty">{{t('apps.noResults')}}</p>
       <p v-else-if="!publicData.groups.length" class="sun-empty">{{t('public.empty')}}</p>
     </template>
@@ -720,51 +722,15 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
       <div class="sun-brandline">
         <span v-if="showSiteLogo&&siteLogoUrl" class="sun-logo sun-logo-image"><img :src="siteLogoUrl" :alt="siteTitle"></span>
         <span v-if="showSiteTitle" class="sun-logo">{{siteTitle}}</span>
+      </div>
+      <div class="sun-header-meta">
         <span v-if="showBrand" class="sun-logo-sep"></span>
         <div class="sun-clock"><strong>{{clockTime}}</strong><span>{{clockDate}} {{clockWeek}}</span></div>
       </div>
-      <form v-if="searchEnabled" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
-        <button type="button" class="sun-engine" :title="t('apps.searchEngine')" :aria-label="t('apps.searchEngine')" @click.stop="engineMenu=!engineMenu"><img v-if="engineIconUrl(searchEngine)" :src="engineIconUrl(searchEngine)" alt="" @error="markEngineIconFailed(searchEngine)"><template v-else>{{searchEngine.short}}</template></button>
-        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')" @input="engineMenu=false">
-        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
-        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
-        <div v-if="engineMenu" class="sun-engine-menu" @click.stop>
-          <div class="sun-engine-list">
-            <button v-for="engine in searchEngines" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)"><img v-if="engineIconUrl(engine)" :src="engineIconUrl(engine)" alt="" @error="markEngineIconFailed(engine)"><template v-else>{{engine.short}}</template><span>{{engine.name}}</span></button>
-          </div>
-          <label class="switch sun-engine-check"><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"><span class="switch-track"></span><span>{{t('apps.newWindow')}}</span></label>
-        </div>
-      </form>
     </header>
     <div v-if="error" class="sun-notice" role="alert"><span>{{error}}</span><button type="button" class="btn btn-secondary btn-sm" @click="load">{{t('app.retry')}}</button></div>
     <div v-if="loading" class="sun-empty">{{t('app.loading')}}</div>
     <template v-else>
-      <section v-if="systemMonitorEnabled" class="sun-monitor">
-        <div class="sun-section-head">
-          <h2>{{t('apps.systemTitle')}}</h2>
-          <div class="sun-section-tools">
-            <span class="hint">{{t('monitor.layoutHint')}}</span>
-            <button type="button" class="btn btn-secondary btn-sm" :disabled="systemBusy" @click="loadSystemStatus"><AppIcon name="refresh" :size="13"/>{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button>
-          </div>
-        </div>
-        <p v-if="systemStatusError" class="sun-monitor-error">{{systemStatusError}}</p>
-        <div v-else-if="systemStatus && hostMetrics" class="sun-monitor-grid">
-          <article v-for="(w,index) in monitorWidgets" :key="w.id" class="sun-metric glass" :class="['m-size-'+w.size,{dragging:draggedMonitor===w.id}]" draggable="true" @dragstart.stop="draggedMonitor=w.id" @dragover.prevent @drop.stop="onMonitorDrop(w.id)" @dragend="draggedMonitor=null">
-            <div class="sun-metric-top">
-              <span class="sun-metric-grip" aria-hidden="true"><AppIcon name="grip" :size="14"/></span>
-              <div class="sun-metric-actions">
-                <button type="button" class="icon-btn" :disabled="index===0" :title="t('monitor.movePrev')" :aria-label="t('monitor.movePrev')" @click.stop="moveMonitorWidget(index,-1)" @dragstart.stop.prevent><AppIcon name="chevron-left" :size="14"/></button>
-                <button type="button" class="icon-btn" :disabled="index===monitorWidgets.length-1" :title="t('monitor.moveNext')" :aria-label="t('monitor.moveNext')" @click.stop="moveMonitorWidget(index,1)" @dragstart.stop.prevent><AppIcon name="chevron-right" :size="14"/></button>
-              </div>
-            </div>
-            <div class="sun-metric-title"><span>{{w.title}}</span><b>{{w.value}}</b></div>
-            <div class="sun-bar"><span :style="{width:w.percent+'%'}"></span></div>
-            <small>{{w.detail}}</small>
-            <button type="button" class="sun-metric-resize" draggable="false" :title="t('monitor.resize',{size:sizeLabel(w.size)})" :aria-label="t('monitor.resize',{size:sizeLabel(w.size)})" @pointerdown.stop.prevent="startMonitorSizeDrag($event,w)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleMonitorSize(w.id)" @keydown.space.prevent.stop="cycleMonitorSize(w.id)"><AppIcon name="expand" :size="12"/></button>
-          </article>
-        </div>
-        <p v-else-if="!systemBusy" class="sun-monitor-error">{{t('status.hint')}}</p>
-      </section>
       <section v-if="notesAppEnabled" class="sun-notes">
         <div class="sun-section-head">
           <h2>{{t('apps.notesTitle')}}</h2>
@@ -797,7 +763,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             </div>
           </div>
           <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
-            <article v-for="c in g.cards" :key="c.id" class="sun-card-item glass" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
+          <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
               <span class="sun-card-shell">
                 <span class="sun-card-icon"><img v-if="iconSrc(c.icon)&&!failedIcons.has(iconSrc(c.icon))" :src="iconSrc(c.icon)" alt="" @error="markIconFailed(iconSrc(c.icon))"><template v-else>{{iconFallback(c.icon)}}</template></span>
               </span>
@@ -823,6 +789,44 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
         <button type="button" class="btn btn-primary" @click="loginMode=true;bootstrapMode=true">{{t('empty.bootstrap')}}</button>
         <button type="button" class="btn btn-secondary" @click="loginMode=true;bootstrapMode=false">{{t('empty.login')}}</button>
       </div>
+      <form v-if="searchEnabled" class="sun-search glass" role="search" @submit.prevent="runSearch" @keydown.esc.prevent="clearSearch">
+        <button type="button" class="sun-engine" :title="t('apps.searchEngine')" :aria-label="t('apps.searchEngine')" @click.stop="engineMenu=!engineMenu"><img v-if="engineIconUrl(searchEngine)" :src="engineIconUrl(searchEngine)" alt="" @error="markEngineIconFailed(searchEngine)"><template v-else>{{searchEngine.short}}</template></button>
+        <input v-model="searchText" type="search" autocomplete="off" :placeholder="t('apps.searchPlaceholder')" :aria-label="t('apps.searchPlaceholder')" @input="engineMenu=false">
+        <button v-if="searchText" type="button" class="sun-search-icon" :title="t('apps.clearSearch')" :aria-label="t('apps.clearSearch')" @click="clearSearch"><AppIcon name="close" :size="15"/></button>
+        <button type="submit" class="sun-search-icon" :title="t('apps.search')" :aria-label="t('apps.search')"><AppIcon name="search" :size="15"/></button>
+        <div v-if="engineMenu" class="sun-engine-menu" @click.stop>
+          <div class="sun-engine-list">
+            <button v-for="engine in searchEngines" :key="engine.id" type="button" class="sun-engine-choice" :class="{active:engine.id===searchEngine.id}" :title="engine.name" :aria-label="engine.name" @click="selectEngine(engine)"><img v-if="engineIconUrl(engine)" :src="engineIconUrl(engine)" alt="" @error="markEngineIconFailed(engine)"><template v-else>{{engine.short}}</template><span>{{engine.name}}</span></button>
+          </div>
+          <label class="switch sun-engine-check"><input v-model="searchNewWindow" type="checkbox" @change="saveSearchNewWindow"><span class="switch-track"></span><span>{{t('apps.newWindow')}}</span></label>
+        </div>
+      </form>
+      <section v-if="systemMonitorEnabled" class="sun-monitor">
+        <div class="sun-section-head">
+          <h2>{{t('apps.systemTitle')}}</h2>
+          <div class="sun-section-tools">
+            <span class="hint">{{t('monitor.layoutHint')}}</span>
+            <button type="button" class="btn btn-secondary btn-sm" :disabled="systemBusy" @click="loadSystemStatus"><AppIcon name="refresh" :size="13"/>{{systemBusy?t('apps.refreshing'):t('apps.refresh')}}</button>
+          </div>
+        </div>
+        <p v-if="systemStatusError" class="sun-monitor-error">{{systemStatusError}}</p>
+        <div v-else-if="systemStatus && hostMetrics" class="sun-monitor-grid">
+          <article v-for="(w,index) in monitorWidgets" :key="w.id" class="sun-metric glass" :class="['m-size-'+w.size,{dragging:draggedMonitor===w.id}]" draggable="true" @dragstart.stop="draggedMonitor=w.id" @dragover.prevent @drop.stop="onMonitorDrop(w.id)" @dragend="draggedMonitor=null">
+            <div class="sun-metric-top">
+              <span class="sun-metric-grip" aria-hidden="true"><AppIcon name="grip" :size="14"/></span>
+              <div class="sun-metric-actions">
+                <button type="button" class="icon-btn" :disabled="index===0" :title="t('monitor.movePrev')" :aria-label="t('monitor.movePrev')" @click.stop="moveMonitorWidget(index,-1)" @dragstart.stop.prevent><AppIcon name="chevron-left" :size="14"/></button>
+                <button type="button" class="icon-btn" :disabled="index===monitorWidgets.length-1" :title="t('monitor.moveNext')" :aria-label="t('monitor.moveNext')" @click.stop="moveMonitorWidget(index,1)" @dragstart.stop.prevent><AppIcon name="chevron-right" :size="14"/></button>
+              </div>
+            </div>
+            <div class="sun-metric-title"><span>{{w.title}}</span><b>{{w.value}}</b></div>
+            <div class="sun-bar"><span :style="{width:w.percent+'%'}"></span></div>
+            <small>{{w.detail}}</small>
+            <button type="button" class="sun-metric-resize" draggable="false" :title="t('monitor.resize',{size:sizeLabel(w.size)})" :aria-label="t('monitor.resize',{size:sizeLabel(w.size)})" @pointerdown.stop.prevent="startMonitorSizeDrag($event,w)" @click.stop @dragstart.stop.prevent @keydown.enter.prevent.stop="cycleMonitorSize(w.id)" @keydown.space.prevent.stop="cycleMonitorSize(w.id)"><AppIcon name="expand" :size="12"/></button>
+          </article>
+        </div>
+        <p v-else-if="!systemBusy" class="sun-monitor-error">{{t('status.hint')}}</p>
+      </section>
     </template>
   </div>
   <div v-if="!publicMode" class="sun-floating">
