@@ -389,7 +389,8 @@ async function toggleMicroApp(item:MicroApp){if(busy.value)return;busy.value=tru
 const microFrames=new Map<number,HTMLIFrameElement>()
 function registerMicroFrame(id:number,el:Element|ComponentPublicInstance|null){if(el instanceof HTMLIFrameElement)microFrames.set(id,el);else microFrames.delete(id)}
 function microSettingValues(item:MicroApp):Record<string,any>{const existing=microSettings.value[item.id];if(existing)return existing;const seeded:Record<string,any>={...(item.settings_values||{})};for(const spec of item.settings||[]){if(!(spec.key in seeded))seeded[spec.key]=spec.default}microSettings.value[item.id]=seeded;return seeded}
-function postMicroInit(item:MicroApp){const frame=microFrames.get(item.id);frame?.contentWindow?.postMessage({source:'sun-panel-host',type:'init',app:{id:item.id,key:item.key,name:item.name,version:item.version,forms:item.forms||['widget'],settings:item.settings_values||{}}},'*')}
+/** postMessage 只能传纯数据，item 是 Vue 响应式代理，需先转成普通对象。 */
+function postMicroInit(item:MicroApp){const frame=microFrames.get(item.id);if(!frame?.contentWindow)return;const payload=JSON.parse(JSON.stringify({source:'sun-panel-host',type:'init',app:{id:item.id,key:item.key,name:item.name,version:item.version,forms:item.forms||['widget'],settings:item.settings_values||{}}}));frame.contentWindow.postMessage(payload,'*')}
 function onMicroFrameLoad(item:MicroApp){postMicroInit(item)}
 /** 宿主页只响应自己渲染的 iframe；真正的权限检查在后端按清单权限执行。 */
 async function onMicroMessage(event:MessageEvent){
