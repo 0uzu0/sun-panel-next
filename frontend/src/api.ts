@@ -56,7 +56,14 @@ const ERROR_MESSAGES:Record<string,string>={
   lucky_config_save_failed:'保存 Lucky 配置失败',
   lucky_sync_failed:'Lucky 同步失败',
   lucky_cards_load_failed:'加载失效卡片失败',
-  lucky_card_delete_failed:'删除失效卡片失败'
+  lucky_card_delete_failed:'删除失效卡片失败',
+  package_must_be_zip:'仅支持 ZIP 格式的微应用包',
+  invalid_zip_mime:'文件内容不是有效的 ZIP 包',
+  invalid_package_upload:'微应用包上传失败',
+  invalid_micro_app_package:'微应用包无效，请确认 ZIP 路径使用 / 分隔且根目录包含 manifest.json',
+  invalid_micro_app_manifest:'微应用清单无效，请检查 manifest.json',
+  micro_app_upload_disabled:'微应用上传已关闭',
+  micro_app_version_exists:'该微应用版本已存在，请递增版本号后重新上传'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
 function messageForCode(code:string,status:number):string{
@@ -83,7 +90,9 @@ async function readJson(r:Response):Promise<unknown>{
 }
 function errorFrom(r:Response,body:unknown):ApiError{
   const code=body&&typeof body==='object'&&'error' in body?String((body as {error:unknown}).error):''
-  return new ApiError(messageForCode(code,r.status),r.status,code)
+  const detail=body&&typeof body==='object'&&'message' in body?String((body as {message:unknown}).message):''
+  const message=messageForCode(code,r.status)
+  return new ApiError(code==='invalid_micro_app_package'&&detail?`${message}（${detail}）`:message,r.status,code)
 }
 async function request<T>(path:string,init:RequestInit={},timeoutMs=DEFAULT_TIMEOUT_MS):Promise<T>{
   const controller=new AbortController()
