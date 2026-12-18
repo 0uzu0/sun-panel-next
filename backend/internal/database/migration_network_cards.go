@@ -56,19 +56,19 @@ func migrateNetworkCards(db *gorm.DB) error {
 			continue
 		}
 		rows := make([]DashboardCardAddress, 0, 3)
-		add := func(scope, label, raw string) {
+		add := func(scope, raw string) {
 			raw = strings.TrimSpace(raw)
 			if raw == "" {
 				return
 			}
 			rows = append(rows, DashboardCardAddress{
-				CardID: card.ID, UserID: card.UserID, Label: label,
+				CardID: card.ID, UserID: card.UserID,
 				Scope: scope, URL: raw, SortOrder: len(rows),
 			})
 		}
-		add("default", "默认", card.URL)
-		add("lan", "内网", card.URLLan)
-		add("wan", "外网", card.URLWan)
+		add("default", card.URL)
+		add("lan", card.URLLan)
+		add("wan", card.URLWan)
 		if len(rows) == 0 {
 			continue
 		}

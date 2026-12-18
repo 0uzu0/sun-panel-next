@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/xml"
 	"errors"
 	"io"
 	"net/http"
@@ -36,16 +37,16 @@ const (
 	iconMaxDeleteCount = 200
 	iconMaxNameRunes   = 120
 
-	iconURLPrefix       = "/api/v1/uploads/icons/"
-	iconTooLargeMessage = "icon must be 512KB or smaller"
-	iconSVGMessage      = "svg icons are not accepted"
-	iconForeignMessage  = "icon belongs to another user"
+	iconURLPrefix         = "/api/v1/uploads/icons/"
+	iconTooLargeMessage   = "icon must be 512KB or smaller"
+	iconSVGInvalidMessage = "svg icon is malformed or contains active content"
+	iconForeignMessage    = "icon belongs to another user"
 )
 
 var (
 	// iconNamePattern is the only shape ever accepted for a stored file name:
-	// a sha256 hex digest plus one of the raster extensions we detect.
-	iconNamePattern = regexp.MustCompile(`^[a-f0-9]{64}\.(png|jpg|jpeg|webp|gif|ico)$`)
+	// a sha256 hex digest plus one of the raster extensions we detect or svg.
+	iconNamePattern = regexp.MustCompile(`^[a-f0-9]{64}\.(png|jpg|jpeg|webp|gif|ico|svg)$`)
 	iconHashPattern = regexp.MustCompile(`^[a-f0-9]{64}$`)
 )
 
@@ -78,8 +79,10 @@ type iconDeleteInput struct {
 }
 
 // Upload stores one icon. The image type is decided by magic bytes only, never
-// by the client supplied name or content type, and SVG is refused outright
-// because it is an active document rather than a passive image.
+// by the client supplied name or content type. SVG is accepted only when it
+// parses cleanly and carries no script, event handler or external reference,
+// and it is served with a restrictive Content-Security-Policy header because
+// the same URL can be opened as a document.
 func (h *IconHandler) Upload(c *gin.Context) {
 	if h.DB == nil || h.StorageDir == "" {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "icon_storage_unavailable"})
@@ -157,14 +160,20 @@ func (h *IconHandler) storeIcon(c *gin.Context, data []byte, rawName, auditActio
 	if h.DB == nil || h.StorageDir == "" {
 		return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusInternalServerError, code: "icon_storage_unavailable"}
 	}
+	var ext, mimeType string
 	if looksLikeSVG(data) {
-		return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusBadRequest, code: "svg_not_allowed", message: iconSVGMessage}
-	}
-	ext, mimeType, ok := detectIconKind(data)
-	if !ok {
-		return iconUploadResponse{}, false, &iconStoreFailure{
-			status: http.StatusBadRequest, code: "unsupported_icon_type",
-			message: "icon must be a png, jpeg, webp, gif, or ico image",
+		if err := validateIconSVG(data); err != nil {
+			return iconUploadResponse{}, false, &iconStoreFailure{status: http.StatusBadRequest, code: "svg_invalid", message: iconSVGInvalidMessage}
+		}
+		ext, mimeType = "svg", "image/svg+xml"
+	} else {
+		var ok bool
+		ext, mimeType, ok = detectIconKind(data)
+		if !ok {
+			return iconUploadResponse{}, false, &iconStoreFailure{
+				status: http.StatusBadRequest, code: "unsupported_icon_type",
+				message: "icon must be a png, jpeg, webp, gif, ico, or svg image",
+			}
 		}
 	}
 	sum := sha256.Sum256(data)
@@ -251,6 +260,10 @@ func (h *IconHandler) Serve(c *gin.Context) {
 	etag := `"` + asset.Hash + `"`
 	c.Header("Content-Type", asset.MimeType)
 	c.Header("X-Content-Type-Options", "nosniff")
+	if asset.MimeType == "image/svg+xml" {
+		// An SVG URL can be opened as a document: keep it script-free there.
+		c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'")
+	}
 	c.Header("Content-Disposition", "inline")
 	c.Header("Cache-Control", "public, max-age=31536000, immutable")
 	c.Header("ETag", etag)
@@ -486,8 +499,8 @@ func detectIconKind(data []byte) (string, string, bool) {
 	return "", "", false
 }
 
-// looksLikeSVG runs before the raster check so the rejection is reported as the
-// deliberate SVG policy rather than as a generic unsupported type.
+// looksLikeSVG runs before the raster check so an SVG is routed to the SVG
+// validator rather than being reported as a generic unsupported type.
 func looksLikeSVG(data []byte) bool {
 	head := data
 	if len(head) > 512 {
@@ -495,8 +508,126 @@ func looksLikeSVG(data []byte) bool {
 	}
 	head = bytes.TrimLeft(bytes.TrimPrefix(head, []byte{0xef, 0xbb, 0xbf}), " \t\r\n")
 	lower := bytes.ToLower(head)
-	if bytes.HasPrefix(lower, []byte("<svg")) || bytes.HasPrefix(lower, []byte("<!doctype svg")) {
+	for {
+		switch {
+		case bytes.HasPrefix(lower, []byte("<?xml")):
+			end := bytes.Index(lower, []byte("?>"))
+			if end < 0 {
+				return false
+			}
+			lower = bytes.TrimLeft(lower[end+2:], " \t\r\n")
+		case bytes.HasPrefix(lower, []byte("<!--")):
+			end := bytes.Index(lower, []byte("-->"))
+			if end < 0 {
+				return false
+			}
+			lower = bytes.TrimLeft(lower[end+3:], " \t\r\n")
+		default:
+			return bytes.HasPrefix(lower, []byte("<svg")) || bytes.HasPrefix(lower, []byte("<!doctype svg"))
+		}
+	}
+}
+
+// svgBlockedElements are elements that can run script, load another document
+// or pull in external resources. The upload is rendered as a passive image, but
+// the stored URL is public and can also be navigated to directly.
+var svgBlockedElements = map[string]bool{
+	"script": true, "foreignobject": true, "iframe": true, "embed": true,
+	"object": true, "audio": true, "video": true, "handler": true, "listener": true,
+	"a": true, "image": true, "feimage": true,
+	"animate": true, "animatecolor": true, "animatemotion": true, "animatetransform": true,
+	"set": true, "discard": true,
+}
+
+// validateIconSVG walks the document and rejects anything active: non-SVG
+// roots, blocked elements, event handler attributes, external href targets and
+// CSS that reaches outside the file. It does not rewrite the bytes, so the
+// stored SVG keeps its namespaces and styling exactly as uploaded.
+func validateIconSVG(data []byte) error {
+	dec := xml.NewDecoder(bytes.NewReader(data))
+	dec.Strict = true
+	rootSeen := false
+	styleDepth := 0
+	for {
+		tok, err := dec.Token()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return err
+		}
+		switch t := tok.(type) {
+		case xml.Directive:
+			return errors.New("svg directive not allowed")
+		case xml.StartElement:
+			name := strings.ToLower(t.Name.Local)
+			if !rootSeen {
+				rootSeen = true
+				if name != "svg" {
+					return errors.New("svg root element required")
+				}
+			}
+			if svgBlockedElements[name] {
+				return errors.New("svg element not allowed: " + name)
+			}
+			for _, attr := range t.Attr {
+				if err := validateSVGAttr(attr); err != nil {
+					return err
+				}
+			}
+			if name == "style" {
+				styleDepth++
+			}
+		case xml.EndElement:
+			if strings.ToLower(t.Name.Local) == "style" && styleDepth > 0 {
+				styleDepth--
+			}
+		case xml.CharData:
+			if styleDepth > 0 && svgDangerousCSS(string(t)) {
+				return errors.New("svg style not allowed")
+			}
+		}
+	}
+	if !rootSeen {
+		return errors.New("empty svg")
+	}
+	return nil
+}
+
+func validateSVGAttr(attr xml.Attr) error {
+	name := strings.ToLower(attr.Name.Local)
+	if strings.HasPrefix(name, "on") {
+		return errors.New("svg event handler not allowed")
+	}
+	value := strings.ToLower(strings.TrimSpace(attr.Value))
+	if name == "href" && !strings.HasPrefix(value, "#") {
+		return errors.New("svg external reference not allowed")
+	}
+	if strings.Contains(value, "javascript:") {
+		return errors.New("svg script url not allowed")
+	}
+	if name == "style" && svgDangerousCSS(value) {
+		return errors.New("svg style not allowed")
+	}
+	return nil
+}
+
+// svgDangerousCSS reports CSS that can execute code or fetch a remote resource.
+// url() is allowed only when it points at a local fragment (#gradient, #clip).
+func svgDangerousCSS(value string) bool {
+	lower := strings.ToLower(value)
+	if strings.Contains(lower, "javascript:") || strings.Contains(lower, "expression(") || strings.Contains(lower, "@import") {
 		return true
 	}
-	return bytes.HasPrefix(lower, []byte("<?xml")) && bytes.Contains(lower, []byte("<svg"))
+	for {
+		idx := strings.Index(lower, "url(")
+		if idx < 0 {
+			return false
+		}
+		rest := strings.TrimLeft(lower[idx+4:], " \t\r\n'\"")
+		if !strings.HasPrefix(rest, "#") {
+			return true
+		}
+		lower = rest
+	}
 }

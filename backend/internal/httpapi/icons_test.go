@@ -228,22 +228,61 @@ func TestIconUploadRejectsOversizedFile(t *testing.T) {
 	}
 }
 
-func TestIconUploadRejectsSVG(t *testing.T) {
+func TestIconUploadAcceptsValidSVG(t *testing.T) {
 	env := newIconTestEnv(t)
-	cases := map[string][]byte{
-		"xml prolog": []byte(`<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg"><rect width="8" height="8"/></svg>`),
-		"bare svg":   []byte("  <svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>"),
+	data := []byte(`<?xml version="1.0" encoding="UTF-8"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 4h16v16H4z"/></svg>`)
+	w := env.upload(t, 1, "icon.svg", data)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("svg upload = %d, want 201: %s", w.Code, w.Body.String())
+	}
+	url, _ := decodeIconBody(t, w)["url"].(string)
+	if !strings.HasSuffix(url, ".svg") {
+		t.Fatalf("svg url = %v, want a .svg suffix", url)
+	}
+	served := env.request(t, http.MethodGet, url, nil, 0)
+	if served.Code != http.StatusOK {
+		t.Fatalf("serve svg = %d, want 200", served.Code)
+	}
+	if got := served.Header().Get("Content-Type"); got != "image/svg+xml" {
+		t.Fatalf("Content-Type = %q, want image/svg+xml", got)
+	}
+	if got := served.Header().Get("Content-Security-Policy"); !strings.Contains(got, "default-src 'none'") {
+		t.Fatalf("Content-Security-Policy = %q, want default-src 'none'", got)
+	}
+	if got := served.Header().Get("X-Content-Type-Options"); got != "nosniff" {
+		t.Fatalf("X-Content-Type-Options = %q, want nosniff", got)
+	}
+}
+
+func TestIconUploadRejectsActiveSVG(t *testing.T) {
+	env := newIconTestEnv(t)
+	cases := map[string]string{
+		"script element":  `<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>`,
+		"event attribute": `<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="8" height="8"/></svg>`,
+		"external href":   `<svg xmlns="http://www.w3.org/2000/svg"><use href="https://example.com/x.svg#a"/></svg>`,
+		"foreign object":  `<svg xmlns="http://www.w3.org/2000/svg"><foreignObject><div>x</div></foreignObject></svg>`,
+		"doctype":         `<!DOCTYPE svg [<!ENTITY x "y">]><svg xmlns="http://www.w3.org/2000/svg"/>`,
+		"style import":    `<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://example.com/a.css);</style></svg>`,
+		"style url":       `<svg xmlns="http://www.w3.org/2000/svg"><rect style="fill:url(https://example.com/a)"/></svg>`,
+		"malformed":       `<svg xmlns="http://www.w3.org/2000/svg"><rect></svg>`,
 	}
 	for name, data := range cases {
 		t.Run(name, func(t *testing.T) {
-			w := env.upload(t, 1, "icon.svg", data)
+			w := env.upload(t, 1, "icon.svg", []byte(data))
 			if w.Code != http.StatusBadRequest {
 				t.Fatalf("svg upload = %d, want 400: %s", w.Code, w.Body.String())
 			}
-			if got := decodeIconBody(t, w)["message"]; got != iconSVGMessage {
-				t.Fatalf("message = %v, want %q", got, iconSVGMessage)
+			if got := decodeIconBody(t, w)["error"]; got != "svg_invalid" {
+				t.Fatalf("error = %v, want svg_invalid", got)
 			}
 		})
+	}
+	var count int64
+	if err := env.db.Model(&database.IconAsset{}).Count(&count).Error; err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Fatalf("rejected upload must not create a row, have %d", count)
 	}
 }
 

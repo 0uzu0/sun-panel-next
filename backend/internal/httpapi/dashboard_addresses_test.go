@@ -176,6 +176,34 @@ func TestDashboardGetHydratesLegacyAddresses(t *testing.T) {
 	if len(addresses) != 2 || addresses[0].Scope != "default" || addresses[1].Scope != "lan" {
 		t.Fatalf("legacy addresses not synthesized: %+v", addresses)
 	}
+	if addresses[0].Label != "" || addresses[1].Label != "" {
+		t.Fatalf("legacy addresses copied the scope name into the label: %+v", addresses)
+	}
+}
+
+func TestCardAddressKeepsBlankLabel(t *testing.T) {
+	db := testDashboardDB(t)
+	h := &DashboardHandler{DB: db}
+	group := database.DashboardGroup{DashboardID: 1, UserID: 37, Title: "Mine"}
+	if err := db.Create(&group).Error; err != nil {
+		t.Fatal(err)
+	}
+	body := `{"title":"NAS","kind":"link","addresses":[{"scope":"default","url":"https://one.example"}]}`
+	w := callCardRoute(t, 37, http.MethodPost, "/groups/:id/cards", "/groups/"+strconv.Itoa(int(group.ID))+"/cards", body, h.CreateCard)
+	if w.Code != 201 {
+		t.Fatalf("expected created, got %d: %s", w.Code, w.Body.String())
+	}
+	var card database.DashboardCard
+	if err := db.Where("group_id = ?", group.ID).First(&card).Error; err != nil {
+		t.Fatal(err)
+	}
+	var addresses []database.DashboardCardAddress
+	if err := db.Where("card_id = ?", card.ID).Find(&addresses).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(addresses) != 1 || addresses[0].Label != "" {
+		t.Fatalf("blank label was replaced: %+v", addresses)
+	}
 }
 
 func callRulesRoute(t *testing.T, uid uint, method, body string, fn func(*gin.Context)) *httptest.ResponseRecorder {
@@ -292,5 +320,52 @@ func TestEnsureAdminFromEnvCreatesOnlyFirstUser(t *testing.T) {
 	}
 	if _, err := EnsureAdminFromEnv(db, config.Config{AdminUsername: "only@example.com"}); err == nil {
 		t.Fatal("expected incomplete environment to fail")
+	}
+}
+
+// 回归测试：SQLite 开启外键（线上 DSN 带 _pragma=foreign_keys(1)）时，
+// 删除带地址的卡片必须先删 dashboard_card_addresses 再删 dashboard_cards。
+func TestDeleteCardWithAddressesUnderForeignKeyConstraint(t *testing.T) {
+	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory&cache=shared&_pragma=foreign_keys(1)"), &gorm.Config{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&database.Dashboard{}, &database.DashboardGroup{}, &database.DashboardCard{}, &database.DashboardCardAddress{}); err != nil {
+		t.Fatal(err)
+	}
+	var fks []struct {
+		Table string
+	}
+	if err := db.Raw("PRAGMA foreign_key_list(dashboard_card_addresses)").Scan(&fks).Error; err != nil {
+		t.Fatal(err)
+	}
+	if len(fks) == 0 {
+		t.Fatal("expected foreign key from dashboard_card_addresses to dashboard_cards")
+	}
+	h := &DashboardHandler{DB: db}
+	dashboard := database.Dashboard{UserID: 41, Name: "Main"}
+	if err := db.Create(&dashboard).Error; err != nil {
+		t.Fatal(err)
+	}
+	group := database.DashboardGroup{DashboardID: dashboard.ID, UserID: 41, Title: "Mine"}
+	if err := db.Create(&group).Error; err != nil {
+		t.Fatal(err)
+	}
+	card := database.DashboardCard{GroupID: group.ID, UserID: 41, Title: "NAS", URL: "https://nas.example", Kind: "link", Size: "1x1"}
+	if err := db.Create(&card).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Create(&database.DashboardCardAddress{CardID: card.ID, UserID: 41, Scope: "default", URL: "https://nas.example"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	w := callCardRoute(t, 41, http.MethodDelete, "/cards/:cardId", "/cards/"+strconv.Itoa(int(card.ID)), "", h.DeleteCard)
+	if w.Code != 204 {
+		t.Fatalf("delete failed: %d %s", w.Code, w.Body.String())
+	}
+	var cards, addresses int64
+	db.Model(&database.DashboardCard{}).Where("id = ?", card.ID).Count(&cards)
+	db.Model(&database.DashboardCardAddress{}).Where("card_id = ?", card.ID).Count(&addresses)
+	if cards != 0 || addresses != 0 {
+		t.Fatalf("expected card and addresses removed, cards=%d addresses=%d", cards, addresses)
 	}
 }

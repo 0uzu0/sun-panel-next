@@ -473,7 +473,7 @@ func luckyCardAddresses(cardID, uid uint, external, lan string) []database.Dashb
 			return
 		}
 		out = append(out, database.DashboardCardAddress{
-			CardID: cardID, UserID: uid, Label: defaultScopeLabel(scope),
+			CardID: cardID, UserID: uid,
 			Scope: scope, URL: raw, SortOrder: len(out),
 		})
 	}

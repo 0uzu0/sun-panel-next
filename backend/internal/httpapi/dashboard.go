@@ -54,18 +54,6 @@ func normalizeCardScope(raw string) string {
 	return scope
 }
 
-func defaultScopeLabel(scope string) string {
-	switch scope {
-	case "default":
-		return "默认"
-	case "lan":
-		return "内网"
-	case "wan":
-		return "外网"
-	}
-	return scope
-}
-
 // legacyCardAddresses rebuilds the address list for a card that predates the
 // card_addresses table (for example a card created by the import handler).
 func legacyCardAddresses(card *database.DashboardCard) []database.DashboardCardAddress {
@@ -79,7 +67,7 @@ func legacyCardAddresses(card *database.DashboardCard) []database.DashboardCardA
 			return
 		}
 		out = append(out, database.DashboardCardAddress{
-			CardID: card.ID, UserID: card.UserID, Label: defaultScopeLabel(scope),
+			CardID: card.ID, UserID: card.UserID,
 			Scope: scope, URL: raw, SortOrder: len(out),
 		})
 	}
@@ -125,9 +113,6 @@ func resolveCardAddresses(kind string, in cardInput) ([]database.DashboardCardAd
 		label := strings.TrimSpace(item.Label)
 		if len([]rune(label)) > 100 {
 			return nil, "", "", "", false
-		}
-		if label == "" {
-			label = defaultScopeLabel(scope)
 		}
 		addresses = append(addresses, database.DashboardCardAddress{
 			Label: label, Scope: scope, URL: raw, SortOrder: len(addresses),
@@ -411,10 +396,11 @@ func (h *DashboardHandler) DeleteCard(c *gin.Context) {
 			return e
 		}
 		luckyRuleID = card.LuckyRuleID
-		if e := tx.Where("id = ? AND user_id = ?", card.ID, uid).Delete(&database.DashboardCard{}).Error; e != nil {
+		// 先删地址再删卡片：dashboard_card_addresses.card_id 有外键指向 dashboard_cards.id
+		if e := tx.Where("card_id = ? AND user_id = ?", card.ID, uid).Delete(&database.DashboardCardAddress{}).Error; e != nil {
 			return e
 		}
-		return tx.Where("card_id = ?", card.ID).Delete(&database.DashboardCardAddress{}).Error
+		return tx.Where("id = ? AND user_id = ?", card.ID, uid).Delete(&database.DashboardCard{}).Error
 	})
 	if errors.Is(err, gorm.ErrRecordNotFound) {
 		c.JSON(404, gin.H{"error": "card_not_found"})
