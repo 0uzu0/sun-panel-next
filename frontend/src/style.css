@@ -91,7 +91,7 @@
   --glass-shadow: 0 10px 30px rgba(0, 0, 0, .28);
   --glass-blur: 16px;
 
-  /* 应用图标瓦片（深色方块 + 浅边，亮暗主题通用） */
+  /* 应用图标瓦片（深色主题：深色方块 + 浅边） */
   --tile-bg: rgba(15, 23, 42, .86);
   --tile-border: rgba(255, 255, 255, .14);
   --tile-shadow: 0 8px 20px rgba(0, 0, 0, .26);
@@ -150,9 +150,10 @@
   --glass-muted: rgba(17, 24, 39, .62);
   --glass-shadow: 0 10px 30px rgba(15, 23, 42, .12);
 
-  --tile-bg: rgba(15, 23, 42, .86);
-  --tile-border: rgba(255, 255, 255, .18);
-  --tile-shadow: 0 8px 20px rgba(15, 23, 42, .16);
+  /* 应用图标瓦片（浅色主题：近白方块 + 浅边） */
+  --tile-bg: rgba(255, 255, 255, .96);
+  --tile-border: rgba(15, 23, 42, .1);
+  --tile-shadow: 0 8px 20px rgba(15, 23, 42, .12);
 
   --home-bg: #f3f5fa;
   --home-base: #f3f5fa;
@@ -494,9 +495,7 @@ select {
 
 .rule-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .8fr) auto 36px; gap: var(--space-sm); align-items: center; }
 .address-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm); }
-.address-row > input:first-child { flex: 1 1 130px; width: auto; }
 .address-row .address-scope { flex: 0 0 108px; width: 108px; }
-.address-row .address-scope-custom { flex: 1 1 120px; width: auto; }
 .address-row > input[type="url"] { flex: 1.5 1 180px; width: auto; }
 .address-row .icon-btn { flex: 0 0 auto; }
 .icon-field { display: flex; align-items: center; gap: var(--space-sm); }
@@ -884,19 +883,24 @@ select {
 .sun-card-item:hover { transform: translateY(-2px); background: var(--glass-hover); }
 .sun-card-item:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .sun-card-shell {
+  --tile-size: 72px;
   position: relative;
   display: grid;
   place-items: center;
-  width: 72px;
-  height: 72px;
+  width: var(--tile-size);
+  height: var(--tile-size);
   flex-shrink: 0;
   border: 1px solid var(--tile-border);
   border-radius: 20px;
   background: var(--tile-bg);
   box-shadow: var(--tile-shadow);
 }
-.sun-card-icon { display: grid; place-items: center; width: 72px; height: 72px; font-size: 34px; line-height: 1; color: #f4f7fc; }
-.sun-card-icon img { width: 44px; height: 44px; object-fit: contain; border-radius: var(--radius-xs); }
+.sun-card-icon { display: grid; place-items: center; width: var(--tile-size); height: var(--tile-size); font-size: calc(var(--tile-size) / 2); line-height: 1; color: var(--glass-text); }
+.sun-card-icon img { width: calc(var(--tile-size) * 2 / 3); height: calc(var(--tile-size) * 2 / 3); object-fit: contain; border-radius: var(--radius-xs); }
+/* 上传的 SVG 图标按单色剪影渲染：mask 只取 alpha，颜色用 currentColor 随主题。 */
+.sun-icon-mask { display: block; background: currentColor; -webkit-mask: var(--icon-mask) center / contain no-repeat; mask: var(--icon-mask) center / contain no-repeat; }
+.sun-card-icon .sun-icon-mask { width: calc(var(--tile-size) * 2 / 3); height: calc(var(--tile-size) * 2 / 3); }
+.icon-preview .sun-icon-mask { width: 100%; height: 100%; }
 .sun-card-body { display: flex; flex: 0 1 auto; flex-direction: column; align-items: center; gap: 2px; min-width: 0; max-width: 100%; }
 .sun-card-label {
   display: -webkit-box;
@@ -929,22 +933,8 @@ select {
 .sun-card-item.size-2x2 { grid-column: span 2; grid-row: span 2; }
 .sun-card-item.size-2x4 { grid-column: span 2; grid-row: span 4; }
 .sun-card-item.size-full { grid-column: 1 / -1; }
-.sun-card-item.size-1x2 .sun-card-shell, .sun-card-item.size-2x2 .sun-card-shell, .sun-card-item.size-2x4 .sun-card-shell {
-  width: 88px;
-  height: 88px;
-}
-.sun-card-item.size-1x2 .sun-card-icon, .sun-card-item.size-2x2 .sun-card-icon, .sun-card-item.size-2x4 .sun-card-icon {
-  width: 88px;
-  height: 88px;
-  font-size: 40px;
-}
-.sun-card-item.size-1x2 .sun-card-icon img, .sun-card-item.size-2x2 .sun-card-icon img, .sun-card-item.size-2x4 .sun-card-icon img {
-  width: 54px;
-  height: 54px;
-}
-.sun-card-item.size-2x1 .sun-card-shell, .sun-card-item.size-full .sun-card-shell { width: 60px; height: 60px; }
-.sun-card-item.size-2x1 .sun-card-icon, .sun-card-item.size-full .sun-card-icon { width: 60px; height: 60px; font-size: 28px; }
-.sun-card-item.size-2x1 .sun-card-icon img, .sun-card-item.size-full .sun-card-icon img { width: 38px; height: 38px; }
+.sun-card-item.size-1x2 .sun-card-shell, .sun-card-item.size-2x2 .sun-card-shell, .sun-card-item.size-2x4 .sun-card-shell { --tile-size: 88px; }
+.sun-card-item.size-2x1 .sun-card-shell, .sun-card-item.size-full .sun-card-shell { --tile-size: 60px; }
 .sun-card-actions {
   position: absolute;
   top: -8px;
@@ -1235,19 +1225,7 @@ select {
   .app-shell:not(.simple-cards) .sun-card-item.size-2x2 .sun-card-shell,
   .app-shell:not(.simple-cards) .sun-card-item.size-2x4 .sun-card-shell,
   .app-shell:not(.simple-cards) .sun-card-item.size-2x1 .sun-card-shell,
-  .app-shell:not(.simple-cards) .sun-card-item.size-full .sun-card-shell { width: 36px; height: 36px; border-radius: 10px; }
-  .app-shell:not(.simple-cards) .sun-card-icon,
-  .app-shell:not(.simple-cards) .sun-card-item.size-1x2 .sun-card-icon,
-  .app-shell:not(.simple-cards) .sun-card-item.size-2x2 .sun-card-icon,
-  .app-shell:not(.simple-cards) .sun-card-item.size-2x4 .sun-card-icon,
-  .app-shell:not(.simple-cards) .sun-card-item.size-2x1 .sun-card-icon,
-  .app-shell:not(.simple-cards) .sun-card-item.size-full .sun-card-icon { width: 36px; height: 36px; font-size: 18px; }
-  .app-shell:not(.simple-cards) .sun-card-icon img,
-  .app-shell:not(.simple-cards) .sun-card-item.size-1x2 .sun-card-icon img,
-  .app-shell:not(.simple-cards) .sun-card-item.size-2x2 .sun-card-icon img,
-  .app-shell:not(.simple-cards) .sun-card-item.size-2x4 .sun-card-icon img,
-  .app-shell:not(.simple-cards) .sun-card-item.size-2x1 .sun-card-icon img,
-  .app-shell:not(.simple-cards) .sun-card-item.size-full .sun-card-icon img { width: 24px; height: 24px; }
+  .app-shell:not(.simple-cards) .sun-card-item.size-full .sun-card-shell { --tile-size: 36px; border-radius: 10px; }
   .app-shell:not(.simple-cards) .sun-card-body { flex: 1 1 auto; align-items: flex-start; gap: 1px; min-width: 0; }
   .app-shell:not(.simple-cards) .sun-card-label { font-size: 13px; text-align: left; -webkit-line-clamp: 1; }
   .app-shell:not(.simple-cards) .sun-card-desc { font-size: 11.5px; text-align: left; -webkit-line-clamp: 1; }
@@ -1257,9 +1235,7 @@ select {
   .sun-add-group { margin-top: 20px; }
   .simple-cards .sun-grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
   .simple-cards .sun-card-item { padding: 6px 4px; }
-  .simple-cards .sun-card-item .sun-card-shell { width: 40px; height: 40px; }
-  .simple-cards .sun-card-item .sun-card-icon { width: 40px; height: 40px; font-size: 20px; }
-  .simple-cards .sun-card-item .sun-card-icon img { width: 26px; height: 26px; }
+  .simple-cards .sun-card-item .sun-card-shell { --tile-size: 40px; }
   .sun-monitor-grid { grid-template-columns: 1fr; grid-auto-rows: minmax(64px, auto); gap: 8px; }
   .sun-metric { min-height: 64px; padding: 10px 12px; }
   .sun-metric.m-size-2x1, .sun-metric.m-size-2x2, .sun-metric.m-size-full { grid-column: auto; }

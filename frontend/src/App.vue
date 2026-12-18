@@ -217,9 +217,9 @@ function detectNetwork(){privateNetwork.value=isPrivateHost(window.location.host
 function effectiveAddresses(card:Card):CardAddress[]{
   if(card.addresses&&card.addresses.length)return card.addresses
   const list:CardAddress[]=[]
-  if(card.url)list.push({label:t('scope.default'),scope:'default',url:card.url})
-  if(card.url_lan)list.push({label:t('scope.lan'),scope:'lan',url:card.url_lan})
-  if(card.url_wan)list.push({label:t('scope.wan'),scope:'wan',url:card.url_wan})
+  if(card.url)list.push({label:'',scope:'default',url:card.url})
+  if(card.url_lan)list.push({label:'',scope:'lan',url:card.url_lan})
+  if(card.url_wan)list.push({label:'',scope:'wan',url:card.url_wan})
   return list
 }
 function scopeLabel(scope:string):string{
@@ -342,15 +342,22 @@ async function removeTrustedSource(source:TrustedSource){
 /** 文本卡片：点击打开详情弹窗，说明与备注在弹窗里完整展示。 */
 const noteDetail=ref<Card|null>(null)
 function openNoteCard(c:Card){noteDetail.value=c}
-/** 图标可以是图片地址（图标库/外链）或 icon:集合:名称（Iconify），其余按纯文本渲染。 */
+/** 单色 Iconify 图标跟随主题取色：深色主题反白、浅色主题压深；彩色图标不受 color 参数影响。 */
 function iconSrc(icon:string):string{
   const value=(icon||'').trim()
   if(/^(https?:|\/api\/)/.test(value))return value
   if(value.startsWith('icon:')){
     const name=value.slice(5).replace(/^([^:]+):(.+)$/,'$1/$2')
-    if(/^[a-z0-9-]+\/[a-z0-9-]+$/.test(name))return 'https://api.iconify.design/'+name+'.svg?height=48'
+    if(/^[a-z0-9-]+\/[a-z0-9-]+$/.test(name))return 'https://api.iconify.design/'+name+'.svg?height=48&color='+(theme.value==='dark'?'%23f4f7fc':'%231b2333')
   }
   return ''
+}
+/** 上传的 SVG 图标按单色剪影渲染：mask 只取 alpha，颜色用 currentColor 随主题。 */
+function isMaskIcon(icon:string):boolean{
+  return /^\/api\/v1\/uploads\/icons\/[a-f0-9]{64}\.svg$/.test(iconSrc(icon))
+}
+function maskStyle(icon:string):Record<string,string>{
+  return {'--icon-mask':'url("'+iconSrc(icon)+'")'}
 }
 /** 外链图标常被防盗链拦截，加载失败时退回纯文本，不显示破图占位。 */
 const failedIcons=reactive(new Set<string>())
@@ -426,15 +433,8 @@ async function bootstrap(){if(busy.value)return;busy.value=true;error.value='';t
 async function logout(){try{await api.logout()}catch{/* 本地状态必须清除，否则会停留在已失效的会话界面上 */}user.value=null;dashboard.value=null;networkRules.value=[];noteDetail.value=null;showSystem.value=false;searchText.value='';error.value=''}
 async function addGroup(){const title=groupTitle.value.trim();if(!title||busy.value)return;busy.value=true;error.value='';try{await api.createGroup(title);showGroup.value=false;groupTitle.value='';dashboard.value=await api.dashboard()}catch(e){fail(e)}finally{busy.value=false}}
 function emptyAddress():CardAddress{return {label:'',scope:'default',url:''}}
-/** 作用域下拉：default/lan/wan 为预设，其他值归入“自定义”并展开输入框。 */
+/** 作用域下拉固定为 default/lan/wan；存量自定义范围仍原样保留显示。 */
 const SCOPE_PRESETS=['default','lan','wan']
-function scopePreset(scope:string):string{return SCOPE_PRESETS.includes(scope)?scope:'custom'}
-function isCustomScope(scope:string):boolean{return !SCOPE_PRESETS.includes(scope)}
-function onScopePresetChange(addr:CardAddress,event:Event){
-  const value=(event.target as HTMLSelectElement).value
-  if(value==='custom'){if(!isCustomScope(addr.scope))addr.scope=''}
-  else addr.scope=value
-}
 function resetCard(){editingCard.value=null;cardTitle.value='';cardKind.value='link';cardAddresses.value=[emptyAddress()];cardDescription.value='';cardNote.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
 function openAddCard(groupId:number){target.value=groupId;resetCard();showCard.value=true}
 function loadCardAddresses(card:Card){
@@ -701,7 +701,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
         <div class="sun-grid">
           <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item" :class="'size-'+(card.size||'1x1')" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
             <span class="sun-card-shell">
-              <span class="sun-card-icon"><img v-if="iconSrc(card.icon)&&!failedIcons.has(iconSrc(card.icon))" :src="iconSrc(card.icon)" alt="" @error="markIconFailed(iconSrc(card.icon))"><template v-else>{{iconFallback(card.icon)}}</template></span>
+              <span class="sun-card-icon"><span v-if="isMaskIcon(card.icon)" class="sun-icon-mask" :style="maskStyle(card.icon)" aria-hidden="true"></span><img v-else-if="iconSrc(card.icon)&&!failedIcons.has(iconSrc(card.icon))" :src="iconSrc(card.icon)" alt="" @error="markIconFailed(iconSrc(card.icon))"><template v-else>{{iconFallback(card.icon)}}</template></span>
             </span>
             <span class="sun-card-body">
               <span class="sun-card-label">{{card.title}}</span>
@@ -773,7 +773,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
           <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
               <span class="sun-card-shell">
-                <span class="sun-card-icon"><img v-if="iconSrc(c.icon)&&!failedIcons.has(iconSrc(c.icon))" :src="iconSrc(c.icon)" alt="" @error="markIconFailed(iconSrc(c.icon))"><template v-else>{{iconFallback(c.icon)}}</template></span>
+                <span class="sun-card-icon"><span v-if="isMaskIcon(c.icon)" class="sun-icon-mask" :style="maskStyle(c.icon)" aria-hidden="true"></span><img v-else-if="iconSrc(c.icon)&&!failedIcons.has(iconSrc(c.icon))" :src="iconSrc(c.icon)" alt="" @error="markIconFailed(iconSrc(c.icon))"><template v-else>{{iconFallback(c.icon)}}</template></span>
               </span>
               <span class="sun-card-body">
                 <span class="sun-card-label">{{c.title}}</span>
@@ -790,7 +790,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           </div>
         </section>
         <p v-if="searchActive && !visibleGroups.length" class="sun-empty">{{t('apps.noResults')}}</p>
-        <button v-if="!searchActive && !visibleGroups.length" type="button" class="sun-add-group" @click="showGroup=true"><AppIcon name="plus" :size="14"/>{{t('group.addGroup')}}</button>
+        <button v-if="!searchActive" type="button" class="sun-add-group" @click="showGroup=true"><AppIcon name="plus" :size="14"/>{{t('group.addGroup')}}</button>
       </template>
       <div v-else class="sun-empty">
         <h2>{{t('empty.title')}}</h2><p>{{t('empty.subtitle')}}</p>
@@ -1073,20 +1073,17 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <template v-if="cardKind==='link'">
 <p class="field-label">{{t('field.addresses')}}</p>
 <div v-for="(addr,idx) in cardAddresses" :key="idx" class="address-row">
-<input v-model="addr.label" maxlength="100" :placeholder="t('field.addressLabel')" :aria-label="t('field.addressLabel')">
-<select class="address-scope" :value="scopePreset(addr.scope)" :aria-label="t('field.addressScope')" @change="onScopePresetChange(addr,$event)"><option value="default">{{t('scope.default')}}</option><option value="lan">{{t('scope.lan')}}</option><option value="wan">{{t('scope.wan')}}</option><option value="custom">{{t('scope.custom')}}</option></select>
-<input v-if="isCustomScope(addr.scope)" v-model="addr.scope" maxlength="32" class="address-scope-custom" :placeholder="t('field.addressScope')" :aria-label="t('field.addressScope')">
+<select class="address-scope" v-model="addr.scope" :aria-label="t('field.addressScope')"><option v-if="!SCOPE_PRESETS.includes(addr.scope)" :value="addr.scope">{{scopeLabel(addr.scope)}}</option><option value="default">{{t('scope.default')}}</option><option value="lan">{{t('scope.lan')}}</option><option value="wan">{{t('scope.wan')}}</option></select>
 <input v-model="addr.url" type="url" placeholder="https://…" :aria-label="t('field.addressUrl')">
 <button type="button" class="icon-btn" :disabled="cardAddresses.length<=1" :title="t('field.removeAddress')" :aria-label="t('field.removeAddress')" @click="removeCardAddress(idx)"><AppIcon name="close" :size="14"/></button>
 </div>
 <div class="form-row"><button type="button" class="btn btn-secondary btn-sm" @click="addCardAddress"><AppIcon name="plus" :size="13"/>{{t('field.addAddress')}}</button></div>
-<p class="hint">{{t('field.scopeHint')}}</p>
 </template>
 <label class="field"><span>{{t('field.description')}}</span><textarea v-model="cardDescription" maxlength="500" rows="2" :placeholder="t('placeholder.description')"></textarea></label>
 <label class="field"><span>{{t('field.note')}}</span><textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label>
 <label class="field"><span>{{t('field.icon')}}</span>
 <div class="icon-field">
-<span class="icon-preview"><img v-if="iconSrc(cardIcon)&&!failedIcons.has(iconSrc(cardIcon))" :src="iconSrc(cardIcon)" alt="" @error="markIconFailed(iconSrc(cardIcon))"><template v-else>{{iconFallback(cardIcon)}}</template></span>
+<span class="icon-preview"><span v-if="isMaskIcon(cardIcon)" class="sun-icon-mask" :style="maskStyle(cardIcon)" aria-hidden="true"></span><img v-else-if="iconSrc(cardIcon)&&!failedIcons.has(iconSrc(cardIcon))" :src="iconSrc(cardIcon)" alt="" @error="markIconFailed(iconSrc(cardIcon))"><template v-else>{{iconFallback(cardIcon)}}</template></span>
 <input v-model="cardIcon" maxlength="512" :placeholder="t('placeholder.icon')">
 <button type="button" class="btn btn-secondary btn-sm" @click="iconPickerOpen=true">{{t('field.pickIcon')}}</button>
 </div>
