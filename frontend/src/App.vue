@@ -787,7 +787,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           </div>
         </section>
         <p v-if="searchActive && !visibleGroups.length" class="sun-empty">{{t('apps.noResults')}}</p>
-        <button v-if="!searchActive" type="button" class="sun-add-group" @click="showGroup=true"><AppIcon name="plus" :size="14"/>{{t('group.addGroup')}}</button>
+        <button v-if="!searchActive" type="button" class="sun-add-group" @click="showGroup=true"><span class="add-chip"><AppIcon name="plus" :size="14"/></span>{{t('group.addGroup')}}</button>
       </template>
       <div v-else class="sun-empty">
         <h2>{{t('empty.title')}}</h2><p>{{t('empty.subtitle')}}</p>
@@ -1026,7 +1026,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <label class="check-field"><input v-model="rule.enabled" type="checkbox"><span>{{t('field.ruleEnabled')}}</span></label>
 <button type="button" class="icon-btn" :title="t('rules.remove')" :aria-label="t('rules.remove')" @click="removeRuleRow(idx)"><AppIcon name="close" :size="14"/></button>
 </div>
-<div class="form-row"><button type="button" class="btn btn-secondary" @click="addRuleRow"><AppIcon name="plus" :size="14"/>{{t('rules.add')}}</button></div>
+<div class="form-row"><button type="button" class="btn btn-secondary" @click="addRuleRow"><span class="add-chip"><AppIcon name="plus" :size="12"/></span>{{t('rules.add')}}</button></div>
 <div class="dialog-actions"><button class="btn btn-primary" :disabled="rulesBusy">{{rulesBusy?t('rules.saving'):t('rules.save')}}</button></div>
 </form>
 </div>
@@ -1074,7 +1074,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <input v-model="addr.url" type="url" placeholder="https://…" :aria-label="t('field.addressUrl')">
 <button type="button" class="icon-btn" :disabled="cardAddresses.length<=1" :title="t('field.removeAddress')" :aria-label="t('field.removeAddress')" @click="removeCardAddress(idx)"><AppIcon name="close" :size="14"/></button>
 </div>
-<div class="form-row"><button type="button" class="btn btn-secondary btn-sm" @click="addCardAddress"><AppIcon name="plus" :size="13"/>{{t('field.addAddress')}}</button></div>
+<div class="form-row"><button type="button" class="btn btn-secondary btn-sm" @click="addCardAddress"><span class="add-chip"><AppIcon name="plus" :size="11"/></span>{{t('field.addAddress')}}</button></div>
 </template>
 <label class="field"><span>{{t('field.description')}}</span><textarea v-model="cardDescription" maxlength="500" rows="2" :placeholder="t('placeholder.description')"></textarea></label>
 <label class="field"><span>{{t('field.note')}}</span><textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label>

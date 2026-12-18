@@ -274,6 +274,9 @@ img { max-width: 100%; }
 .btn-icon { width: 34px; padding: 0; }
 .btn-sm.btn-icon { width: 28px; }
 .btn-block { width: 100%; height: 38px; }
+/* 「添加」类按钮：统一的圆形 + 徽标，替代文字里重复的「＋」 */
+.add-chip { display: inline-grid; place-items: center; flex: none; width: 18px; height: 18px; border-radius: var(--radius-pill); background: var(--accent-soft); color: var(--accent-text); }
+.btn-sm .add-chip { width: 16px; height: 16px; }
 .btn-link {
   align-self: flex-start;
   padding: 0;
@@ -1000,10 +1003,10 @@ select {
 .sun-add-group {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   margin: 36px auto 0;
-  padding: 9px 18px;
-  border: 1px solid var(--glass-border);
+  padding: 6px 16px 6px 7px;
+  border: 1px dashed var(--glass-border);
   border-radius: var(--radius-pill);
   background: var(--glass);
   color: var(--glass-text);
@@ -1013,9 +1016,11 @@ select {
   cursor: pointer;
   backdrop-filter: blur(var(--glass-blur));
   -webkit-backdrop-filter: blur(var(--glass-blur));
-  transition: background var(--dur) var(--ease);
+  transition: background var(--dur) var(--ease), border-color var(--dur) var(--ease);
 }
-.sun-add-group:hover { background: var(--glass-strong); }
+.sun-add-group .add-chip { width: 24px; height: 24px; }
+.sun-add-group:hover { background: var(--glass-strong); border-color: var(--accent); }
+.sun-add-group:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .simple-cards .sun-card-label, .simple-cards .sun-card-desc { display: none; }
 .simple-cards .sun-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: auto; }
 .simple-cards .sun-card-item { flex-direction: column; justify-content: center; gap: var(--space-xs); padding: 10px 6px; }
