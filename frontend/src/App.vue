@@ -352,12 +352,9 @@ function iconSrc(icon:string):string{
   }
   return ''
 }
-/** 上传的 SVG 图标按单色剪影渲染：mask 只取 alpha，颜色用 currentColor 随主题。 */
-function isMaskIcon(icon:string):boolean{
-  return /^\/api\/v1\/uploads\/icons\/[a-f0-9]{64}\.svg$/.test(iconSrc(icon))
-}
-function maskStyle(icon:string):Record<string,string>{
-  return {'--icon-mask':'url("'+iconSrc(icon)+'")'}
+/** 上传图标（位图 / SVG）保留原始颜色，深色主题下改由浅色瓦片衬底保证对比度。 */
+function isUploadIcon(icon:string):boolean{
+  return iconSrc(icon).startsWith('/api/v1/uploads/icons/')
 }
 /** 外链图标常被防盗链拦截，加载失败时退回纯文本，不显示破图占位。 */
 const failedIcons=reactive(new Set<string>())
@@ -700,8 +697,8 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
         <div class="sun-section-head"><h2>{{group.title}}</h2></div>
         <div class="sun-grid">
           <a v-for="card in group.cards" :key="card.url+card.title" class="sun-card-item" :class="'size-'+(card.size||'1x1')" :href="safeUrl(card.url)||undefined" target="_blank" rel="noopener noreferrer" :title="card.description||card.url">
-            <span class="sun-card-shell">
-              <span class="sun-card-icon"><span v-if="isMaskIcon(card.icon)" class="sun-icon-mask" :style="maskStyle(card.icon)" aria-hidden="true"></span><img v-else-if="iconSrc(card.icon)&&!failedIcons.has(iconSrc(card.icon))" :src="iconSrc(card.icon)" alt="" @error="markIconFailed(iconSrc(card.icon))"><template v-else>{{iconFallback(card.icon)}}</template></span>
+            <span class="sun-card-shell" :class="{ 'upload-tile': isUploadIcon(card.icon) }">
+              <span class="sun-card-icon"><img v-if="iconSrc(card.icon)&&!failedIcons.has(iconSrc(card.icon))" :src="iconSrc(card.icon)" alt="" @error="markIconFailed(iconSrc(card.icon))"><template v-else>{{iconFallback(card.icon)}}</template></span>
             </span>
             <span class="sun-card-body">
               <span class="sun-card-label">{{card.title}}</span>
@@ -772,8 +769,8 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           </div>
           <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
           <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
-              <span class="sun-card-shell">
-                <span class="sun-card-icon"><span v-if="isMaskIcon(c.icon)" class="sun-icon-mask" :style="maskStyle(c.icon)" aria-hidden="true"></span><img v-else-if="iconSrc(c.icon)&&!failedIcons.has(iconSrc(c.icon))" :src="iconSrc(c.icon)" alt="" @error="markIconFailed(iconSrc(c.icon))"><template v-else>{{iconFallback(c.icon)}}</template></span>
+              <span class="sun-card-shell" :class="{ 'upload-tile': isUploadIcon(c.icon) }">
+                <span class="sun-card-icon"><img v-if="iconSrc(c.icon)&&!failedIcons.has(iconSrc(c.icon))" :src="iconSrc(c.icon)" alt="" @error="markIconFailed(iconSrc(c.icon))"><template v-else>{{iconFallback(c.icon)}}</template></span>
               </span>
               <span class="sun-card-body">
                 <span class="sun-card-label">{{c.title}}</span>
@@ -1083,7 +1080,7 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 <label class="field"><span>{{t('field.note')}}</span><textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label>
 <label class="field"><span>{{t('field.icon')}}</span>
 <div class="icon-field">
-<span class="icon-preview"><span v-if="isMaskIcon(cardIcon)" class="sun-icon-mask" :style="maskStyle(cardIcon)" aria-hidden="true"></span><img v-else-if="iconSrc(cardIcon)&&!failedIcons.has(iconSrc(cardIcon))" :src="iconSrc(cardIcon)" alt="" @error="markIconFailed(iconSrc(cardIcon))"><template v-else>{{iconFallback(cardIcon)}}</template></span>
+<span class="icon-preview" :class="{ 'has-upload': isUploadIcon(cardIcon) }"><img v-if="iconSrc(cardIcon)&&!failedIcons.has(iconSrc(cardIcon))" :src="iconSrc(cardIcon)" alt="" @error="markIconFailed(iconSrc(cardIcon))"><template v-else>{{iconFallback(cardIcon)}}</template></span>
 <input v-model="cardIcon" maxlength="512" :placeholder="t('placeholder.icon')">
 <button type="button" class="btn btn-secondary btn-sm" @click="iconPickerOpen=true">{{t('field.pickIcon')}}</button>
 </div>

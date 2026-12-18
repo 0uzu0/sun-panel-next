@@ -162,7 +162,7 @@ onMounted(() => {
       </template>
 
       <template v-else>
-        <p class="hint">支持 PNG / JPEG / WebP / GIF / ICO / SVG，不超过 512 KB；上传的 SVG 按单色剪影渲染并随主题变色。</p>
+        <p class="hint">支持 PNG / JPEG / WebP / GIF / ICO / SVG，不超过 512 KB；上传的 SVG 保留原始颜色。</p>
         <p v-if="error" class="alert alert-error">{{ error }}</p>
         <input ref="fileInput" class="visually-hidden" type="file" accept="image/png,image/jpeg,image/webp,image/gif,image/x-icon,.ico,image/svg+xml,.svg" @change="onFile">
         <div class="form-row"><button type="button" class="btn btn-primary" :disabled="uploading" @click="fileInput?.click()"><AppIcon name="upload" :size="14"/>{{ uploading ? '上传中…' : '选择图片上传' }}</button></div>
