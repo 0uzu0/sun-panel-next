@@ -63,7 +63,26 @@ const ERROR_MESSAGES:Record<string,string>={
   invalid_micro_app_package:'微应用包无效，请确认 ZIP 路径使用 / 分隔且根目录包含 manifest.json',
   invalid_micro_app_manifest:'微应用清单无效，请检查 manifest.json',
   micro_app_upload_disabled:'微应用上传已关闭',
-  micro_app_version_exists:'该微应用版本已存在，请递增版本号后重新上传'
+  micro_app_version_exists:'该微应用版本已存在，请递增版本号后重新上传',
+  micro_app_not_found:'微应用不存在或已下架',
+  micro_app_not_installed:'微应用尚未安装或已停用，请在首页「添加应用」中启用',
+  micro_app_permission_denied:'微应用未申请该权限',
+  micro_app_install_failed:'微应用安装失败',
+  micro_app_uninstall_failed:'微应用卸载失败',
+  micro_app_update_failed:'微应用更新失败',
+  micro_app_delete_failed:'删除微应用失败',
+  micro_app_save_failed:'保存微应用失败',
+  micro_app_still_installed:'仍有用户在使用该微应用，无法删除',
+  micro_app_check_failed:'微应用校验失败',
+  micro_apps_load_failed:'加载微应用失败',
+  micro_app_data_load_failed:'加载微应用数据失败',
+  micro_app_data_save_failed:'保存微应用数据失败',
+  micro_app_data_delete_failed:'删除微应用数据失败',
+  micro_app_data_not_found:'微应用数据不存在',
+  micro_app_data_limit:'微应用数据条数已达上限',
+  micro_app_data_too_large:'微应用数据超过大小限制',
+  micro_app_settings_save_failed:'保存微应用设置失败',
+  invalid_micro_app_id:'微应用编号无效'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
 function messageForCode(code:string,status:number):string{

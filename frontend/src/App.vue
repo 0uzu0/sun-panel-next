@@ -10,7 +10,7 @@ import { useI18n } from './i18n'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[];permissions:string[]}|null>(null)
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
-const showSystem=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
+const showSystem=ref(false),showMicroLibrary=ref(false),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
 const microSettings=ref<Record<number,Record<string,any>>>({}),microSettingBusy=ref<number|null>(null)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),notesComposerOpen=ref(false),searchText=ref('')
 /** 与原版一致：搜索框默认使用 Google，可切换 Baidu/Bing，也可自定义引擎；偏好保存在本机。 */
@@ -199,6 +199,7 @@ const notesAppEnabled=computed(()=>apps.value.some(x=>x.app.key==='quick-notes'&
 const activeMicroApps=computed(()=>microApps.value.filter(x=>x.installed&&x.installation_enabled))
 const endpointLabel=computed(()=>endpointMode.value==='auto'?t('endpoint.auto'):endpointMode.value==='lan'?t('endpoint.lan'):t('endpoint.wan'))
 function openSystem(section:'account'|'apps'|'settings'|'users'|'import'='account'){systemSection.value=section;showSystem.value=true;engineMenu.value=false;void loadApps();void loadAdminMicroApps()}
+function openMicroLibrary(){showMicroLibrary.value=true;void loadApps()}
 function selectEngine(engine:SearchEngineDef){searchEngine.value=engine;localStorage.setItem('sunpanel.searchEngine',engine.id);engineMenu.value=false}
 function saveSearchNewWindow(){localStorage.setItem('sunpanel.searchNewWindow',searchNewWindow.value?'1':'0')}
 function cycleEndpoint(){setEndpointMode(endpointMode.value==='auto'?'lan':endpointMode.value==='lan'?'wan':'auto')}
@@ -385,7 +386,7 @@ async function uninstallApp(key:string){if(busy.value||!confirm(t('confirm.unins
 async function toggleApp(item:AppEntry){if(busy.value)return;busy.value=true;try{await api.updateApp(item.app.key,!item.enabled);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function installMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.install(item.id);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function uninstallMicroApp(item:MicroApp){if(busy.value||!confirm(t('confirm.uninstallMicroApp',{name:item.name})))return;busy.value=true;try{await microAppsApi.uninstall(item.id);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
-async function toggleMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.toggle(item.id,!item.installation_enabled);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
+async function toggleMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.toggle(item.id,!item.installation_enabled);await loadApps()}catch(e){fail(e);void loadApps()}finally{busy.value=false}}
 const microFrames=new Map<number,HTMLIFrameElement>()
 function registerMicroFrame(id:number,el:Element|ComponentPublicInstance|null){if(el instanceof HTMLIFrameElement)microFrames.set(id,el);else microFrames.delete(id)}
 function microSettingValues(item:MicroApp):Record<string,any>{const existing=microSettings.value[item.id];if(existing)return existing;const seeded:Record<string,any>={...(item.settings_values||{})};for(const spec of item.settings||[]){if(!(spec.key in seeded))seeded[spec.key]=spec.default}microSettings.value[item.id]=seeded;return seeded}
@@ -412,10 +413,11 @@ async function onMicroMessage(event:MessageEvent){
     if(method==='notes.list'){reply(true,await microAppsApi.platformNotes(appId));return}
     if(method==='dashboard.get'){reply(true,await microAppsApi.platformDashboard(appId));return}
     reply(false,undefined,'micro_app_unknown_method')
-  }catch(e){reply(false,undefined,e instanceof ApiError&&e.code?e.code:'micro_app_api_failed')}
+  }catch(e){const code=e instanceof ApiError&&e.code?e.code:'micro_app_api_failed';reply(false,undefined,code);if(code==='micro_app_not_installed'||code==='micro_app_not_found')void loadApps()}
 }
 async function saveMicroSettings(item:MicroApp){
   if(microSettingBusy.value!==null)return
+  if(!item.installed||!item.installation_enabled){void loadApps();return}
   microSettingBusy.value=item.id
   try{
     const result=await microAppsApi.updateSettings(item.id,microSettingValues(item))
@@ -795,6 +797,21 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
         <button type="button" class="btn btn-primary" @click="loginMode=true;bootstrapMode=true">{{t('empty.bootstrap')}}</button>
         <button type="button" class="btn btn-secondary" @click="loginMode=true;bootstrapMode=false">{{t('empty.login')}}</button>
       </div>
+      <section v-if="!publicMode" class="sun-micro">
+        <div class="sun-section-head">
+          <h2>{{t('apps.microTitle')}}</h2>
+          <div class="sun-section-tools">
+            <button type="button" class="btn btn-secondary btn-sm" @click="openMicroLibrary"><AppIcon name="plus" :size="13"/>{{t('apps.microAdd')}}</button>
+          </div>
+        </div>
+        <div v-if="activeMicroApps.length" class="sun-micro-widgets">
+          <article v-for="item in activeMicroApps" :key="'frame-'+item.id" class="micro-app-frame" :class="'size-'+(item.size||'1x1')">
+            <div class="micro-frame-head"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="hint">{{item.author||t('apps.isolated')}}</span></div>
+            <iframe :ref="el=>registerMicroFrame(item.id,el)" :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name" @load="onMicroFrameLoad(item)"></iframe>
+          </article>
+        </div>
+        <p v-else class="sun-empty">{{t('apps.microDisabled')}}</p>
+      </section>
       <section v-if="systemMonitorEnabled" class="sun-monitor">
         <div class="sun-section-head">
           <h2>{{t('apps.systemTitle')}}</h2>
@@ -918,39 +935,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
               <div class="app-tile-actions"><button v-if="!item.installed" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="installApp(item.app.key)">{{t('apps.install')}}</button><template v-else><button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="toggleApp(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="uninstallApp(item.app.key)">{{t('apps.uninstall')}}</button></template></div>
             </article>
           </div>
-          <h3 class="section-title">{{t('apps.microTitle')}}</h3>
-          <div v-if="microApps.length" class="micro-app-grid">
-            <article v-for="item in microApps" :key="item.id" class="app-tile">
-              <div class="app-tile-top"><span class="app-icon"><AppIcon name="layers" :size="18"/></span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div>
-              <h3>{{item.name}}</h3><p>{{item.description}}</p>
-              <div class="app-tile-actions"><button v-if="!item.installed" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div>
-              <details v-if="item.installed&&item.settings?.length" class="micro-app-settings">
-                <summary>{{t('micro.settings')}}</summary>
-                <template v-for="spec in item.settings" :key="spec.key">
-                  <label v-if="spec.type==='boolean'" class="check-field"><input type="checkbox" v-model="microSettingValues(item)[spec.key]"><span>{{spec.label}}</span></label>
-                  <label v-else class="field"><span>{{spec.label}}</span>
-                    <select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select>
-                    <input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]">
-                    <input v-else type="text" v-model="microSettingValues(item)[spec.key]">
-                  </label>
-                </template>
-                <button type="button" class="btn btn-primary btn-sm" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button>
-              </details>
-            </article>
-          </div>
-          <p v-else class="sun-empty">{{t('apps.microEmpty')}}</p>
-          <template v-if="activeMicroApps.length">
-            <h3 class="section-title">{{t('apps.microWidgets')}}</h3>
-            <div class="sun-micro-widgets">
-              <article v-for="item in activeMicroApps" :key="'frame-'+item.id" class="micro-app-frame" :class="'size-'+(item.size||'1x1')">
-                <div class="micro-frame-head"><h3>{{item.icon?item.icon+' ':''}}{{item.name}}</h3><span class="hint">{{item.author||t('apps.isolated')}}</span></div>
-                <iframe :ref="el=>registerMicroFrame(item.id,el)" :src="'/api/v1/micro-apps/'+item.id+'/content/'" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="item.name" @load="onMicroFrameLoad(item)"></iframe>
-              </article>
-            </div>
-          </template>
-          <template v-else>
-            <p class="sun-empty">{{t('apps.microDisabled')}}</p>
-          </template>
           <div v-if="trustedSources.length" class="trusted-sources">
             <p class="overline">{{t('apps.trustedOverline')}}</p>
             <a v-for="source in trustedSources" :key="source.id" class="trusted-link" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}}<AppIcon name="external" :size="12"/></a>
@@ -986,6 +970,39 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
           <p class="hint">{{t('apps.footnote')}}</p>
         </template>
         <AdminSections v-else :section="adminSection" @appearance-changed="loadAppearance" />
+      </div>
+    </div>
+  </section>
+</div>
+<div v-if="showMicroLibrary && user" class="sun-apps-layer" @click.self="showMicroLibrary=false" @keydown.esc.stop="showMicroLibrary=false">
+  <section class="sun-apps-dialog" role="dialog" aria-modal="true" :aria-label="t('apps.microTitle')">
+    <header class="sun-apps-top">
+      <div><p class="overline">{{t('apps.microOverline')}}</p><h2>{{t('apps.microTitle')}}</h2><p class="subheading">{{t('apps.microLibraryHint')}}</p></div>
+      <button type="button" class="icon-btn sun-apps-close" :aria-label="t('apps.collapse')" @click="showMicroLibrary=false"><AppIcon name="close" :size="16"/></button>
+    </header>
+    <div class="sun-apps-body sun-micro-library-body">
+      <div class="sun-apps-content">
+        <div v-if="appsLoading" class="sun-empty">{{t('apps.loading')}}</div>
+        <div v-else-if="microApps.length" class="micro-app-grid">
+          <article v-for="item in microApps" :key="item.id" class="app-tile">
+            <div class="app-tile-top"><span class="app-icon"><AppIcon name="layers" :size="18"/></span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div>
+            <h3>{{item.name}}</h3><p>{{item.description}}</p>
+            <div class="app-tile-actions"><button v-if="!item.installed" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button></template></div>
+            <details v-if="item.installed&&item.installation_enabled&&item.settings?.length" class="micro-app-settings">
+              <summary>{{t('micro.settings')}}</summary>
+              <template v-for="spec in item.settings" :key="spec.key">
+                <label v-if="spec.type==='boolean'" class="check-field"><input type="checkbox" v-model="microSettingValues(item)[spec.key]"><span>{{spec.label}}</span></label>
+                <label v-else class="field"><span>{{spec.label}}</span>
+                  <select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select>
+                  <input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]">
+                  <input v-else type="text" v-model="microSettingValues(item)[spec.key]">
+                </label>
+              </template>
+              <button type="button" class="btn btn-primary btn-sm" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button>
+            </details>
+          </article>
+        </div>
+        <p v-else class="sun-empty">{{t('apps.microEmpty')}}</p>
       </div>
     </div>
   </section>
