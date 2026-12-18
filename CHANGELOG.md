@@ -2,6 +2,12 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。版本号的唯一来源是仓库根目录的 [`VERSION`](VERSION)，发布标签为 `vX.Y.Z`。
 
+## [1.11.4] - 2026-12-18
+
+### 修复
+
+- **微应用初始化消息克隆错误**：宿主向 iframe 发送 `init` 消息前先把 Vue 响应式对象转为普通数据，修复保存微应用设置或加载微应用时报 `Failed to execute 'postMessage' on 'Window': [object Object] could not be cloned.`。
+
 ## [1.11.3] - 2026-12-18
 
 ### 修复
