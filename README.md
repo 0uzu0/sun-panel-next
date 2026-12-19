@@ -123,14 +123,15 @@ MySQL 段会等待数据库健康后再启动后端；`DB_MYSQL_PASSWORD` 与 `D
 | `size` | 否 | 微应用卡片尺寸：`1x1`（默认）、`2x1`、`1x2`、`2x2`、`2x4`、`full`；当前用于「系统管理 → 应用」中的微应用卡片 |
 | `icon` | 否 | ≤64 字符，可用 emoji 或文本 |
 | `author` / `homepage` | 否 | 作者 ≤120 字符；主页需为 http/https URL |
-| `permissions` | 否 | 能力声明白名单：`dashboard.read`、`notes.read`、`notes.write`、`micro_app.storage`，最多 8 项。只有声明并通过宿主的微应用才能调用对应的平台 API（见下文「平台 API」） |
+| `permissions` | 否 | 能力声明白名单：`dashboard.read`、`notes.read`、`notes.write`、`micro_app.storage`、`network`，最多 8 项。只有声明并通过宿主的微应用才能调用对应的平台 API（见下文「平台 API」） |
+| `network_domains` | `network` 必填 | 允许通过平台代理访问的主机列表，最多 20 项，每项如 `api.example.com`、`*.example.com`（子域通配）或 `example.com:8443`（锁定端口）；未声明 `network` 权限的清单不能携带该字段 |
 | `min_platform_version` | 否 | 例如 `1.2.0`，高于当前平台版本时拒绝上传 |
 | `manifest_version` | 否 | 清单版本，缺省为 1；只有 `2` 可以声明下面四个 v2 字段，v1 清单声明它们会被拒绝 |
 | `forms` | 否（v2） | 呈现形态，取值 `widget`（「系统管理 → 应用」中的微应用卡片，默认）/ `page`，最多 2 项且不可重复；当前宿主只渲染 `widget` 区域，未提供独立 `page` 页面 |
 | `sizes` | 否（v2） | 可选尺寸列表（同 `size` 取值集合），必须包含默认 `size`，默认 `[size]` |
 | `settings` | 否（v2） | 每用户设置 schema，最多 12 项：`{key,label,type,default,options}`；`key` 为 `^[a-z][a-z0-9-]{0,39}$`，`type` 为 `string`/`number`/`boolean`/`select`，默认值必须与类型匹配（`select` 的默认值必须在 `options` 内），`select` 选项 1–20 个，`label` ≤80 字符 |
 
-允许的文件类型：HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传时会检查压缩包路径、符号链接、文件类型、文件数量与展开大小。包以随机目录存储，运行时通过 sandbox iframe 与严格 CSP 隔离，禁止任意 API 连接、表单提交和弹窗。仅上传可信代码包。
+允许的文件类型：HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传时会检查压缩包路径、符号链接、文件类型、文件数量与展开大小。包以随机目录存储，运行时通过 sandbox iframe 与严格 CSP 隔离，禁止任意 API 连接、表单提交和弹窗；需要联网的微应用必须声明 `network` 权限与 `network_domains` 白名单，由后端代理转发（目标主机校验 + 内网地址拦截 + 1 MB 响应上限）。仅上传可信代码包。
 
 ### 平台 API（manifest v2）
 
@@ -147,6 +148,7 @@ MySQL 段会等待数据库健康后再启动后端；`DB_MYSQL_PASSWORD` 与 `D
     // 需要声明对应权限：
     // notes.read     -> sunPanel.notes.list()
     // dashboard.read -> sunPanel.dashboard.get()
+    // network        -> sunPanel.network.fetch('/…')，目标主机必须在 manifest 的 network_domains 内
   })
 </script>
 ```
@@ -157,6 +159,7 @@ MySQL 段会等待数据库健康后再启动后端；`DB_MYSQL_PASSWORD` 与 `D
 | `storage.list/get/set/remove` | `micro_app.storage` | `GET / PUT / DELETE /api/v1/micro-apps/:id/data[/:key]` |
 | `notes.list` | `notes.read` | `GET /api/v1/micro-apps/:id/platform/notes` |
 | `dashboard.get` | `dashboard.read` | `GET /api/v1/micro-apps/:id/platform/dashboard` |
+| `network.fetch` / `network.json` | `network` | `POST /api/v1/micro-apps/:id/network`（平台代理转发） |
 
 数据按（用户、微应用包、key）隔离，key 必须匹配 `^[a-z][a-z0-9-]{0,39}$`，单值 JSON 序列化后 ≤16 KB，每个用户每个微应用最多 100 个 key；设置值按 schema 校验并覆盖默认值。未安装或未启用时返回 403 `micro_app_not_installed`，权限未声明返回 403 `micro_app_permission_denied`。宿主页面同样为已安装微应用提供设置表单（`details` 折叠区），修改后会再次发送 `init` 消息，修改后即时刷新共享设置。
 

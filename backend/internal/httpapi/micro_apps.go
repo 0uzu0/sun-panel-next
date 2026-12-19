@@ -36,6 +36,8 @@ const (
 	microAppDefaultSize   = "1x1"
 	microAppDefaultEntry  = "index.html"
 	microAppPermissionMax = 8
+	microAppNetworkMax    = 20
+	microAppNetworkLen    = 200
 	microAppManifestV2Max = 2
 	microAppFormsMax      = 2
 	microAppSettingsMax   = 12
@@ -52,6 +54,7 @@ const (
 
 var microAppKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9-]{1,79}$`)
 var microAppVersionPattern = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+([+-][a-zA-Z0-9.-]+)?$`)
+var microAppNetworkPattern = regexp.MustCompile(`^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:[0-9]{1,5})?$`)
 
 // microAppSizes is the closed set of dashboard grid footprints a package may
 // request; anything else would break the front-end layout.
@@ -67,6 +70,7 @@ var microAppPermissionWhitelist = map[string]struct{}{
 	"notes.read":        {},
 	"notes.write":       {},
 	"micro_app.storage": {},
+	"network":           {},
 }
 
 // microAppForms is the closed set of host surfaces a v2 manifest can declare.
@@ -105,6 +109,9 @@ type microAppManifest struct {
 	Author      string   `json:"author"`
 	Homepage    string   `json:"homepage"`
 	Permissions []string `json:"permissions"`
+	// NetworkDomains lists the hosts reachable through the platform network
+	// proxy. It is only accepted together with the "network" permission.
+	NetworkDomains []string `json:"network_domains"`
 	// MinPlatformVersion gates a package on the running platform release.
 	MinPlatformVersion string `json:"min_platform_version"`
 	// Manifest v2 (manifest_version: 2) declarative surface. A v1 manifest
@@ -131,6 +138,7 @@ type microAppOutput struct {
 	Author              string                     `json:"author"`
 	Homepage            string                     `json:"homepage"`
 	Permissions         []string                   `json:"permissions"`
+	NetworkDomains      []string                   `json:"network_domains"`
 	ManifestVersion     int                        `json:"manifest_version"`
 	Forms               []string                   `json:"forms"`
 	Sizes               []string                   `json:"sizes"`
@@ -158,6 +166,7 @@ type microAppPackageOutput struct {
 	Author          string                `json:"author"`
 	Homepage        string                `json:"homepage"`
 	Permissions     []string              `json:"permissions"`
+	NetworkDomains  []string              `json:"network_domains"`
 	ManifestVersion int                   `json:"manifest_version"`
 	Forms           []string              `json:"forms"`
 	Sizes           []string              `json:"sizes"`
@@ -177,6 +186,20 @@ func decodeMicroAppPermissions(raw string) []string {
 	}
 	return permissions
 }
+
+// decodeMicroAppNetworkDomains turns the stored JSON array of proxy hosts back
+// into a slice. A malformed column degrades to an empty list: without domains
+// the network permission simply has nothing to reach.
+func decodeMicroAppNetworkDomains(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return []string{}
+	}
+	var domains []string
+	if err := json.Unmarshal([]byte(raw), &domains); err != nil || domains == nil {
+		return []string{}
+	}
+	return domains
+}
 func newMicroAppPackageOutput(pkg database.MicroAppPackage) microAppPackageOutput {
 	manifestVersion := pkg.ManifestVersion
 	if manifestVersion < 1 {
@@ -188,6 +211,7 @@ func newMicroAppPackageOutput(pkg database.MicroAppPackage) microAppPackageOutpu
 		CreatedAt: pkg.CreatedAt, UpdatedAt: pkg.UpdatedAt,
 		Size: pkg.Size, Entry: pkg.Entry, Icon: pkg.Icon, Author: pkg.Author,
 		Homepage: pkg.Homepage, Permissions: decodeMicroAppPermissions(pkg.Permissions),
+		NetworkDomains:  decodeMicroAppNetworkDomains(pkg.NetworkDomains),
 		ManifestVersion: manifestVersion,
 		Forms:           decodeMicroAppStringList(pkg.Forms, []string{"widget"}),
 		Sizes:           decodeMicroAppStringList(pkg.Sizes, []string{pkg.Size}),
@@ -528,6 +552,30 @@ func normalizeMicroAppManifest(manifest microAppManifest, entryExists func(strin
 		return manifest, microAppErrorManifest
 	}
 	manifest.Permissions = permissions
+	// Network domains are only meaningful with the network permission and are
+	// validated against a strict host pattern so a malformed list cannot widen
+	// the proxy target set.
+	_, wantsNetwork := seen["network"]
+	domains := make([]string, 0, len(manifest.NetworkDomains))
+	domainSeen := make(map[string]struct{}, len(manifest.NetworkDomains))
+	for _, domain := range manifest.NetworkDomains {
+		name := strings.ToLower(strings.TrimSpace(domain))
+		if name == "" {
+			continue
+		}
+		if !wantsNetwork || len(name) > microAppNetworkLen || !microAppNetworkPattern.MatchString(name) {
+			return manifest, microAppErrorManifest
+		}
+		if _, ok := domainSeen[name]; ok {
+			continue
+		}
+		domainSeen[name] = struct{}{}
+		domains = append(domains, name)
+	}
+	if len(domains) > microAppNetworkMax {
+		return manifest, microAppErrorManifest
+	}
+	manifest.NetworkDomains = domains
 	if !normalizeMicroAppSurface(&manifest) {
 		return manifest, microAppErrorManifest
 	}
@@ -576,6 +624,7 @@ func (h *MicroAppHandler) List(c *gin.Context) {
 			SHA256: pkg.SHA256, Enabled: pkg.Enabled, Installed: err == nil, InstallationEnabled: err == nil && installation.Enabled,
 			CreatedAt: pkg.CreatedAt, Size: pkg.Size, Entry: pkg.Entry, Icon: pkg.Icon, Author: pkg.Author,
 			Homepage: pkg.Homepage, Permissions: decodeMicroAppPermissions(pkg.Permissions),
+			NetworkDomains:  decodeMicroAppNetworkDomains(pkg.NetworkDomains),
 			ManifestVersion: pkg.ManifestVersion, Forms: decodeMicroAppStringList(pkg.Forms, []string{"widget"}),
 			Sizes: decodeMicroAppStringList(pkg.Sizes, []string{pkg.Size}), Settings: decodeMicroAppSettings(pkg.Settings),
 		}
@@ -610,13 +659,25 @@ func (h *MicroAppHandler) Uninstall(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid_micro_app_id"})
 		return
 	}
-	result := h.DB.Where("user_id = ? AND package_id = ?", c.GetUint("user_id"), id).Delete(&database.MicroAppInstallation{})
-	if result.Error != nil {
+	uid := c.GetUint("user_id")
+	err := h.DB.Transaction(func(tx *gorm.DB) error {
+		result := tx.Where("user_id = ? AND package_id = ?", uid, id).Delete(&database.MicroAppInstallation{})
+		if result.Error != nil {
+			return result.Error
+		}
+		if result.RowsAffected == 0 {
+			return gorm.ErrRecordNotFound
+		}
+		// The user's micro app widgets reference this installation; drop them
+		// so a reinstall does not resurrect stale cards.
+		return tx.Where("user_id = ? AND kind = ? AND micro_app_id = ?", uid, "micro_app", id).Delete(&database.DashboardCard{}).Error
+	})
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			c.JSON(http.StatusNotFound, gin.H{"error": "micro_app_not_installed"})
+			return
+		}
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "micro_app_uninstall_failed"})
-		return
-	}
-	if result.RowsAffected == 0 {
-		c.JSON(http.StatusNotFound, gin.H{"error": "micro_app_not_installed"})
 		return
 	}
 	c.Status(http.StatusNoContent)
@@ -717,6 +778,11 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": microAppErrorManifest})
 		return
 	}
+	networkJSON, err := json.Marshal(manifest.NetworkDomains)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": microAppErrorManifest})
+		return
+	}
 	var existing int64
 	if err := h.DB.Model(&database.MicroAppPackage{}).Where("`key` = ? AND version = ?", manifest.Key, manifest.Version).Count(&existing).Error; err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "micro_app_check_failed"})
@@ -744,6 +810,7 @@ func (h *MicroAppHandler) Upload(c *gin.Context) {
 		Key: manifest.Key, Name: manifest.Name, Version: manifest.Version, Description: manifest.Description,
 		Size: manifest.Size, Entry: manifest.Entry, Icon: manifest.Icon, Author: manifest.Author,
 		Homepage: manifest.Homepage, Permissions: string(permissions),
+		NetworkDomains:  string(networkJSON),
 		ManifestVersion: manifest.ManifestVersion, Forms: string(formsJSON),
 		Sizes: string(sizesJSON), Settings: string(settingsJSON),
 		StoragePath: target, SHA256: hash, Enabled: true, UploadedBy: c.GetUint("user_id"),
@@ -877,6 +944,10 @@ func (h *MicroAppHandler) Delete(c *gin.Context) {
 	}
 	if installed > 0 {
 		c.JSON(http.StatusConflict, gin.H{"error": "micro_app_still_installed"})
+		return
+	}
+	if err := h.DB.Where("kind = ? AND micro_app_id = ?", "micro_app", id).Delete(&database.DashboardCard{}).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "micro_app_delete_failed"})
 		return
 	}
 	if err := h.DB.Delete(&pkg).Error; err != nil {

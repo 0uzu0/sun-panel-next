@@ -34,8 +34,9 @@ type cardInput struct {
 	Description string `json:"description" binding:"omitempty,max=500"`
 	Note        string `json:"note" binding:"omitempty,max=500"`
 	Icon        string `json:"icon" binding:"omitempty,max=512"`
-	Kind        string `json:"kind" binding:"omitempty,oneof=link note"`
+	Kind        string `json:"kind" binding:"omitempty,oneof=link note micro_app"`
 	Size        string `json:"size" binding:"omitempty,oneof=1x1 2x1 1x2 2x2 2x4 full"`
+	MicroAppID  uint   `json:"micro_app_id"`
 	IsPublic    bool   `json:"is_public"`
 	// Addresses carries every address of a link card. When omitted the legacy
 	// url/url_lan/url_wan fields are used, so older clients keep working.
@@ -45,6 +46,30 @@ type cardInput struct {
 const maxCardAddresses = 20
 
 var cardScopePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,31}$`)
+
+// microAppWidget checks that a micro app card points at an enabled package the
+// user has installed and enabled. It returns the package so the card can use
+// the manifest size as a default.
+func (h *DashboardHandler) microAppWidget(uid, id uint) (database.MicroAppPackage, string) {
+	var pkg database.MicroAppPackage
+	if id == 0 {
+		return pkg, "invalid_micro_app_id"
+	}
+	if e := h.DB.Where("id = ? AND enabled = ?", id, true).First(&pkg).Error; e != nil {
+		if errors.Is(e, gorm.ErrRecordNotFound) {
+			return pkg, "micro_app_not_found"
+		}
+		return pkg, "micro_apps_load_failed"
+	}
+	var inst database.MicroAppInstallation
+	if e := h.DB.Where("user_id = ? AND package_id = ? AND enabled = ?", uid, id, true).First(&inst).Error; e != nil {
+		if errors.Is(e, gorm.ErrRecordNotFound) {
+			return pkg, "micro_app_not_installed"
+		}
+		return pkg, "micro_apps_load_failed"
+	}
+	return pkg, ""
+}
 
 func normalizeCardScope(raw string) string {
 	scope := strings.ToLower(strings.TrimSpace(raw))
@@ -284,12 +309,24 @@ func (h *DashboardHandler) CreateCard(c *gin.Context) {
 	if kind == "" {
 		kind = "link"
 	}
+	uid := c.GetUint("user_id")
+	microAppID := uint(0)
+	if kind == "micro_app" {
+		pkg, code := h.microAppWidget(uid, in.MicroAppID)
+		if code != "" {
+			c.JSON(400, gin.H{"error": code})
+			return
+		}
+		microAppID = pkg.ID
+		if in.Size == "" {
+			in.Size = pkg.Size
+		}
+	}
 	addresses, primary, lan, wan, ok := resolveCardAddresses(kind, in)
 	if !ok {
 		c.JSON(400, gin.H{"error": "invalid_url"})
 		return
 	}
-	uid := c.GetUint("user_id")
 	var g database.DashboardGroup
 	if h.DB.Where("id = ? AND user_id = ?", c.Param("id"), uid).First(&g).Error != nil {
 		c.JSON(404, gin.H{"error": "group_not_found"})
@@ -307,7 +344,7 @@ func (h *DashboardHandler) CreateCard(c *gin.Context) {
 	card := database.DashboardCard{
 		GroupID: g.ID, UserID: uid, Title: strings.TrimSpace(in.Title),
 		URL: primary, URLLan: lan, URLWan: wan, Description: strings.TrimSpace(in.Description),
-		Note: strings.TrimSpace(in.Note), Icon: in.Icon, Kind: kind, Size: size,
+		Note: strings.TrimSpace(in.Note), Icon: in.Icon, Kind: kind, Size: size, MicroAppID: microAppID,
 		SortOrder: int(n), IsPublic: in.IsPublic,
 	}
 	if e := h.DB.Transaction(func(tx *gorm.DB) error {
@@ -340,6 +377,15 @@ func (h *DashboardHandler) UpdateCard(c *gin.Context) {
 	if in.Kind == "" {
 		in.Kind = "link"
 	}
+	microAppID := uint(0)
+	if in.Kind == "micro_app" {
+		pkg, code := h.microAppWidget(c.GetUint("user_id"), in.MicroAppID)
+		if code != "" {
+			c.JSON(400, gin.H{"error": code})
+			return
+		}
+		microAppID = pkg.ID
+	}
 	addresses, primary, lan, wan, ok := resolveCardAddresses(in.Kind, in)
 	if !ok {
 		c.JSON(400, gin.H{"error": "invalid_url"})
@@ -349,7 +395,7 @@ func (h *DashboardHandler) UpdateCard(c *gin.Context) {
 		"title": strings.TrimSpace(in.Title), "url": primary,
 		"url_lan": lan, "url_wan": wan,
 		"description": strings.TrimSpace(in.Description), "note": strings.TrimSpace(in.Note),
-		"icon": in.Icon, "is_public": in.IsPublic,
+		"icon": in.Icon, "is_public": in.IsPublic, "micro_app_id": microAppID,
 	}
 	if in.Kind != "" {
 		u["kind"] = in.Kind

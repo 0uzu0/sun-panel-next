@@ -127,6 +127,7 @@ func newMicroAppTestEnv(t *testing.T) *microAppTestEnv {
 	engine.PUT("/api/v1/micro-apps/:id/settings", handler.UpdateSettings)
 	engine.GET("/api/v1/micro-apps/:id/platform/notes", handler.PlatformNotes)
 	engine.GET("/api/v1/micro-apps/:id/platform/dashboard", handler.PlatformDashboard)
+	engine.POST("/api/v1/micro-apps/:id/network", handler.NetworkProxy)
 	return &microAppTestEnv{db: db, dir: dir, engine: engine}
 }
 

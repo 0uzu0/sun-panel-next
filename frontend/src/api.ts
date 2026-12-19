@@ -3,10 +3,10 @@ export interface CardAddress { label:string; scope:string; url:string }
 export type CardSize='1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'
 export type MonitorWidgetId='cpu'|'memory'|'disk'
 export interface MonitorWidget { id:MonitorWidgetId; size:CardSize }
-export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:CardSize; sort_order:number; is_public:boolean; addresses?:CardAddress[]; lucky_rule_id?:string; lucky_missing?:boolean; lucky_synced_at?:string }
+export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:CardSize; micro_app_id?:number; sort_order:number; is_public:boolean; addresses?:CardAddress[]; lucky_rule_id?:string; lucky_missing?:boolean; lucky_synced_at?:string }
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
 export interface Dashboard { id:number; name:string; groups:Group[]; monitor_widgets?:MonitorWidget[] }
-export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'; size:CardSize; is_public:boolean; addresses?:CardAddress[] }
+export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'|'micro_app'; size:CardSize; micro_app_id?:number; is_public:boolean; addresses?:CardAddress[] }
 const API_BASE='/api/v1'
 const DEFAULT_TIMEOUT_MS=20000
 const UPLOAD_TIMEOUT_MS=120000
@@ -82,7 +82,11 @@ const ERROR_MESSAGES:Record<string,string>={
   micro_app_data_limit:'微应用数据条数已达上限',
   micro_app_data_too_large:'微应用数据超过大小限制',
   micro_app_settings_save_failed:'保存微应用设置失败',
-  invalid_micro_app_id:'微应用编号无效'
+  invalid_micro_app_id:'微应用编号无效',
+  micro_app_network_domain_denied:'目标地址不在该微应用声明的网络白名单内',
+  micro_app_network_request_failed:'微应用网络请求失败',
+  micro_app_network_response_too_large:'微应用网络响应超过 1 MB 限制',
+  micro_app_network_bad_response:'微应用网络响应解析失败'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
 function messageForCode(code:string,status:number):string{
@@ -189,7 +193,8 @@ export const microAppsApi = {
  settings:(id:number)=>request<{schema:MicroAppSettingSpec[];values:Record<string,unknown>}>('/micro-apps/'+id+'/settings'),
  updateSettings:(id:number,values:Record<string,unknown>)=>request<{values:Record<string,unknown>}>('/micro-apps/'+id+'/settings',json('PUT',{values})),
  platformNotes:(id:number)=>request<QuickNoteRow[]>('/micro-apps/'+id+'/platform/notes'),
- platformDashboard:(id:number)=>request<unknown>('/micro-apps/'+id+'/platform/dashboard')
+ platformDashboard:(id:number)=>request<unknown>('/micro-apps/'+id+'/platform/dashboard'),
+ networkFetch:(id:number,url:string,method:string,headers:Record<string,string>,body:string)=>request<{status:number;headers:Record<string,string>;body:string}>('/micro-apps/'+id+'/network',json('POST',{url,method,headers,body}),30000)
 }
 export interface AdminUser {id:number;email:string;display_name:string;status:string;roles:string[];created_at:string}
 export interface AdminRole {id:number;code:string;name:string;description:string;permissions:string[]}

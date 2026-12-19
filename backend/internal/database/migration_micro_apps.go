@@ -24,6 +24,10 @@ type MicroAppPackage struct {
 	Author      string `gorm:"size:120" json:"author"`
 	Homepage    string `gorm:"size:500" json:"homepage"`
 	Permissions string `gorm:"size:500" json:"-"`
+	// NetworkDomains is the JSON array of hosts a package with the "network"
+	// permission may reach through the platform proxy, for example
+	// ["api.example.com","*.example.com"]. Empty for packages without network.
+	NetworkDomains string `gorm:"size:1000" json:"-"`
 	// ManifestVersion and the JSON-encoded declarative fields of manifest v2.
 	// Packages uploaded before v2 keep the v1 defaults (version 1, widget form,
 	// a single footprint equal to Size, no settings).

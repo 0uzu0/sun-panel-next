@@ -133,6 +133,9 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	protected.PUT("/micro-apps/:id/settings", RequirePermission(db, "dashboard.read"), microApps.UpdateSettings)
 	protected.GET("/micro-apps/:id/platform/notes", RequirePermission(db, "dashboard.read"), microApps.PlatformNotes)
 	protected.GET("/micro-apps/:id/platform/dashboard", RequirePermission(db, "dashboard.read"), microApps.PlatformDashboard)
+	// Network proxy (manifest v2 "network" permission): requests travel through
+	// the backend so the sandboxed iframe never talks to the internet directly.
+	protected.POST("/micro-apps/:id/network", RequirePermission(db, "dashboard.read"), microApps.NetworkProxy)
 	r.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})

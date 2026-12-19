@@ -26,6 +26,9 @@ data/
 uploads/
 backups/
 
+# Example build artifacts (repack from the source dirs instead)
+examples/*.zip
+
 # Editors and OS
 .idea/
 .vscode/

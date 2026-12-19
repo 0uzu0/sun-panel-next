@@ -7,6 +7,9 @@
  *   storage.*  -> micro_app.storage
  *   notes.list -> notes.read
  *   dashboard.get -> dashboard.read
+ *   network.fetch -> network (each target host must be allowlisted in the
+ *                     manifest's network_domains; requests go through the
+ *                     platform proxy because the sandbox forbids direct access)
  * settings.get needs no permission: a package always reads its own settings.
  */
 (function () {
@@ -38,7 +41,7 @@
     }
   });
 
-  function call(method, params) {
+  function call(method, params, timeoutMs) {
     return new Promise(function (resolve, reject) {
       if (!window.parent || window.parent === window) {
         reject(new Error('micro_app_api_unavailable'));
@@ -52,7 +55,7 @@
           delete pending[id];
           reject(new Error('micro_app_api_timeout'));
         }
-      }, 15000);
+      }, timeoutMs || 15000);
     });
   }
 
@@ -81,6 +84,32 @@
     },
     dashboard: {
       get: function () { return call('dashboard.get'); }
+    },
+    network: {
+      /**
+       * Fetch through the platform proxy. Options mirror a subset of fetch():
+       * { method, headers, body }. Body is a string (usually JSON text).
+       * Resolves to { status, headers, body } where body is a base64 string;
+       * use sunPanel.network.json for the common JSON case.
+       */
+      fetch: function (url, options) {
+        options = options || {};
+        return call('network.fetch', {
+          url: String(url || ''),
+          method: options.method || 'GET',
+          headers: options.headers || {},
+          body: typeof options.body === 'string' ? options.body : (options.body === undefined || options.body === null ? '' : String(options.body))
+        }, 30000);
+      },
+      /** Convenience wrapper: parse a JSON response body, null when empty. */
+      json: function (url, options) {
+        return this.fetch(url, options).then(function (response) {
+          if (!response.body) return null;
+          var text = '';
+          try { text = atob(response.body); } catch (error) { throw new Error('micro_app_network_bad_response'); }
+          try { return JSON.parse(text); } catch (error) { throw new Error('micro_app_network_bad_response'); }
+        });
+      }
     }
   };
 })();

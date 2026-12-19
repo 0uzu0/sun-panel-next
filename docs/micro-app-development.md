@@ -12,7 +12,7 @@
   `/api/v1/micro-apps/<安装包 id>/content/<入口文件>`。
 - iframe 没有同源权限、没有 `allow-forms` / `allow-popups` / `allow-same-origin`。因此：
   - **不能**用 `localStorage`、`sessionStorage`、Cookie 或 IndexedDB 持久化数据，应使用 SDK 的 `storage`；
-  - **不能**通过 `fetch` / XHR / WebSocket 访问外部或后端接口，CSP 为 `connect-src 'none'`；
+  - **不能**通过 `fetch` / XHR / WebSocket 访问外部或后端接口，CSP 为 `connect-src 'none'`；需要联网的微应用通过 `sunPanel.network.*` 走平台代理（见 4.0 节）；
   - **不能**提交表单、打开新窗口或嵌套 iframe；
   - 脚本和样式只能来自包内资源或宿主 `APP_BASE_URL` 同源地址，不能引用 CDN；图片、字体也不能引用外部地址（内嵌 `data:` 除外）。
 - 每个用户对每个安装包有独立的 `storage` 数据和设置值。上传新版本会生成新的安装包 ID，**不会继承旧版本的用户存储/设置**。
@@ -77,6 +77,7 @@ ZIP 解压后 `manifest.json` 必须位于根目录。不要把外层文件夹�
 | `icon` | 否 | 文本/emoji 图标，最多 64 字符；当前用作卡片标题前缀，不是图片 URL |
 | `author` / `homepage` | 否 | 作者最多 120 字符；主页最多 500 字符且必须为 http/https |
 | `permissions` | 否 | 所需平台能力，见下节；自动去重后最多 8 项，未知权限会被拒绝 |
+| `network_domains` | `network` 必填 | 允许通过平台代理访问的主机列表，最多 20 项：`api.example.com`（精确主机）、`*.example.com`（子域通配，一层或多层）、`example.com:8443`（锁定端口，不带端口则该主机任意端口均可）。仅声明 `network` 权限的清单可以携带；域名大小写不敏感，存储时统一转小写去重 |
 | `min_platform_version` | 否 | 例如 `1.2.0`；高于当前系统版本时上传会被拒绝 |
 | `manifest_version` | 否 | 默认 `1`；只有 `2` 可以声明 `forms`、`sizes`、`settings` |
 | `forms` | 否（v2） | 最多 2 个且不重复：`widget`（默认）/ `page` |
@@ -96,6 +97,7 @@ ZIP 解压后 `manifest.json` 必须位于根目录。不要把外层文件夹�
 | `micro_app.storage` | `storage.list/get/set/remove` |
 | `notes.read` | `notes.list()`，最多返回当前用户最近 200 条便签 |
 | `dashboard.read` | `dashboard.get()`，返回当前用户的导航分组与卡片只读数据 |
+| `network` | `network.fetch(url, options)` / `network.json(url, options)`，通过平台代理访问 `network_domains` 白名单内的主机 |
 
 `notes.write` 目前也在白名单中，但 SDK 尚未提供便签写入方法；不需要时请不要声明。权限不足时调用会失败并返回 `micro_app_permission_denied`。
 
@@ -121,8 +123,27 @@ SDK 挂到 `window.sunPanel`，方法均返回 Promise：
 | `sunPanel.storage.remove(key)` | `true` | 删除不存在的键也成功 |
 | `sunPanel.notes.list()` | `QuickNote[]` | 需要 `notes.read` |
 | `sunPanel.dashboard.get()` | `{id,name,groups:[...]}` | 需要 `dashboard.read` |
+| `sunPanel.network.fetch(url, options)` | `{status, headers, body}` | 需要 `network`；`options` 为 `{method, headers, body}`，`body` 是字符串，返回的 `body` 为 base64 |
+| `sunPanel.network.json(url, options)` | 解析后的 JSON（空响应为 `null`） | 需要 `network`；`fetch` 的便捷封装，响应体必须是 JSON |
 
 存储限制：每个用户每个微应用最多 100 个键，单值 JSON 序列化后不能超过 16 KB。键名必须匹配 `^[a-z][a-z0-9-]{0,39}$`（小写字母开头，后面可跟小写字母、数字或中划线）。
+
+### 4.0 通过平台代理联网（network 权限）
+
+iframe 沙箱禁止直接联网（`connect-src 'none'`）。需要访问外部 API 的微应用：
+
+1. 在 manifest 中声明 `"permissions": ["network"]` 和 `"network_domains"` 白名单；
+2. 通过 `sunPanel.network.fetch/json` 发请求，平台会校验目标主机是否在白名单内后由后端代理转发：
+
+```js
+const data = await sunPanel.network.json('https://api.example.com/v1/weather', {
+  method: 'POST',
+  headers: { 'X-API-Key': '…' },
+  body: JSON.stringify({ city: 'hangzhou' })
+})
+```
+
+代理的约束：仅支持 http/https 与白名单主机（含重定向的每一跳）、请求体 ≤64 KB、响应 ≤1 MB、超时 15 秒；`Cookie` 头不会转发；解析到内网/回环地址的域名会被拒绝；错误码为 `micro_app_network_domain_denied`（主机不在白名单）、`micro_app_network_request_failed`（请求失败）、`micro_app_network_response_too_large`（响应超限）。API Key 等敏感值建议放进每用户设置，由用户自己填写，而不是硬编码在包里。
 
 ### 4.1 调试时页面如何收到数据
 
