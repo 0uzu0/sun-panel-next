@@ -21,10 +21,10 @@ FROM alpine:3.21 AS runtime
 RUN apk add --no-cache ca-certificates tzdata \
     && addgroup -S -g 10001 sunpanel \
     && adduser -S -u 10001 -G sunpanel -h /app sunpanel \
-    && mkdir -p /app/data /app/data/micro-apps && chown -R 10001:10001 /app
+    && mkdir -p /app/data && chown -R 10001:10001 /app
 WORKDIR /app
 COPY --from=backend-build --chown=10001:10001 /out/sun-panel /usr/local/bin/sun-panel
-ENV APP_ENV=production APP_PORT=3002 DB_DRIVER=sqlite DB_SQLITE_PATH=/app/data/sun-panel-next.db MICRO_APP_STORAGE_DIR=/app/data/micro-apps
+ENV APP_ENV=production APP_PORT=3002 DB_DRIVER=sqlite DB_SQLITE_PATH=/app/data/sun-panel-next.db
 USER sunpanel
 EXPOSE 3002
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 CMD wget -q -O /dev/null http://127.0.0.1:3002/api/v1/health || exit 1

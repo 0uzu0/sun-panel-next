@@ -760,8 +760,8 @@ select {
 .sun-empty h2 { font-size: 18px; font-weight: 700; color: var(--glass-text); }
 
 /* 4.4 分区标题（监控 / 便签 / 分组统一） */
-.sun-monitor, .sun-notes, .sun-group, .sun-micro { margin-top: 40px; }
-.sun-header + .sun-notes, .sun-header + .sun-group, .sun-header + .sun-monitor, .sun-header + .sun-micro { margin-top: 4px; }
+.sun-monitor, .sun-notes, .sun-group { margin-top: 40px; }
+.sun-header + .sun-notes, .sun-header + .sun-group, .sun-header + .sun-monitor { margin-top: 4px; }
 .sun-section-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-md); margin-bottom: 12px; }
 .sun-section-head h2 { font-size: 14px; font-weight: 650; letter-spacing: .02em; color: var(--glass-muted); }
 .sun-section-tools { display: flex; align-items: center; gap: 6px; }
@@ -937,43 +937,6 @@ select {
 .sun-card-item.size-full { grid-column: 1 / -1; }
 .sun-card-item.size-1x2 .sun-card-shell, .sun-card-item.size-2x2 .sun-card-shell, .sun-card-item.size-2x4 .sun-card-shell { --tile-size: 88px; }
 .sun-card-item.size-2x1 .sun-card-shell, .sun-card-item.size-full .sun-card-shell { --tile-size: 60px; }
-/* 4.7.1 微应用小部件：在分组卡片内直接运行微应用 */
-.sun-card-item.micro-card {
-  justify-content: flex-start;
-  align-items: stretch;
-  gap: 0;
-  padding: 0;
-  border-color: var(--glass-border);
-  background: var(--glass);
-  text-align: left;
-  cursor: default;
-}
-.sun-card-item.micro-card:hover { transform: none; background: var(--glass); }
-.micro-card-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-shrink: 0;
-  min-width: 0;
-  padding: 8px 12px;
-  padding-right: 60px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--glass-text);
-  cursor: pointer;
-}
-.micro-card-glyph { flex-shrink: 0; font-size: 14px; line-height: 1; }
-.micro-card-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.micro-card-frame {
-  display: block;
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  border: 0;
-  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
-  background: transparent;
-}
-.micro-card-empty { display: grid; flex: 1 1 auto; place-items: center; padding: 12px; font-size: 12px; color: var(--glass-muted); text-align: center; }
 .sun-card-actions {
   position: absolute;
   top: -8px;
@@ -1037,7 +1000,7 @@ select {
   transition: background var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 .sun-add-card:hover { background: var(--glass-strong); color: var(--glass-text); }
-.sun-add-group, .sun-add-micro {
+.sun-add-group {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1056,9 +1019,9 @@ select {
 }
 .sun-add-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 10px; margin: 36px auto 0; }
 .sun-add-group { margin: 0; }
-.sun-add-group .add-chip, .sun-add-micro .add-chip { width: 24px; height: 24px; }
-.sun-add-group:hover, .sun-add-micro:hover { background: var(--glass-strong); border-color: var(--accent); }
-.sun-add-group:focus-visible, .sun-add-micro:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.sun-add-group .add-chip { width: 24px; height: 24px; }
+.sun-add-group:hover { background: var(--glass-strong); border-color: var(--accent); }
+.sun-add-group:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
 .simple-cards .sun-card-label, .simple-cards .sun-card-desc { display: none; }
 .simple-cards .sun-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); grid-auto-rows: auto; }
 .simple-cards .sun-card-item { flex-direction: column; justify-content: center; gap: var(--space-xs); padding: 10px 6px; }
@@ -1118,7 +1081,6 @@ select {
 .sun-apps-top .subheading { margin-top: var(--space-xs); }
 .sun-apps-close { width: 32px; height: 32px; border-radius: var(--radius-sm); }
 .sun-apps-body { display: grid; flex: 1; grid-template-columns: 200px minmax(0, 1fr); min-height: 0; }
-.sun-micro-library-body { grid-template-columns: minmax(0, 1fr); }
 .sun-apps-nav { display: flex; flex-direction: column; gap: var(--space-xxs); padding: 14px 10px; overflow-y: auto; border-right: 1px solid var(--border-subtle); background: var(--tint-weak); }
 .sun-apps-nav button {
   display: flex;
@@ -1153,7 +1115,7 @@ select {
 .sun-account-card strong { font-size: 14px; font-weight: 650; color: var(--text-strong); }
 .sun-account-card p { margin-top: var(--space-xxs); font-size: 12px; color: var(--text-muted); }
 
-.apps-grid, .micro-app-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-md); }
+.apps-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: var(--space-md); }
 .app-tile { display: flex; flex-direction: column; gap: var(--space-sm); padding: 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--tint-weak); }
 .app-tile-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-sm); }
 .app-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-sm); background: var(--accent-soft); color: var(--accent-text); }
@@ -1161,17 +1123,6 @@ select {
 .app-tile h3 { font-size: 13px; font-weight: 650; color: var(--text-strong); }
 .app-tile p { flex: 1; font-size: 11.5px; line-height: 1.55; color: var(--text-muted); }
 .app-tile-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: var(--space-xxs); }
-.micro-app-settings { display: flex; flex-direction: column; gap: var(--space-sm); padding-top: 10px; border-top: 1px solid var(--border-subtle); font-size: 12px; color: var(--text-muted); }
-.micro-app-settings summary { font-size: 11.5px; font-weight: 600; color: var(--text-muted); cursor: pointer; }
-.micro-app-settings .field { gap: var(--space-xs); }
-.micro-app-settings .check-field { font-size: 11.5px; }
-.micro-app-settings .btn { align-self: flex-start; }
-
-.trusted-sources { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-md); margin-top: 22px; padding: var(--space-md) 14px; border: 1px solid var(--border-subtle); border-radius: var(--radius-lg); background: var(--tint-weak); }
-.trusted-sources .overline, .trusted-sources .hint { width: 100%; }
-.trusted-link { display: inline-flex; align-items: center; gap: var(--space-xs); font-size: 12px; font-weight: 550; color: var(--accent-text); text-decoration: none; }
-.trusted-link:hover { text-decoration: underline; }
-
 /* 6. 图标选择器 ------------------------------------------------------------ */
 .icon-picker { width: min(660px, 100%); }
 .icon-picker .segmented { margin-bottom: 14px; }
@@ -1238,7 +1189,7 @@ select {
   .sun-header { flex-direction: column; align-items: stretch; gap: 14px; margin-bottom: 22px; }
   .sun-logo { font-size: 30px; }
   .sun-clock strong { font-size: 26px; }
-  .sun-monitor, .sun-notes, .sun-group, .sun-micro { margin-top: 22px; }
+  .sun-monitor, .sun-notes, .sun-group { margin-top: 22px; }
   .sun-section-head { margin-bottom: 8px; }
   .sun-section-head h2 { font-size: 12.5px; }
   .sun-search { flex: 0 0 auto; width: 100%; min-width: 0; }
@@ -1265,9 +1216,6 @@ select {
   .sun-card-resize { display: none; }
   .sun-add-card { min-height: 44px; border-radius: var(--radius-md); }
   .sun-add-row { margin-top: 20px; }
-  .app-shell:not(.simple-cards) .sun-card-item.micro-card { flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 0; padding: 0; text-align: left; }
-  .app-shell:not(.simple-cards) .sun-card-item.micro-card .sun-card-actions { top: 6px; right: 6px; transform: none; }
-  .micro-card-frame { min-height: 180px; }
   .simple-cards .sun-grid { grid-template-columns: repeat(auto-fill, minmax(64px, 1fr)); gap: 8px; }
   .simple-cards .sun-card-item { padding: 6px 4px; }
   .simple-cards .sun-card-item .sun-card-shell { --tile-size: 40px; }
@@ -1283,7 +1231,7 @@ select {
   .sun-apps-nav-spacer { flex: 1; min-height: 0; }
   .sun-apps-top { padding: var(--space-lg) 18px 14px; }
   .sun-apps-content { padding: var(--space-lg) 18px var(--space-xl); }
-  .apps-grid, .micro-app-grid { grid-template-columns: 1fr; }
+  .apps-grid { grid-template-columns: 1fr; }
   .setting-row { flex-direction: column; align-items: stretch; gap: var(--space-sm); }
   .setting-control { justify-content: flex-start; }
   .setting-control input:not([type="checkbox"]):not([type="range"]) { width: 100%; }
@@ -1295,7 +1243,6 @@ select {
 
 @media (max-width: 720px) and (hover: none) {
   .app-shell:not(.simple-cards) .sun-card-item { padding-right: 58px; }
-  .app-shell:not(.simple-cards) .sun-card-item.micro-card { padding-right: 0; }
 }
 
 @media (hover: none) {

@@ -5,7 +5,6 @@ import (
 	"io/fs"
 	"mime"
 	"net/http"
-	"net/url"
 	"path"
 	"strings"
 	"time"
@@ -104,38 +103,6 @@ func NewRouter(db *gorm.DB, cfg config.Config) *gin.Engine {
 	admin.POST("/roles", users.CreateRole)
 	admin.PUT("/roles/:id/permissions", users.UpdateRolePermissions)
 	admin.DELETE("/roles/:id", users.DeleteRole)
-	assetOrigin := cfg.AppBaseURL
-	if parsed, err := url.Parse(cfg.AppBaseURL); err == nil {
-		assetOrigin = parsed.Scheme + "://" + parsed.Host
-	}
-	microApps := &MicroAppHandler{DB: db, StorageDir: cfg.MicroAppStorageDir, AssetOrigin: assetOrigin}
-	admin.GET("/micro-apps", microApps.AdminList)
-	sources := &TrustedSourceHandler{DB: db}
-	admin.GET("/micro-app-sources", sources.AdminList)
-	admin.POST("/micro-app-sources", sources.Create)
-	admin.DELETE("/micro-app-sources/:id", sources.Delete)
-	protected.GET("/micro-app-sources", RequirePermission(db, "dashboard.read"), sources.List)
-	admin.POST("/micro-apps", microApps.Upload)
-	admin.PATCH("/micro-apps/:id", microApps.UpdatePackage)
-	admin.DELETE("/micro-apps/:id", microApps.Delete)
-	protected.GET("/micro-apps", RequirePermission(db, "dashboard.read"), microApps.List)
-	protected.POST("/micro-apps/:id/install", RequirePermission(db, "dashboard.write"), microApps.Install)
-	protected.DELETE("/micro-apps/:id", RequirePermission(db, "dashboard.write"), microApps.Uninstall)
-	protected.PATCH("/micro-apps/:id", RequirePermission(db, "dashboard.write"), microApps.UpdateInstallation)
-	protected.GET("/micro-apps/:id/content/*filepath", RequirePermission(db, "dashboard.read"), microApps.ServeContent)
-	r.GET("/api/v1/micro-apps/sdk.js", microApps.SDK)
-	// Platform API (manifest v2): everything is scoped to the caller's own
-	// installation and the capability the package declared.
-	protected.GET("/micro-apps/:id/data", RequirePermission(db, "dashboard.read"), microApps.ListData)
-	protected.PUT("/micro-apps/:id/data/:key", RequirePermission(db, "dashboard.read"), microApps.SetData)
-	protected.DELETE("/micro-apps/:id/data/:key", RequirePermission(db, "dashboard.read"), microApps.DeleteData)
-	protected.GET("/micro-apps/:id/settings", RequirePermission(db, "dashboard.read"), microApps.Settings)
-	protected.PUT("/micro-apps/:id/settings", RequirePermission(db, "dashboard.read"), microApps.UpdateSettings)
-	protected.GET("/micro-apps/:id/platform/notes", RequirePermission(db, "dashboard.read"), microApps.PlatformNotes)
-	protected.GET("/micro-apps/:id/platform/dashboard", RequirePermission(db, "dashboard.read"), microApps.PlatformDashboard)
-	// Network proxy (manifest v2 "network" permission): requests travel through
-	// the backend so the sandboxed iframe never talks to the internet directly.
-	protected.POST("/micro-apps/:id/network", RequirePermission(db, "dashboard.read"), microApps.NetworkProxy)
 	r.NoRoute(func(c *gin.Context) {
 		if strings.HasPrefix(c.Request.URL.Path, "/api/") {
 			c.JSON(http.StatusNotFound, gin.H{"error": "not_found"})

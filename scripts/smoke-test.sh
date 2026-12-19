@@ -17,7 +17,6 @@ docker run -d --name "$NAME" -p "127.0.0.1:$PORT:3002" \
   -e APP_ENV=production -e APP_PORT=3002 \
   -e APP_BASE_URL="$BASE" -e BOOTSTRAP_TOKEN="$TOKEN" \
   -e DB_DRIVER=sqlite -e DB_SQLITE_PATH=/app/data/sun-panel-next.db \
-  -e MICRO_APP_STORAGE_DIR=/app/data/micro-apps \
   -e COOKIE_SECURE=false -e COOKIE_SAME_SITE=strict \
   "$IMAGE" >/dev/null
 ready=0

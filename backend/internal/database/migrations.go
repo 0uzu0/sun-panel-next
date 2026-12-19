@@ -51,14 +51,11 @@ var schemaMigrations = []schemaMigration{
 	{2, "dashboard_engine", migrateDashboard},
 	{3, "platform_app_center_settings_audit", migratePlatform},
 	{4, "user_scoped_quick_notes", migrateQuickNotes},
-	{5, "isolated_micro_app_packages", migrateMicroApps},
 	{6, "public_dashboard_cards", migratePublicCards},
-	{7, "trusted_micro_app_sources", migrateTrustedAppSources},
 	{8, "default_user_dashboard_permissions", migrateDefaultUserPermissions},
 	{10, "icon_assets", migrateIcons},
 	{11, "dashboard_card_endpoints_and_note", migrateDashboardCardEndpoints},
 	{12, "appearance_settings", migrateAppearance},
-	{13, "micro_app_manifest_v2_and_data", migrateMicroAppPlatform},
 	{14, "card_addresses_and_network_rules", migrateNetworkCards},
 	{15, "widen_dashboard_card_icon", migrateWidenCardIcon},
 	{16, "remove_share_links", migrateRemoveShareLinks},
@@ -66,7 +63,7 @@ var schemaMigrations = []schemaMigration{
 	{18, "remove_docker_integration", migrateRemoveDockerIntegration},
 	{19, "lucky_sync", migrateLucky},
 	{20, "clear_default_address_labels", migrateClearDefaultAddressLabels},
-	{21, "micro_app_widget_cards_and_network_domains", migrateMicroAppDashboardCards},
+	{22, "remove_micro_apps", migrateRemoveMicroApps},
 }
 
 // Migrate applies ordered, application-owned schema versions. It deliberately

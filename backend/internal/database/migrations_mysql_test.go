@@ -38,8 +38,11 @@ func TestMySQLVersionedMigrations(t *testing.T) {
 	if !db.Migrator().HasColumn(&DashboardCard{}, "IsPublic") {
 		t.Fatal("public card column was not created")
 	}
-	if !db.Migrator().HasTable(&MicroAppPackage{}) || !db.Migrator().HasTable(&QuickNote{}) {
-		t.Fatal("micro-app or notes table missing")
+	if !db.Migrator().HasTable(&QuickNote{}) {
+		t.Fatal("notes table missing")
+	}
+	if db.Migrator().HasTable("micro_app_packages") || db.Migrator().HasTable("trusted_app_sources") {
+		t.Fatal("retired micro-app tables should not exist")
 	}
 	for _, column := range []string{"url", "url_lan", "url_wan", "note"} {
 		if !db.Migrator().HasColumn(&DashboardCard{}, column) {

@@ -1,13 +1,13 @@
 # Sun-Panel Next
 
-基于 Vue 3 + Go 的个人导航与应用管理工作台：桌面/移动端自适应布局、分组导航与便签、用户与角色权限、公开工作台、隔离运行的静态微应用。支持 SQLite 单文件与 MySQL 两种持久化方式，随仓库提供 Docker Compose 部署文件与 GHCR 多架构镜像。
+基于 Vue 3 + Go 的个人导航与应用管理工作台：桌面/移动端自适应布局、分组导航与便签、用户与角色权限、公开工作台。支持 SQLite 单文件与 MySQL 两种持久化方式，随仓库提供 Docker Compose 部署文件与 GHCR 多架构镜像。
 
 ## 项目来源与致谢
 
 - 本项目的产品定位与界面形态源自 [Sun-Panel](https://github.com/hslr-s/sun-panel)（作者 [hslr-s](https://github.com/hslr-s) 及贡献者），感谢原项目提供的设计思路与使用体验参考。原项目以 MIT 许可发布。
 - 本项目是**独立重写实现**（后端 Go + Gin + GORM，前端 Vue 3 + TypeScript），并非原项目的 fork，代码库中不包含原项目源码。
 - 两者**数据与配置互不兼容**：不支持导入旧版 Sun-Panel 的数据库或配置文件，也不能与原版共用同一数据目录。
-- 如果你只需要原版已有的功能，请优先使用原项目；本项目面向的是需要更强权限模型、微应用隔离与容器管理能力的场景。
+- 如果你只需要原版已有的功能，请优先使用原项目；本项目面向的是需要更强权限模型与权限隔离的场景。
 
 ## 功能特性
 
@@ -17,8 +17,7 @@
 - **图标**：内置表情与 Iconify 图标检索，也可上传自定义图标（PNG/JPEG/WebP/GIF/ICO/SVG，≤512KB；SVG 拒绝脚本与外部引用，保留原始颜色）。
 - **账户与权限**：首个管理员通过 bootstrap token 初始化，之后关闭初始化入口；也可通过 `SUN_PANEL_ADMIN_USERNAME` / `SUN_PANEL_ADMIN_PASSWORD` 在首次启动时直接创建管理员；Session 使用随机 opaque token，数据库仅存哈希；后端强制 RBAC，普通用户的数据按所有者隔离。
 - **公开工作台**：`/public` 默认关闭，管理员开启后只展示被明确勾选为公开的卡片，无需登录即可访问。
-- **微应用**：管理员在「系统管理 → 应用」中上传 ZIP 静态包（manifest.json + index.html），校验路径、符号链接、文件类型、数量与展开大小，运行时以 sandbox iframe + 严格 CSP 隔离；manifest 可声明卡片尺寸、入口文件、图标与能力清单。
-- **统一的系统管理面板**：工作台右下角的入口打开同一个「系统管理」面板，左侧导航分为「个人与设置」「应用」「系统设置」「用户与角色」「数据导入」（后三项仅管理员可见）。个人设置里直接修改本机密码，应用分区统一管理内置应用与微应用（安装、启停、设置、预览、发布与可信来源）；分组与便签只在工作台首页管理。
+- **统一的系统管理面板**：工作台右下角的入口打开同一个「系统管理」面板，左侧导航分为「个人与设置」「应用」「系统设置」「用户与角色」「数据导入」（后三项仅管理员可见）。个人设置里直接修改本机密码，应用分区统一管理内置应用；分组与便签只在工作台首页管理。
 - **数据导入**：导入浏览器书签 HTML（Chrome/Edge/Firefox 导出）或 Sun-Panel V1 JSON，自动创建分组与卡片并跳过重复链接。
 - **Lucky 同步**：连接 Lucky 后台，把反向代理 Web 服务规则同步为导航卡片（外网域名/内网地址自动写入），支持手动/定时同步、失效卡片标记与已删除规则防复活。
 - **持久化**：SQLite 单文件或 MySQL 8.4，统一 GORM 模型与版本化 migration，首次启动自动建表。
@@ -109,62 +108,6 @@ docker compose up -d
 
 MySQL 段会等待数据库健康后再启动后端；`DB_MYSQL_PASSWORD` 与 `DB_MYSQL_ROOT_PASSWORD` 必填。SQLite 与 MySQL 使用同一套 GORM 模型和版本化 migration，首次部署自动建表。
 
-## 微应用包
-
-管理员可上传 ZIP 静态微应用包，必须包含 `manifest.json` 与入口文件（默认 `index.html`）。manifest 字段：
-
-| 字段 | 必填 | 说明 |
-| --- | --- | --- |
-| `key` | 是 | 小写字母/数字/短横线，≤80 字符，与版本共同唯一 |
-| `name` | 是 | 展示名称，≤120 字符 |
-| `version` | 是 | 版本号，如 `1.0.0` |
-| `description` | 否 | ≤500 字符 |
-| `entry` | 否 | 包内入口 HTML 相对路径，缺省 `index.html`；必须是包内真实存在的文件 |
-| `size` | 否 | 微应用卡片尺寸：`1x1`（默认）、`2x1`、`1x2`、`2x2`、`2x4`、`full`；当前用于「系统管理 → 应用」中的微应用卡片 |
-| `icon` | 否 | ≤64 字符，可用 emoji 或文本 |
-| `author` / `homepage` | 否 | 作者 ≤120 字符；主页需为 http/https URL |
-| `permissions` | 否 | 能力声明白名单：`dashboard.read`、`notes.read`、`notes.write`、`micro_app.storage`、`network`，最多 8 项。只有声明并通过宿主的微应用才能调用对应的平台 API（见下文「平台 API」） |
-| `network_domains` | `network` 必填 | 允许通过平台代理访问的主机列表，最多 20 项，每项如 `api.example.com`、`*.example.com`（子域通配）或 `example.com:8443`（锁定端口）；未声明 `network` 权限的清单不能携带该字段 |
-| `min_platform_version` | 否 | 例如 `1.2.0`，高于当前平台版本时拒绝上传 |
-| `manifest_version` | 否 | 清单版本，缺省为 1；只有 `2` 可以声明下面四个 v2 字段，v1 清单声明它们会被拒绝 |
-| `forms` | 否（v2） | 呈现形态，取值 `widget`（「系统管理 → 应用」中的微应用卡片，默认）/ `page`，最多 2 项且不可重复；当前宿主只渲染 `widget` 区域，未提供独立 `page` 页面 |
-| `sizes` | 否（v2） | 可选尺寸列表（同 `size` 取值集合），必须包含默认 `size`，默认 `[size]` |
-| `settings` | 否（v2） | 每用户设置 schema，最多 12 项：`{key,label,type,default,options}`；`key` 为 `^[a-z][a-z0-9-]{0,39}$`，`type` 为 `string`/`number`/`boolean`/`select`，默认值必须与类型匹配（`select` 的默认值必须在 `options` 内），`select` 选项 1–20 个，`label` ≤80 字符 |
-
-允许的文件类型：HTML/CSS/JS/JSON、PNG/JPEG/WebP、WOFF2、ICO、TXT。上传时会检查压缩包路径、符号链接、文件类型、文件数量与展开大小。包以随机目录存储，运行时通过 sandbox iframe 与严格 CSP 隔离，禁止任意 API 连接、表单提交和弹窗；需要联网的微应用必须声明 `network` 权限与 `network_domains` 白名单，由后端代理转发（目标主机校验 + 内网地址拦截 + 1 MB 响应上限）。仅上传可信代码包。
-
-### 平台 API（manifest v2）
-
-完整的开发、打包、上传、调试与排错流程见 [docs/micro-app-development.md](docs/micro-app-development.md)，仓库中附有可直接上传的最小示例 [examples/hello-counter](examples/hello-counter/)。微应用运行在 `sandbox="allow-scripts"` 的 iframe 中（无同源权限），不能直接调用后端接口；宿主页面通过 `postMessage` 桥接代为调用，并按「已安装 + 已启用 + manifest 声明的权限」逐次校验。在微应用页面引入 SDK：
-
-```html
-<script src="/api/v1/micro-apps/sdk.js"></script>
-<script>
-  sunPanel.onReady(async (app) => {
-    // app: {id, key, name, version, forms, settings}
-    await sunPanel.storage.set('theme', {mode: 'dark'})
-    console.log(await sunPanel.storage.list())
-    console.log(await sunPanel.settings.get())
-    // 需要声明对应权限：
-    // notes.read     -> sunPanel.notes.list()
-    // dashboard.read -> sunPanel.dashboard.get()
-    // network        -> sunPanel.network.fetch('/…')，目标主机必须在 manifest 的 network_domains 内
-  })
-</script>
-```
-
-| 平台方法 | 所需权限 | 后端接口 |
-| --- | --- | --- |
-| `settings.get` | 无需声明 | `GET /api/v1/micro-apps/:id/settings`（当前用户/当前微应用） |
-| `storage.list/get/set/remove` | `micro_app.storage` | `GET / PUT / DELETE /api/v1/micro-apps/:id/data[/:key]` |
-| `notes.list` | `notes.read` | `GET /api/v1/micro-apps/:id/platform/notes` |
-| `dashboard.get` | `dashboard.read` | `GET /api/v1/micro-apps/:id/platform/dashboard` |
-| `network.fetch` / `network.json` | `network` | `POST /api/v1/micro-apps/:id/network`（平台代理转发） |
-
-数据按（用户、微应用包、key）隔离，key 必须匹配 `^[a-z][a-z0-9-]{0,39}$`，单值 JSON 序列化后 ≤16 KB，每个用户每个微应用最多 100 个 key；设置值按 schema 校验并覆盖默认值。未安装或未启用时返回 403 `micro_app_not_installed`，权限未声明返回 403 `micro_app_permission_denied`。宿主页面同样为已安装微应用提供设置表单（`details` 折叠区），修改后会再次发送 `init` 消息，修改后即时刷新共享设置。
-
-管理员也可登记 HTTPS 可信发布页，来源目录只提供外部下载入口；平台不会自动抓取第三方 URL，以避免 SSRF。
-
 ## 数据导入
 
 管理员在「系统管理 → 数据导入」中：
@@ -189,7 +132,7 @@ MySQL 段会等待数据库健康后再启动后端；`DB_MYSQL_PASSWORD` 与 `D
 
 ## 备份与恢复
 
-SQLite 数据库与微应用文件都在 `./data`。容器以 UID/GID `10001` 运行，手动备份与恢复建议用 root 执行维护脚本：
+SQLite 数据库与上传的图标、壁纸等文件都在 `./data`。容器以 UID/GID `10001` 运行，手动备份与恢复建议用 root 执行维护脚本：
 
 ```bash
 sudo ./scripts/backup.sh                                              # 输出到 ./backups/sun-panel-backup-<UTC时间>.tar.gz
@@ -250,19 +193,14 @@ docker compose logs --tail=200 sun-panel
 
 **端口被占用。** 修改 `PUBLISH_PORT`（或 `HTTP_PORT`），默认 `3002`。
 
-**微应用上传被拒绝。** 检查是否包含 `manifest.json` 与 `index.html`、`permissions` 是否只包含白名单权限且不超过 8 项、是否混入不允许的文件类型或符号链接、是否超出大小与数量限制。
-
-**微应用能打开但白屏 / 资源被拦截。** `APP_BASE_URL` 与实际访问地址不一致。微应用的资源地址和严格 CSP 都锚定该来源，请把它设置成浏览器里实际使用的 `scheme://host[:port]`，修改后重建容器。
-
 **公开页 404。** `/public` 默认关闭，需管理员开启公开访问并勾选要公开的卡片。
 
 ## 已知限制
 
 - 不支持导入旧版 Sun-Panel 的数据库或配置，两者不能共用数据目录；V1 仅支持通过 JSON 导入导航数据。
-- 微应用仅支持静态包，没有后端运行时；平台能力通过宿主 `postMessage` 桥接按声明权限开放（存储、自身设置、便签与工作台只读数据）。`forms: ["page"]` 尚未提供独立页面宿主，`sizes` 仅保存元数据，当前没有用户切换卡片尺寸的界面。
 - 界面英文翻译覆盖工作台与「系统管理」面板外壳，管理员分区的具体内容仍为中文。
 - 系统状态小组件是容器视角（`/proc`、容器根文件系统、容器网络累计流量）加 Go 进程指标，不等同于宿主机完整监控。
-- 面向单实例部署，没有集群与高可用；MySQL 模式下微应用文件仍保存在本地卷，多实例共享存储未做验证。
+- 面向单实例部署，没有集群与高可用；多实例共享存储未做验证。
 - 没有组织/多租户模型：用户数据按所有者隔离，管理员统一管理用户与系统设置。
 - 登录限速是进程内计数：单实例有效，多副本时每个副本各自计数。
 - 数据库迁移在启动时执行，没有跨进程锁；MySQL 模式下请避免多个副本同时首次启动。
@@ -300,8 +238,6 @@ cd frontend && npm run build
 backend/                 Go 服务（cmd/server、internal/{config,database,httpapi,security}）
 frontend/                Vue 3 前端（src/{App.vue,AdminSections.vue,api.ts,i18n.ts}）
 scripts/                 backup.sh、restore.sh、smoke-test.sh
-docs/                    部署与微应用开发文档（micro-app-development.md）
-examples/hello-counter/  可上传的最小微应用示例
 DESIGN.md                界面设计规范（令牌 / 组件 / 动效）
 docker-compose.yml       单容器部署（默认 SQLite，取消末尾注释启用 MySQL）
 ```
@@ -312,7 +248,7 @@ docker-compose.yml       单容器部署（默认 SQLite，取消末尾注释启
 - Session 使用随机 opaque token，数据库只存 hash；密码使用安全哈希。
 - 登录限速、跨来源写请求拦截、HttpOnly/Secure/SameSite Cookie。
 - 后端强制 RBAC；用户、便签与导航数据按所有者隔离。
-- 公开访问默认关闭；微应用仅在 sandbox iframe 中运行。
+- 公开访问默认关闭。
 - 建议始终通过 HTTPS 反向代理访问，并限制管理端网络范围。
 
 ## 许可与致谢

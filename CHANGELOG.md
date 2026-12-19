@@ -2,6 +2,12 @@
 
 本项目遵循[语义化版本](https://semver.org/lang/zh-CN/)。版本号的唯一来源是仓库根目录的 [`VERSION`](VERSION)，发布标签为 `vX.Y.Z`。
 
+## [1.13.0] - 2026-12-19
+
+### 移除
+
+- **移除微应用功能**：删除微应用包管理、可信应用源、iframe 小组件卡片、平台 API（SDK / settings / storage / notes / dashboard / network 代理）与上传开关（`micro_app_upload_enabled`）。`dashboard_cards.micro_app_id`、`micro_app_packages`、`micro_app_installs`、`micro_app_settings`、`micro_app_storage`、`trusted_app_sources` 等表与列由新增的 schema 迁移 v22 一次性删除，引用微应用的首页卡片会被转换为链接卡片，存量库升级后即为干净的微应用自由 schema。`MICRO_APP_STORAGE_DIR` 环境变量、`examples/` 示例与 `docs/micro-app-development.md` 一并移除。
+
 ## [1.12.1] - 2026-12-19
 
 ### 修复

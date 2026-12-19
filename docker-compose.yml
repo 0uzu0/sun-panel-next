@@ -16,8 +16,6 @@ services:
       APP_ENV: production
       APP_PORT: 3002
       APP_NAME: ${APP_NAME:-Sun-Panel Next}
-      # 填浏览器实际访问的地址（协议 + 主机 + 端口）。微应用的严格 CSP 绑定该地址，
-      # 不一致会导致微应用白屏。
       APP_BASE_URL: ${APP_BASE_URL:-http://localhost:3002}
       BOOTSTRAP_TOKEN: ${BOOTSTRAP_TOKEN:?Set BOOTSTRAP_TOKEN, generate it with openssl rand -hex 32}
       # 可选：首次启动创建管理员（已有用户后忽略）。
@@ -31,7 +29,6 @@ services:
       DB_MYSQL_PASSWORD: ${DB_MYSQL_PASSWORD:-}
       DB_MYSQL_DATABASE: ${DB_MYSQL_DATABASE:-sun_panel_next}
       DB_MYSQL_PARAMS: charset=utf8mb4&parseTime=True&loc=UTC
-      MICRO_APP_STORAGE_DIR: /app/data/micro-apps
       SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
       COOKIE_SECURE: ${COOKIE_SECURE:-true}
       COOKIE_SAME_SITE: ${COOKIE_SAME_SITE:-strict}

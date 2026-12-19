@@ -1,8 +1,7 @@
 
 <script setup lang="ts">
 import {computed,onMounted,onUnmounted,reactive,ref} from 'vue'
-import type {ComponentPublicInstance} from 'vue'
-import {api,appearanceApi,notesApi,systemApi,microAppsApi,trustedSourcesApi,networkRulesApi,adminApi,describeError,isAuthError,ApiError,type TrustedSource,type Dashboard,type Group,type Card,type CardAddress,type CardInput,type CardSize,type MonitorWidget,type MonitorWidgetId,type AppEntry,type QuickNote,type MicroApp,type Appearance,type NetworkRule} from './api'
+import {api,appearanceApi,notesApi,systemApi,networkRulesApi,describeError,isAuthError,type Dashboard,type Group,type Card,type CardAddress,type CardInput,type CardSize,type MonitorWidget,type MonitorWidgetId,type AppEntry,type QuickNote,type Appearance,type NetworkRule} from './api'
 import AdminSections from './AdminSections.vue'
 import AppIcon from './components/AppIcon.vue'
 import IconPicker from './components/IconPicker.vue'
@@ -10,8 +9,7 @@ import { useI18n } from './i18n'
 const dashboard=ref<Dashboard|null>(null),user=ref<{email:string;display_name:string;roles:string[];permissions:string[]}|null>(null)
 const publicMode=ref(false),publicData=ref<Awaited<ReturnType<typeof api.publicDashboard>>|null>(null)
 const loading=ref(true),busy=ref(false),error=ref(''),systemBusy=ref(false)
-const showSystem=ref(false),showMicroLibrary=ref(false),showMicroSettings=ref(false),microSettingsApp=ref<MicroApp|null>(null),apps=ref<AppEntry[]>([]),microApps=ref<MicroApp[]>([]),trustedSources=ref<TrustedSource[]>([]),appsLoading=ref(false)
-const microSettings=ref<Record<number,Record<string,any>>>({}),microSettingBusy=ref<number|null>(null)
+const showSystem=ref(false),apps=ref<AppEntry[]>([]),appsLoading=ref(false)
 const now=ref(new Date()),notes=ref<QuickNote[]>([]),noteTitle=ref(''),noteContent=ref(''),notesBusy=ref(false),notesComposerOpen=ref(false),searchText=ref('')
 /** 与原版一致：搜索框默认使用 Google，可切换 Baidu/Bing，也可自定义引擎；偏好保存在本机。 */
 interface SearchEngineDef{id:string;name:string;short:string;url:string;icon?:string}
@@ -72,7 +70,7 @@ const systemStatus=ref<Awaited<ReturnType<typeof systemApi.status>>|null>(null),
 let clockTimer:number|undefined,loadSeq=0,appsSeq=0
 const email=ref(''),password=ref(''),bootstrapToken=ref(''),bootstrapName=ref(''),loginMode=ref(false),bootstrapMode=ref(false),showGroup=ref(false),showCard=ref(false),forgotMode=ref(false)
 const groupTitle=ref(''),cardTitle=ref(''),cardDescription=ref(''),cardNote=ref(''),cardIcon=ref('↗')
-const cardKind=ref<CardInput['kind']>('link'),cardMicroAppId=ref(0)
+const cardKind=ref<CardInput['kind']>('link')
 const cardAddresses=ref<CardAddress[]>([])
 const cardSize=ref<CardInput['size']>('1x1'),cardPublic=ref(false),target=ref<number|null>(null),editingCard=ref<number|null>(null)
 const draggedCard=ref<number|null>(null),draggedGroup=ref<number|null>(null)
@@ -196,22 +194,8 @@ const visibleGroups=computed(()=>{
 })
 const searchActive=computed(()=>Boolean(searchText.value.trim())&&(searchEnabled.value||publicMode.value))
 const notesAppEnabled=computed(()=>apps.value.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))
-/** 可添加为首页小部件的微应用：包已启用且当前用户已安装启用。 */
-const homeMicroApps=computed(()=>microApps.value.filter(x=>x.enabled&&x.installed&&x.installation_enabled))
 const endpointLabel=computed(()=>endpointMode.value==='auto'?t('endpoint.auto'):endpointMode.value==='lan'?t('endpoint.lan'):t('endpoint.wan'))
-function openSystem(section:'account'|'apps'|'settings'|'users'|'import'='account'){systemSection.value=section;showSystem.value=true;engineMenu.value=false;void loadApps();void loadAdminMicroApps()}
-function openMicroLibrary(){showMicroLibrary.value=true;void loadApps()}
-function openMicroSettings(item:MicroApp){microSettingsApp.value=item;showMicroSettings.value=true}
-function openMicroSettingsForCard(c:Card){const app=microCardApp(c);if(app)openMicroSettings(app)}
-/** 微应用卡片对应的应用条目；应用被卸载或下架后返回 undefined。 */
-function microCardApp(c:Card):MicroApp|undefined{return microApps.value.find(x=>x.id===c.micro_app_id)}
-function microCardAppById(id:number):string{return microApps.value.find(x=>x.id===id)?.name||t('micro.cardMissing')}
-function microCardReady(c:Card):boolean{const app=microCardApp(c);return !!app&&app.enabled&&app.installed&&app.installation_enabled}
-function microCardHint(c:Card):string{return microCardApp(c)?t('micro.cardDisabled'):t('micro.cardMissing')}
-function microCardGlyph(c:Card):string{const icon=(c.icon||'').trim();return icon&&icon!=='↗'&&icon.length<=4?icon:''}
-function microCardURL(c:Card):string{return '/api/v1/micro-apps/'+(c.micro_app_id||0)+'/content/'}
-function onMicroCardLoad(c:Card){const app=microCardApp(c);if(app)postMicroInit(app)}
-function microAppOnDashboard(item:MicroApp):boolean{return Boolean(dashboard.value?.groups?.some(g=>(g.cards||[]).some(c=>c.kind==='micro_app'&&c.micro_app_id===item.id)))}
+function openSystem(section:'account'|'apps'|'settings'|'users'|'import'='account'){systemSection.value=section;showSystem.value=true;engineMenu.value=false;void loadApps()}
 function selectEngine(engine:SearchEngineDef){searchEngine.value=engine;localStorage.setItem('sunpanel.searchEngine',engine.id);engineMenu.value=false}
 function saveSearchNewWindow(){localStorage.setItem('sunpanel.searchNewWindow',searchNewWindow.value?'1':'0')}
 function cycleEndpoint(){setEndpointMode(endpointMode.value==='auto'?'lan':endpointMode.value==='lan'?'wan':'auto')}
@@ -313,45 +297,6 @@ async function changeOwnPassword(){
   }catch(e){passwordError.value=describeError(e)}
   finally{passwordBusy.value=false}
 }
-/** 管理员：微应用包发布与可信应用源维护。 */
-const adminPackages=ref<MicroApp[]>([]),adminSources=ref<TrustedSource[]>([]),packageFile=ref<File|null>(null),packageBusy=ref(false),sourceDraft=ref({name:'',url:''}),sourceBusy=ref(false)
-function onPackageSelected(event:Event){const input=event.target as HTMLInputElement;packageFile.value=input.files&&input.files[0]?input.files[0]:null}
-async function loadAdminMicroApps(){if(!isAdmin.value)return;try{const [packages,sources]=await Promise.all([adminApi.microApps(),adminApi.sources()]);adminPackages.value=packages;adminSources.value=sources}catch(e){fail(e)}}
-async function uploadMicroPackage(){
-  if(packageBusy.value||!packageFile.value)return
-  packageBusy.value=true
-  try{await adminApi.uploadMicroApp(packageFile.value);packageFile.value=null;await loadAdminMicroApps();await loadApps();showToast(t('apps.uploadDone'))}
-  catch(e){fail(e)}
-  finally{packageBusy.value=false}
-}
-async function togglePackage(item:MicroApp){
-  if(packageBusy.value)return
-  packageBusy.value=true
-  try{await adminApi.updateMicroApp(item.id,!item.enabled);await loadAdminMicroApps();await loadApps();dashboard.value=await api.dashboard()}
-  catch(e){fail(e)}
-  finally{packageBusy.value=false}
-}
-async function deletePackage(item:MicroApp){
-  if(packageBusy.value||!confirm(t('confirm.deleteMicroApp',{name:item.name})))return
-  packageBusy.value=true
-  try{await adminApi.deleteMicroApp(item.id);await loadAdminMicroApps();await loadApps();dashboard.value=await api.dashboard()}
-  catch(e){fail(e)}
-  finally{packageBusy.value=false}
-}
-async function addTrustedSource(){
-  if(sourceBusy.value||!sourceDraft.value.name.trim()||!sourceDraft.value.url.trim())return
-  sourceBusy.value=true
-  try{await adminApi.createSource(sourceDraft.value.name.trim(),sourceDraft.value.url.trim());sourceDraft.value={name:'',url:''};await loadAdminMicroApps();await loadApps()}
-  catch(e){fail(e)}
-  finally{sourceBusy.value=false}
-}
-async function removeTrustedSource(source:TrustedSource){
-  if(sourceBusy.value||!confirm(t('confirm.deleteSource',{name:source.name})))return
-  sourceBusy.value=true
-  try{await adminApi.deleteSource(source.id);await loadAdminMicroApps();await loadApps()}
-  catch(e){fail(e)}
-  finally{sourceBusy.value=false}
-}
 /** 文本卡片：点击打开详情弹窗，说明与备注在弹窗里完整展示。 */
 const noteDetail=ref<Card|null>(null)
 function openNoteCard(c:Card){noteDetail.value=c}
@@ -379,7 +324,7 @@ function iconFallback(icon:string):string{
 }
 function closeDialogs(){showGroup.value=false;showCard.value=false;loginMode.value=false;forgotMode.value=false}
 async function load(){const seq=++loadSeq;loading.value=true;error.value='';try{if(window.location.pathname.replace(/\/$/,'')==='/public'){const data=await api.publicDashboard();if(seq!==loadSeq)return;publicMode.value=true;publicData.value=data;return}const [me,board,rules]=await Promise.all([api.me(),api.dashboard(),networkRulesApi.list().catch(()=>[] as NetworkRule[])]);if(seq!==loadSeq)return;publicMode.value=false;user.value=me;dashboard.value=board;applyMonitorLayout(board);networkRules.value=rules;loadApps()}catch(e){if(seq===loadSeq)fail(e)}finally{if(seq===loadSeq)loading.value=false}}
-async function loadApps(){const seq=++appsSeq;appsLoading.value=true;try{const [appList,microList,sourceList]=await Promise.all([api.apps(),microAppsApi.list(),trustedSourcesApi.list()]);if(seq!==appsSeq)return;apps.value=appList;microApps.value=microList;trustedSources.value=sourceList;const seeded:Record<number,Record<string,any>>={};for(const item of microList){if(item.installed)seeded[item.id]={...(item.settings_values||{})}}microSettings.value=seeded;if(appList.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(appList.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){if(seq===appsSeq)fail(e)}finally{if(seq===appsSeq)appsLoading.value=false}}
+async function loadApps(){const seq=++appsSeq;appsLoading.value=true;try{const appList=await api.apps();if(seq!==appsSeq)return;apps.value=appList;if(appList.some(x=>x.app.key==='quick-notes'&&x.installed&&x.enabled))await loadNotes();if(appList.some(x=>x.app.key==='system-status'&&x.installed&&x.enabled))await loadSystemStatus()}catch(e){if(seq===appsSeq)fail(e)}finally{if(seq===appsSeq)appsLoading.value=false}}
 async function loadNotes(){try{notes.value=await notesApi.list()}catch(e){fail(e)}}
 async function addNote(){const title=noteTitle.value.trim(),content=noteContent.value.trim();if(!title||!content||notesBusy.value)return;notesBusy.value=true;try{await notesApi.create(title,content);noteTitle.value='';noteContent.value='';notesComposerOpen.value=false;await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
 async function deleteNote(id:number){if(notesBusy.value)return;notesBusy.value=true;try{await notesApi.remove(id);await loadNotes()}catch(e){fail(e)}finally{notesBusy.value=false}}
@@ -392,85 +337,10 @@ function runSearch(){
   window.open(url,'_blank','noopener,noreferrer')
 }
 function clearSearch(){searchText.value='';engineMenu.value=false}
-async function toggleSystem(){showSystem.value=!showSystem.value;engineMenu.value=false;if(showSystem.value){systemSection.value='account';await loadApps();void loadAdminMicroApps()}}
+async function toggleSystem(){showSystem.value=!showSystem.value;engineMenu.value=false;if(showSystem.value){systemSection.value='account';await loadApps()}}
 async function installApp(key:string){if(busy.value)return;busy.value=true;try{await api.installApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function uninstallApp(key:string){if(busy.value||!confirm(t('confirm.uninstallApp')))return;busy.value=true;try{await api.uninstallApp(key);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
 async function toggleApp(item:AppEntry){if(busy.value)return;busy.value=true;try{await api.updateApp(item.app.key,!item.enabled);await loadApps()}catch(e){fail(e)}finally{busy.value=false}}
-/** 把微应用放到首页第一个分组；已有卡片时返回 false。分组为空时新建一个。 */
-async function placeMicroAppCard(item:MicroApp):Promise<boolean>{
-  if(microAppOnDashboard(item))return false
-  let groupId=dashboard.value?.groups?.[0]?.id
-  if(!groupId){
-    await api.createGroup(t('micro.defaultGroup'))
-    dashboard.value=await api.dashboard()
-    groupId=dashboard.value.groups?.[0]?.id
-    if(!groupId)return false
-  }
-  const size=CARD_SIZES.includes(item.size as CardSize)?item.size as CardSize:'1x1'
-  await api.saveCard(groupId,{title:item.name,url:'',description:item.description||'',note:'',icon:item.icon||'↗',kind:'micro_app',size,micro_app_id:item.id,is_public:false,addresses:[]})
-  dashboard.value=await api.dashboard()
-  return true
-}
-async function installMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.install(item.id);await loadApps();if(await placeMicroAppCard(item))showToast(t('micro.addedToHome'))}catch(e){fail(e)}finally{busy.value=false}}
-async function addMicroAppToHome(item:MicroApp){if(busy.value)return;busy.value=true;try{if(await placeMicroAppCard(item)){showMicroLibrary.value=false;showToast(t('micro.addedToHome'))}else showToast(t('micro.alreadyOnHome'))}catch(e){fail(e)}finally{busy.value=false}}
-async function uninstallMicroApp(item:MicroApp){if(busy.value||!confirm(t('confirm.uninstallMicroApp',{name:item.name})))return;busy.value=true;try{await microAppsApi.uninstall(item.id);await loadApps();dashboard.value=await api.dashboard()}catch(e){fail(e)}finally{busy.value=false}}
-async function toggleMicroApp(item:MicroApp){if(busy.value)return;busy.value=true;try{await microAppsApi.toggle(item.id,!item.installation_enabled);await loadApps()}catch(e){fail(e);void loadApps()}finally{busy.value=false}}
-/** 同一个微应用可以同时出现在多张卡片里，所以按 iframe 记录所属应用。 */
-const microFrames=new Map<HTMLIFrameElement,number>()
-function registerMicroFrame(appId:number,el:Element|ComponentPublicInstance|null){if(el instanceof HTMLIFrameElement)microFrames.set(el,appId)}
-function liveMicroFrames(appId:number):HTMLIFrameElement[]{
-  const out:HTMLIFrameElement[]=[]
-  for(const [frame,id] of microFrames){if(!frame.isConnected){microFrames.delete(frame);continue}if(id===appId)out.push(frame)}
-  return out
-}
-function microSettingValues(item:MicroApp):Record<string,any>{const existing=microSettings.value[item.id];if(existing)return existing;const seeded:Record<string,any>={...(item.settings_values||{})};for(const spec of item.settings||[]){if(!(spec.key in seeded))seeded[spec.key]=spec.default}microSettings.value[item.id]=seeded;return seeded}
-/** postMessage 只能传纯数据，item 是 Vue 响应式代理，需先转成普通对象。 */
-function postMicroInit(item:MicroApp){
-  const payload=JSON.parse(JSON.stringify({source:'sun-panel-host',type:'init',app:{id:item.id,key:item.key,name:item.name,version:item.version,forms:item.forms||['widget'],settings:item.settings_values||{}}}))
-  for(const frame of liveMicroFrames(item.id))frame.contentWindow?.postMessage(payload,'*')
-}
-/** 宿主页只响应自己渲染的 iframe；真正的权限检查在后端按清单权限执行。 */
-async function onMicroMessage(event:MessageEvent){
-  const data=event.data as {source?:string;type?:string;id?:unknown;method?:string;params?:Record<string,unknown>}|null
-  if(!data||data.source!=='sun-panel-app'||data.type!=='call'||!event.source)return
-  let appId:number|null=null
-  for(const [frame,id] of microFrames){
-    if(!frame.isConnected){microFrames.delete(frame);continue}
-    if(frame.contentWindow===event.source){appId=id;break}
-  }
-  if(appId===null)return
-  const target=event.source as Window,item=microApps.value.find(x=>x.id===appId)
-  const reply=(ok:boolean,result?:unknown,error?:string)=>{(target as Window).postMessage({source:'sun-panel-host',type:'result',id:data.id,ok,result,error},'*')}
-  if(!item||!item.installed||!item.installation_enabled){reply(false,undefined,'micro_app_not_available');return}
-  const params=data.params||{},method=String(data.method||'')
-  try{
-    if(method==='storage.list'){reply(true,await microAppsApi.data(appId));return}
-    if(method==='storage.get'){const rows=await microAppsApi.data(appId),key=String(params.key||'');reply(true,key in rows?rows[key]:null);return}
-    if(method==='storage.set'){await microAppsApi.setData(appId,String(params.key||''),params.value);reply(true,true);return}
-    if(method==='storage.remove'){try{await microAppsApi.removeData(appId,String(params.key||''))}catch(e){if(!(e instanceof ApiError&&e.code==='micro_app_data_not_found'))throw e}reply(true,true);return}
-    if(method==='settings.get'){const result=await microAppsApi.settings(appId);item.settings_values=result.values;microSettings.value[appId]={...result.values};reply(true,result.values);return}
-    if(method==='notes.list'){reply(true,await microAppsApi.platformNotes(appId));return}
-    if(method==='dashboard.get'){reply(true,await microAppsApi.platformDashboard(appId));return}
-    if(method==='network.fetch'){
-      const result=await microAppsApi.networkFetch(appId,String(params.url||''),String(params.method||'GET'),(params.headers||{}) as Record<string,string>,typeof params.body==='string'?params.body:'')
-      reply(true,result);return
-    }
-    reply(false,undefined,'micro_app_unknown_method')
-  }catch(e){const code=e instanceof ApiError&&e.code?e.code:'micro_app_api_failed';reply(false,undefined,code);if(code==='micro_app_not_installed'||code==='micro_app_not_found')void loadApps()}
-}
-async function saveMicroSettings(item:MicroApp){
-  if(microSettingBusy.value!==null)return
-  if(!item.installed||!item.installation_enabled){void loadApps();return}
-  microSettingBusy.value=item.id
-  try{
-    const result=await microAppsApi.updateSettings(item.id,microSettingValues(item))
-    item.settings_values=result.values
-    microSettings.value[item.id]={...result.values}
-    postMicroInit(item)
-    showToast(t('micro.settingsSaved'))
-  }catch(e){fail(e)}finally{microSettingBusy.value=null}
-}
-
 async function login(){if(busy.value)return;busy.value=true;error.value='';try{await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
 async function bootstrap(){if(busy.value)return;busy.value=true;error.value='';try{await api.bootstrap(bootstrapToken.value,email.value,bootstrapName.value,password.value);await api.login(email.value,password.value);loginMode.value=false;bootstrapMode.value=false;bootstrapToken.value='';password.value='';await load()}catch(e){fail(e)}finally{busy.value=false}}
 async function logout(){try{await api.logout()}catch{/* 本地状态必须清除，否则会停留在已失效的会话界面上 */}user.value=null;dashboard.value=null;networkRules.value=[];noteDetail.value=null;showSystem.value=false;searchText.value='';error.value=''}
@@ -478,7 +348,7 @@ async function addGroup(){const title=groupTitle.value.trim();if(!title||busy.va
 function emptyAddress():CardAddress{return {label:'',scope:'default',url:''}}
 /** 作用域下拉固定为 default/lan/wan；存量自定义范围仍原样保留显示。 */
 const SCOPE_PRESETS=['default','lan','wan']
-function resetCard(){editingCard.value=null;cardTitle.value='';cardKind.value='link';cardMicroAppId.value=0;cardAddresses.value=[emptyAddress()];cardDescription.value='';cardNote.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
+function resetCard(){editingCard.value=null;cardTitle.value='';cardKind.value='link';cardAddresses.value=[emptyAddress()];cardDescription.value='';cardNote.value='';cardIcon.value='↗';cardSize.value='1x1';cardPublic.value=false}
 function openAddCard(groupId:number){target.value=groupId;resetCard();showCard.value=true}
 function loadCardAddresses(card:Card){
   const list=effectiveAddresses(card)
@@ -486,14 +356,7 @@ function loadCardAddresses(card:Card){
 }
 function addCardAddress(){if(cardAddresses.value.length>=20)return;cardAddresses.value.push(emptyAddress())}
 function removeCardAddress(index:number){cardAddresses.value.splice(index,1)}
-function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardKind.value=c.kind==='micro_app'?'micro_app':c.kind==='note'?'note':'link';cardMicroAppId.value=c.micro_app_id||0;loadCardAddresses(c);cardDescription.value=c.description;cardNote.value=c.note||'';cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];cardPublic.value=c.is_public;showCard.value=true}
-function onCardMicroAppChange(){
-  const item=microApps.value.find(x=>x.id===cardMicroAppId.value)
-  if(!item)return
-  if(!cardTitle.value.trim())cardTitle.value=item.name
-  cardSize.value=CARD_SIZES.includes(item.size as CardSize)?item.size as CardSize:'1x1'
-  if(!cardIcon.value.trim()||cardIcon.value==='↗')cardIcon.value=item.icon||'↗'
-}
+function openEditCard(groupId:number,c:Card){target.value=groupId;editingCard.value=c.id;cardTitle.value=c.title;cardKind.value=c.kind==='note'?'note':'link';loadCardAddresses(c);cardDescription.value=c.description;cardNote.value=c.note||'';cardIcon.value=c.icon||'↗';cardSize.value=c.size as CardInput['size'];cardPublic.value=c.is_public;showCard.value=true}
 const SCOPE_RE=/^[a-z0-9][a-z0-9_-]{0,31}$/
 async function saveCard(){
   if(!target.value||!cardTitle.value.trim()||busy.value)return
@@ -513,18 +376,17 @@ async function saveCard(){
     if(!addresses.length){error.value=t('error.needAddress');return}
     if(addresses.length>20){error.value=t('error.tooManyAddresses');return}
   }
-  if(kind==='micro_app'&&!cardMicroAppId.value){error.value=t('error.pickMicroApp');return}
   busy.value=true;error.value=''
   try{
     const primary=addresses[0]?.url||'',lan=addresses.find(a=>a.scope==='lan')?.url||'',wan=addresses.find(a=>a.scope==='wan')?.url||''
-    const input:CardInput={title:cardTitle.value.trim(),url:primary,url_lan:lan,url_wan:wan,description:cardDescription.value.trim(),note:cardNote.value.trim(),icon:cardIcon.value.trim(),kind,size:cardSize.value,micro_app_id:kind==='micro_app'?cardMicroAppId.value:0,is_public:cardPublic.value,addresses}
+    const input:CardInput={title:cardTitle.value.trim(),url:primary,url_lan:lan,url_wan:wan,description:cardDescription.value.trim(),note:cardNote.value.trim(),icon:cardIcon.value.trim(),kind,size:cardSize.value,is_public:cardPublic.value,addresses}
     await api.saveCard(target.value,input,editingCard.value||undefined)
     showCard.value=false;resetCard();dashboard.value=await api.dashboard()
   }catch(e){fail(e)}finally{busy.value=false}
 }
 function openCard(c:Card,newTab=true){
   if(c.kind==='note'){openNoteCard(c);return}
-  const url=c.kind==='micro_app'?microCardURL(c):resolveCardURL(c)
+  const url=resolveCardURL(c)
   if(!url)return
   if(newTab)window.open(url,'_blank','noopener,noreferrer');else window.location.href=url
 }
@@ -671,7 +533,7 @@ async function saveCardSize(card:Card,group:Group,size:CardSize,previous:CardSiz
     const input:CardInput={
       title:card.title,url:card.url,url_lan:card.url_lan||'',url_wan:card.url_wan||'',
       description:card.description||'',note:card.note||'',icon:card.icon||'↗',
-      kind:card.kind as CardInput['kind'],size,micro_app_id:card.micro_app_id||0,is_public:!!card.is_public,
+      kind:card.kind as CardInput['kind'],size,is_public:!!card.is_public,
       addresses:card.kind==='link'?effectiveAddresses(card).map(address=>({label:address.label||'',scope:address.scope||'default',url:address.url||''})):[]
     }
     await api.saveCard(group.id,input,card.id)
@@ -723,8 +585,8 @@ function beginSizePointerDrag(event:PointerEvent,grid:HTMLElement,origin:CardSiz
   window.addEventListener('pointerup',up,{once:true})
   window.addEventListener('pointercancel',cancel,{once:true})
 }
-onMounted(()=>{applyTheme();themeMedia.addEventListener('change',onThemeMediaChange);loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true);window.addEventListener('message',onMicroMessage)})
-onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);themeMedia.removeEventListener('change',onThemeMediaChange);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true);window.removeEventListener('message',onMicroMessage);microFrames.clear()})
+onMounted(()=>{applyTheme();themeMedia.addEventListener('change',onThemeMediaChange);loadAppearance();detectNetwork();load();clockTimer=window.setInterval(()=>{now.value=new Date()},1000);document.addEventListener('click',closeContextMenu);document.addEventListener('scroll',closeContextMenu,true)})
+onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(toastTimer!==undefined)window.clearTimeout(toastTimer);themeMedia.removeEventListener('change',onThemeMediaChange);document.removeEventListener('click',closeContextMenu);document.removeEventListener('scroll',closeContextMenu,true)})
 </script>
 <template>
 <div class="app-shell" :class="{'simple-cards':cardSimpleMode}">
@@ -822,21 +684,14 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
             </div>
           </div>
           <div class="sun-grid" @dragover.prevent @drop.stop="onCardDropIntoGroup(g)">
-          <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','micro-card':c.kind==='micro_app','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
-            <template v-if="c.kind==='micro_app'">
-              <span class="micro-card-head"><span v-if="microCardGlyph(c)" class="micro-card-glyph">{{microCardGlyph(c)}}</span><AppIcon v-else name="layers" :size="14"/><span class="micro-card-title">{{c.title}}</span></span>
-              <iframe v-if="microCardReady(c)" :ref="el=>registerMicroFrame(c.micro_app_id||0,el)" class="micro-card-frame" :src="microCardURL(c)" sandbox="allow-scripts" loading="lazy" referrerpolicy="no-referrer" :title="c.title" @load="onMicroCardLoad(c)"></iframe>
-              <span v-else class="micro-card-empty">{{microCardHint(c)}}</span>
-            </template>
-            <template v-else>
-              <span class="sun-card-shell" :class="{ 'upload-tile': isUploadIcon(c.icon) }">
-                <span class="sun-card-icon"><img v-if="iconSrc(c.icon)&&!failedIcons.has(iconSrc(c.icon))" :src="iconSrc(c.icon)" alt="" @error="markIconFailed(iconSrc(c.icon))"><template v-else>{{iconFallback(c.icon)}}</template></span>
-              </span>
-              <span class="sun-card-body">
-                <span class="sun-card-label">{{c.title}}</span>
-                <span v-if="cardFaceText(c)" class="sun-card-desc">{{cardFaceText(c)}}</span>
-              </span>
-            </template>
+          <article v-for="c in g.cards" :key="c.id" class="sun-card-item" :class="['size-'+(c.size||'1x1'),{'note-card':c.kind==='note','missing-card':c.lucky_missing}]" tabindex="0" role="link" draggable="true" :title="cardHint(c)" @dragstart.stop="draggedCard=c.id" @dragover.prevent @drop.stop="onCardDrop(g,c)" @dragend="draggedCard=null" @click="openCard(c)" @keydown.enter.prevent="openCard(c)" @contextmenu.prevent.stop="openContextMenu($event,c,g)">
+            <span class="sun-card-shell" :class="{ 'upload-tile': isUploadIcon(c.icon) }">
+              <span class="sun-card-icon"><img v-if="iconSrc(c.icon)&&!failedIcons.has(iconSrc(c.icon))" :src="iconSrc(c.icon)" alt="" @error="markIconFailed(iconSrc(c.icon))"><template v-else>{{iconFallback(c.icon)}}</template></span>
+            </span>
+            <span class="sun-card-body">
+              <span class="sun-card-label">{{c.title}}</span>
+              <span v-if="cardFaceText(c)" class="sun-card-desc">{{cardFaceText(c)}}</span>
+            </span>
               <span class="sun-card-actions">
                 <button type="button" class="icon-btn" :title="t('card.edit')" :aria-label="t('card.edit')" @click.stop="openEditCard(g.id,c)"><AppIcon name="edit" :size="13"/></button>
                 <button type="button" class="icon-btn" :title="t('card.delete')" :aria-label="t('card.delete')" @click.stop="delCard(c)"><AppIcon name="close" :size="13"/></button>
@@ -850,7 +705,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
         <p v-if="searchActive && !visibleGroups.length" class="sun-empty">{{t('apps.noResults')}}</p>
         <div v-if="!searchActive" class="sun-add-row">
           <button type="button" class="sun-add-group" @click="showGroup=true"><span class="add-chip"><AppIcon name="plus" :size="14"/></span>{{t('group.addGroup')}}</button>
-          <button type="button" class="sun-add-micro" @click="openMicroLibrary"><span class="add-chip"><AppIcon name="plus" :size="14"/></span>{{t('apps.microAdd')}}</button>
         </div>
       </template>
       <div v-else class="sun-empty">
@@ -981,38 +835,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
               <div class="app-tile-actions"><button v-if="!item.installed" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="installApp(item.app.key)">{{t('apps.install')}}</button><template v-else><button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="toggleApp(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="uninstallApp(item.app.key)">{{t('apps.uninstall')}}</button></template></div>
             </article>
           </div>
-          <div v-if="trustedSources.length" class="trusted-sources">
-            <p class="overline">{{t('apps.trustedOverline')}}</p>
-            <a v-for="source in trustedSources" :key="source.id" class="trusted-link" :href="safeUrl(source.url)||undefined" target="_blank" rel="noopener noreferrer">{{source.name}}<AppIcon name="external" :size="12"/></a>
-            <p class="hint">{{t('apps.trustedHint')}}</p>
-          </div>
-          <template v-if="isAdmin">
-            <h3 class="section-title">{{t('apps.adminApps')}}</h3>
-            <form class="form-row" @submit.prevent="uploadMicroPackage">
-              <input type="file" accept=".zip,application/zip" required :aria-label="t('apps.uploadMicro')" @change="onPackageSelected">
-              <button type="submit" class="btn btn-primary" :disabled="packageBusy||!packageFile">{{packageBusy?t('apps.uploading'):t('apps.uploadMicro')}}</button>
-            </form>
-            <p class="hint">{{t('apps.uploadHint')}}</p>
-            <h4 class="section-subtitle">{{t('apps.packagesTitle')}}</h4>
-            <ul class="list">
-              <li v-for="item in adminPackages" :key="item.id" class="list-row">
-                <span class="meta"><strong>{{item.name}}</strong><small>{{item.key}} · {{item.version}}</small></span>
-                <span class="list-actions"><button type="button" class="btn btn-secondary btn-sm" :disabled="packageBusy" @click="togglePackage(item)">{{item.enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-danger btn-sm" :disabled="packageBusy" @click="deletePackage(item)">{{t('apps.delete')}}</button></span>
-              </li>
-            </ul>
-            <h4 class="section-subtitle">{{t('apps.sourcesTitle')}}</h4>
-            <form class="form-row" @submit.prevent="addTrustedSource">
-              <input v-model="sourceDraft.name" required maxlength="80" :placeholder="t('apps.sourceName')" :aria-label="t('apps.sourceName')">
-              <input v-model="sourceDraft.url" type="url" required :placeholder="t('apps.sourceUrl')" :aria-label="t('apps.sourceUrl')">
-              <button type="submit" class="btn btn-primary" :disabled="sourceBusy">{{t('apps.sourceAdd')}}</button>
-            </form>
-            <ul class="list">
-              <li v-for="source in adminSources" :key="source.id" class="list-row">
-                <span class="meta"><strong>{{source.name}}</strong><small>{{source.url}}</small></span>
-                <span class="list-actions"><button type="button" class="btn btn-danger btn-sm" :disabled="sourceBusy" @click="removeTrustedSource(source)">{{t('apps.delete')}}</button></span>
-              </li>
-            </ul>
-          </template>
           <p class="hint">{{t('apps.footnote')}}</p>
         </template>
         <AdminSections v-else :section="adminSection" @appearance-changed="loadAppearance" />
@@ -1020,71 +842,9 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
     </div>
   </section>
 </div>
-<div v-if="showMicroLibrary && user" class="sun-apps-layer" @click.self="showMicroLibrary=false" @keydown.esc.stop="showMicroLibrary=false">
-  <section class="sun-apps-dialog" role="dialog" aria-modal="true" :aria-label="t('apps.microTitle')">
-    <header class="sun-apps-top">
-      <div><p class="overline">{{t('apps.microOverline')}}</p><h2>{{t('apps.microTitle')}}</h2><p class="subheading">{{t('apps.microLibraryHint')}}</p></div>
-      <button type="button" class="icon-btn sun-apps-close" :aria-label="t('apps.collapse')" @click="showMicroLibrary=false"><AppIcon name="close" :size="16"/></button>
-    </header>
-    <div class="sun-apps-body sun-micro-library-body">
-      <div class="sun-apps-content">
-        <div v-if="appsLoading" class="sun-empty">{{t('apps.loading')}}</div>
-        <div v-else-if="microApps.length" class="micro-app-grid">
-          <article v-for="item in microApps" :key="item.id" class="app-tile">
-            <div class="app-tile-top"><span class="app-icon"><AppIcon name="layers" :size="18"/></span><span class="app-category">{{t('apps.microVersion',{version:item.version})}}</span></div>
-            <h3>{{item.name}}</h3><p>{{item.description}}</p>
-            <div class="app-tile-actions"><button v-if="!item.installed" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="installMicroApp(item)">{{t('apps.install')}}</button><template v-else><button type="button" class="btn btn-secondary btn-sm" :disabled="busy" @click="toggleMicroApp(item)">{{item.installation_enabled?t('apps.disable'):t('apps.enable')}}</button><button type="button" class="btn btn-ghost btn-sm" :disabled="busy" @click="uninstallMicroApp(item)">{{t('apps.uninstall')}}</button><button v-if="item.installation_enabled&&!microAppOnDashboard(item)" type="button" class="btn btn-primary btn-sm" :disabled="busy" @click="addMicroAppToHome(item)">{{t('micro.addToHome')}}</button></template></div>
-            <details v-if="item.installed&&item.installation_enabled&&item.settings?.length" class="micro-app-settings">
-              <summary>{{t('micro.settings')}}</summary>
-              <template v-for="spec in item.settings" :key="spec.key">
-                <label v-if="spec.type==='boolean'" class="check-field"><input type="checkbox" v-model="microSettingValues(item)[spec.key]"><span>{{spec.label}}</span></label>
-                <label v-else class="field"><span>{{spec.label}}</span>
-                  <select v-if="spec.type==='select'" v-model="microSettingValues(item)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select>
-                  <input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(item)[spec.key]">
-                  <input v-else type="text" v-model="microSettingValues(item)[spec.key]">
-                </label>
-              </template>
-              <button type="button" class="btn btn-primary btn-sm" :disabled="microSettingBusy!==null" @click="saveMicroSettings(item)">{{microSettingBusy===item.id?t('micro.saving'):t('micro.saveSettings')}}</button>
-            </details>
-          </article>
-        </div>
-        <p v-else class="sun-empty">{{t('apps.microEmpty')}}</p>
-      </div>
-    </div>
-  </section>
-</div>
-<div v-if="showMicroSettings && microSettingsApp" class="sun-apps-layer" @click.self="showMicroSettings=false" @keydown.esc.stop="showMicroSettings=false">
-  <section class="sun-apps-dialog" role="dialog" aria-modal="true" :aria-label="t('micro.settings')">
-    <header class="sun-apps-top">
-      <div><p class="overline">{{t('apps.microTitle')}}</p><h2>{{microSettingsApp.name}}</h2><p class="subheading">{{microSettingsApp.description}}</p></div>
-      <button type="button" class="icon-btn sun-apps-close" :aria-label="t('apps.collapse')" @click="showMicroSettings=false"><AppIcon name="close" :size="16"/></button>
-    </header>
-    <div class="sun-apps-body sun-micro-library-body">
-      <div class="sun-apps-content">
-        <form v-if="microSettingsApp.settings?.length" class="micro-settings-form" @submit.prevent="saveMicroSettings(microSettingsApp)">
-          <template v-for="spec in microSettingsApp.settings" :key="spec.key">
-            <label v-if="spec.type==='boolean'" class="check-field"><input type="checkbox" v-model="microSettingValues(microSettingsApp)[spec.key]"><span>{{spec.label}}</span></label>
-            <label v-else class="field"><span>{{spec.label}}</span>
-              <select v-if="spec.type==='select'" v-model="microSettingValues(microSettingsApp)[spec.key]"><option v-for="opt in spec.options||[]" :key="opt" :value="opt">{{opt}}</option></select>
-              <input v-else-if="spec.type==='number'" type="number" v-model.number="microSettingValues(microSettingsApp)[spec.key]">
-              <input v-else type="text" v-model="microSettingValues(microSettingsApp)[spec.key]">
-            </label>
-          </template>
-          <div class="dialog-actions"><button type="submit" class="btn btn-primary" :disabled="microSettingBusy!==null">{{microSettingBusy===microSettingsApp.id?t('micro.saving'):t('micro.saveSettings')}}</button></div>
-        </form>
-        <p v-else class="sun-empty">{{t('micro.noSettings')}}</p>
-      </div>
-    </div>
-  </section>
-</div>
 <div v-if="contextMenu" class="context-menu" role="menu" :style="{left:contextMenu.x+'px',top:contextMenu.y+'px'}" @click.stop>
 <p class="context-title">{{contextMenu.card.title}}</p>
 <template v-if="contextMenu.card.kind==='note'"><button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()"><AppIcon name="note" :size="14"/>{{t('menu.viewDetail')}}</button></template>
-<template v-else-if="contextMenu.card.kind==='micro_app'">
-<button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()"><AppIcon name="external" :size="14"/>{{t('menu.openNewTab')}}</button>
-<button v-if="microCardReady(contextMenu.card)" role="menuitem" @click="openMicroSettingsForCard(contextMenu.card);closeContextMenu()"><AppIcon name="settings" :size="14"/>{{t('micro.settings')}}</button>
-<button role="menuitem" @click="openMicroLibrary();closeContextMenu()"><AppIcon name="layers" :size="14"/>{{t('apps.microAdd')}}</button>
-</template>
 <template v-else>
 <button role="menuitem" @click="openCard(contextMenu.card);closeContextMenu()"><AppIcon name="external" :size="14"/>{{t('menu.openNewTab')}}</button>
 <button role="menuitem" @click="openCard(contextMenu.card,false);closeContextMenu()"><AppIcon name="arrow-right" :size="14"/>{{t('menu.openHere')}}</button>
@@ -1158,12 +918,8 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 </template>
 <template v-else>
 <label class="field"><span>{{t('field.cardName')}}</span><input v-model="cardTitle" required maxlength="120" :placeholder="t('placeholder.cardName')"></label>
-<label class="field"><span>{{t('field.kind')}}</span><select v-model="cardKind"><option value="link">{{t('kind.link')}}</option><option value="note">{{t('kind.note')}}</option><option value="micro_app">{{t('kind.microApp')}}</option></select></label>
+<label class="field"><span>{{t('field.kind')}}</span><select v-model="cardKind"><option value="link">{{t('kind.link')}}</option><option value="note">{{t('kind.note')}}</option></select></label>
 <p v-if="cardKind==='note'" class="hint">{{t('field.noteKindHint')}}</p>
-<template v-if="cardKind==='micro_app'">
-<label class="field"><span>{{t('field.microApp')}}</span><select v-model.number="cardMicroAppId" @change="onCardMicroAppChange"><option :value="0" disabled>{{t('field.microAppPick')}}</option><option v-if="cardMicroAppId&&!homeMicroApps.some(x=>x.id===cardMicroAppId)" :value="cardMicroAppId">{{microCardAppById(cardMicroAppId)}}</option><option v-for="item in homeMicroApps" :key="item.id" :value="item.id">{{item.name}}</option></select></label>
-<p class="hint">{{homeMicroApps.length?t('field.microAppHint'):t('apps.microDisabled')}}</p>
-</template>
 <template v-if="cardKind==='link'">
 <p class="field-label">{{t('field.addresses')}}</p>
 <div v-for="(addr,idx) in cardAddresses" :key="idx" class="address-row">
@@ -1173,9 +929,8 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 </div>
 <div class="form-row"><button type="button" class="btn btn-secondary btn-sm" @click="addCardAddress"><span class="add-chip"><AppIcon name="plus" :size="11"/></span>{{t('field.addAddress')}}</button></div>
 </template>
-<label v-if="cardKind!=='micro_app'" class="field"><span>{{t('field.description')}}</span><textarea v-model="cardDescription" maxlength="500" rows="2" :placeholder="t('placeholder.description')"></textarea></label>
-<label v-if="cardKind!=='micro_app'" class="field"><span>{{t('field.note')}}</span><textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label>
-<template v-if="cardKind!=='micro_app'">
+<label class="field"><span>{{t('field.description')}}</span><textarea v-model="cardDescription" maxlength="500" rows="2" :placeholder="t('placeholder.description')"></textarea></label>
+<label class="field"><span>{{t('field.note')}}</span><textarea v-model="cardNote" maxlength="500" rows="2" :placeholder="t('placeholder.note')"></textarea></label>
 <label class="field"><span>{{t('field.icon')}}</span>
 <div class="icon-field">
 <span class="icon-preview" :class="{ 'has-upload': isUploadIcon(cardIcon) }"><img v-if="iconSrc(cardIcon)&&!failedIcons.has(iconSrc(cardIcon))" :src="iconSrc(cardIcon)" alt="" @error="markIconFailed(iconSrc(cardIcon))"><template v-else>{{iconFallback(cardIcon)}}</template></span>
@@ -1184,7 +939,6 @@ onUnmounted(()=>{if(clockTimer!==undefined)window.clearInterval(clockTimer);if(t
 </div>
 </label>
 <label class="check-field"><input v-model="cardPublic" type="checkbox"><span>{{t('field.publicCard')}}</span></label>
-</template>
 <label class="field"><span>{{t('field.cardSize')}}</span><select v-model="cardSize"><option value="1x1">1 × 1</option><option value="2x1">2 × 1</option><option value="1x2">1 × 2</option><option value="2x2">2 × 2</option><option value="2x4">2 × 4</option><option value="full">{{t('field.sizeFull')}}</option></select></label>
 </template>
 <div class="dialog-actions"><button class="btn btn-primary" :disabled="busy">{{busy?t('dialog.processing'):loginMode?(bootstrapMode?t('dialog.bootstrapSubmit'):t('dialog.login')):showGroup?t('dialog.groupSubmit'):editingCard?t('dialog.saveChanges'):t('dialog.addCardSubmit')}}</button></div>

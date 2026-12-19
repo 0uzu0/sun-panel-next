@@ -54,9 +54,8 @@ func TestMySQLSystemSettingAndCatalogQueries(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 	router := gin.New()
 	router.GET("/settings", (&AppHandler{DB: db}).Settings)
-	router.GET("/micro-apps", (&MicroAppHandler{DB: db}).AdminList)
 	router.GET("/public", (&PublicDashboardHandler{DB: db}).Get)
-	for _, path := range []string{"/settings", "/micro-apps", "/public"} {
+	for _, path := range []string{"/settings", "/public"} {
 		rec := httptest.NewRecorder()
 		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if path == "/public" && rec.Code != http.StatusNotFound {

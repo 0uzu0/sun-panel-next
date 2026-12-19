@@ -208,15 +208,14 @@ type settingDefinition struct {
 }
 
 var settingDefinitions = map[string]settingDefinition{
-	"public_access_enabled":    {kind: settingKindBool},
-	"micro_app_upload_enabled": {kind: settingKindBool},
-	"site_title":               {kind: settingKindString, public: true, defaultValue: defaultSiteTitle},
-	"site_logo_url":            {kind: settingKindString, public: true, defaultValue: ""},
-	"show_site_logo":           {kind: settingKindBool, public: true, defaultValue: "true"},
-	"show_site_title":          {kind: settingKindBool, public: true, defaultValue: "true"},
-	"wallpaper_type":           {kind: settingKindString, public: true, defaultValue: "none"},
-	"wallpaper_url":            {kind: settingKindString, public: true, defaultValue: ""},
-	"wallpaper_scrim":          {kind: settingKindString, public: true, defaultValue: "70"},
+	"public_access_enabled": {kind: settingKindBool},
+	"site_title":            {kind: settingKindString, public: true, defaultValue: defaultSiteTitle},
+	"site_logo_url":         {kind: settingKindString, public: true, defaultValue: ""},
+	"show_site_logo":        {kind: settingKindBool, public: true, defaultValue: "true"},
+	"show_site_title":       {kind: settingKindBool, public: true, defaultValue: "true"},
+	"wallpaper_type":        {kind: settingKindString, public: true, defaultValue: "none"},
+	"wallpaper_url":         {kind: settingKindString, public: true, defaultValue: ""},
+	"wallpaper_scrim":       {kind: settingKindString, public: true, defaultValue: "70"},
 }
 
 var gradientWallpaperPresets = map[string]bool{

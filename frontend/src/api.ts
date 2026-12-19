@@ -3,10 +3,10 @@ export interface CardAddress { label:string; scope:string; url:string }
 export type CardSize='1x1'|'2x1'|'1x2'|'2x2'|'2x4'|'full'
 export type MonitorWidgetId='cpu'|'memory'|'disk'
 export interface MonitorWidget { id:MonitorWidgetId; size:CardSize }
-export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:CardSize; micro_app_id?:number; sort_order:number; is_public:boolean; addresses?:CardAddress[]; lucky_rule_id?:string; lucky_missing?:boolean; lucky_synced_at?:string }
+export interface Card { id:number; group_id:number; title:string; url:string; url_lan:string; url_wan:string; description:string; note:string; icon:string; kind:string; size:CardSize; sort_order:number; is_public:boolean; addresses?:CardAddress[]; lucky_rule_id?:string; lucky_missing?:boolean; lucky_synced_at?:string }
 export interface Group { id:number; dashboard_id:number; title:string; sort_order:number; cards:Card[] }
 export interface Dashboard { id:number; name:string; groups:Group[]; monitor_widgets?:MonitorWidget[] }
-export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'|'micro_app'; size:CardSize; micro_app_id?:number; is_public:boolean; addresses?:CardAddress[] }
+export interface CardInput { title:string; url:string; url_lan?:string; url_wan?:string; description:string; note?:string; icon:string; kind:'link'|'note'; size:CardSize; is_public:boolean; addresses?:CardAddress[] }
 const API_BASE='/api/v1'
 const DEFAULT_TIMEOUT_MS=20000
 const UPLOAD_TIMEOUT_MS=120000
@@ -57,35 +57,6 @@ const ERROR_MESSAGES:Record<string,string>={
   lucky_sync_failed:'Lucky 同步失败',
   lucky_cards_load_failed:'加载失效卡片失败',
   lucky_card_delete_failed:'删除失效卡片失败',
-  package_must_be_zip:'仅支持 ZIP 格式的微应用包',
-  invalid_zip_mime:'文件内容不是有效的 ZIP 包',
-  invalid_package_upload:'微应用包上传失败',
-  invalid_micro_app_package:'微应用包无效，请确认 ZIP 路径使用 / 分隔且根目录包含 manifest.json',
-  invalid_micro_app_manifest:'微应用清单无效，请检查 manifest.json',
-  micro_app_upload_disabled:'微应用上传已关闭',
-  micro_app_version_exists:'该微应用版本已存在，请递增版本号后重新上传',
-  micro_app_not_found:'微应用不存在或已下架',
-  micro_app_not_installed:'微应用尚未安装或已停用，请在首页「添加应用」中启用',
-  micro_app_permission_denied:'微应用未申请该权限',
-  micro_app_install_failed:'微应用安装失败',
-  micro_app_uninstall_failed:'微应用卸载失败',
-  micro_app_update_failed:'微应用更新失败',
-  micro_app_delete_failed:'删除微应用失败',
-  micro_app_save_failed:'保存微应用失败',
-  micro_app_check_failed:'微应用校验失败',
-  micro_apps_load_failed:'加载微应用失败',
-  micro_app_data_load_failed:'加载微应用数据失败',
-  micro_app_data_save_failed:'保存微应用数据失败',
-  micro_app_data_delete_failed:'删除微应用数据失败',
-  micro_app_data_not_found:'微应用数据不存在',
-  micro_app_data_limit:'微应用数据条数已达上限',
-  micro_app_data_too_large:'微应用数据超过大小限制',
-  micro_app_settings_save_failed:'保存微应用设置失败',
-  invalid_micro_app_id:'微应用编号无效',
-  micro_app_network_domain_denied:'目标地址不在该微应用声明的网络白名单内',
-  micro_app_network_request_failed:'微应用网络请求失败',
-  micro_app_network_response_too_large:'微应用网络响应超过 1 MB 限制',
-  micro_app_network_bad_response:'微应用网络响应解析失败'
 }
 const MACHINE_CODE=/^[a-z0-9_.:-]+$/
 function messageForCode(code:string,status:number):string{
@@ -114,7 +85,7 @@ function errorFrom(r:Response,body:unknown):ApiError{
   const code=body&&typeof body==='object'&&'error' in body?String((body as {error:unknown}).error):''
   const detail=body&&typeof body==='object'&&'message' in body?String((body as {message:unknown}).message):''
   const message=messageForCode(code,r.status)
-  return new ApiError(code==='invalid_micro_app_package'&&detail?`${message}（${detail}）`:message,r.status,code)
+  return new ApiError(message,r.status,code)
 }
 async function request<T>(path:string,init:RequestInit={},timeoutMs=DEFAULT_TIMEOUT_MS):Promise<T>{
   const controller=new AbortController()
@@ -178,23 +149,7 @@ export const systemApi = {
   status:()=>request<{service:string;status:string;uptime:string;go_version:string;goroutines:number;memory_alloc_bytes:number;memory_sys_bytes:number;host_metrics?:{cpu_count:number;load_average:number[];uptime_seconds:number;memory_total_bytes:number;memory_available_bytes:number;disk_total_bytes:number;disk_available_bytes:number;network_rx_bytes:number;network_tx_bytes:number};timestamp:string}>('/system/status')
 }
 
-export interface MicroAppSettingSpec {key:string;label:string;type:'string'|'number'|'boolean'|'select';default?:unknown;options?:string[]}
-export interface MicroApp {id:number;key:string;name:string;version:string;description:string;sha256:string;enabled:boolean;installed:boolean;installation_enabled:boolean;created_at:string;size?:string;entry?:string;icon?:string;author?:string;homepage?:string;permissions?:string[];manifest_version?:number;forms?:string[];sizes?:string[];settings?:MicroAppSettingSpec[];settings_values?:Record<string,unknown>}
 export interface QuickNoteRow {id?:number;title:string;content:string;created_at?:string;updated_at?:string}
-export const microAppsApi = {
- list:()=>request<MicroApp[]>('/micro-apps'),
- install:(id:number)=>request('/micro-apps/'+id+'/install',json('POST',{})),
- uninstall:(id:number)=>request<void>('/micro-apps/'+id,{method:'DELETE'}),
- toggle:(id:number,enabled:boolean)=>request<void>('/micro-apps/'+id,json('PATCH',{enabled})),
- data:(id:number)=>request<Record<string,unknown>>('/micro-apps/'+id+'/data'),
- setData:(id:number,key:string,value:unknown)=>request('/micro-apps/'+id+'/data/'+encodeURIComponent(key),json('PUT',{value})),
- removeData:(id:number,key:string)=>request<void>('/micro-apps/'+id+'/data/'+encodeURIComponent(key),{method:'DELETE'}),
- settings:(id:number)=>request<{schema:MicroAppSettingSpec[];values:Record<string,unknown>}>('/micro-apps/'+id+'/settings'),
- updateSettings:(id:number,values:Record<string,unknown>)=>request<{values:Record<string,unknown>}>('/micro-apps/'+id+'/settings',json('PUT',{values})),
- platformNotes:(id:number)=>request<QuickNoteRow[]>('/micro-apps/'+id+'/platform/notes'),
- platformDashboard:(id:number)=>request<unknown>('/micro-apps/'+id+'/platform/dashboard'),
- networkFetch:(id:number,url:string,method:string,headers:Record<string,string>,body:string)=>request<{status:number;headers:Record<string,string>;body:string}>('/micro-apps/'+id+'/network',json('POST',{url,method,headers,body}),30000)
-}
 export interface AdminUser {id:number;email:string;display_name:string;status:string;roles:string[];created_at:string}
 export interface AdminRole {id:number;code:string;name:string;description:string;permissions:string[]}
 export type SettingValue=boolean|string
@@ -209,32 +164,9 @@ export const adminApi = {
  roles:()=>request<AdminRole[]>('/admin/roles'),
  createRole:(data:{code:string;name:string;description:string;permissions:string[]})=>request('/admin/roles',json('POST',data)),
  setRolePermissions:(id:number,permissions:string[])=>request<void>('/admin/roles/'+id+'/permissions',json('PUT',{permissions})),
- microApps:()=>request<MicroApp[]>('/admin/micro-apps'),
- sources:()=>request<TrustedSource[]>('/admin/micro-app-sources'),
- createSource:(name:string,url:string)=>request<TrustedSource>('/admin/micro-app-sources',json('POST',{name,url})),
- deleteSource:(id:number)=>request<void>('/admin/micro-app-sources/'+id,{method:'DELETE'}),
  userSessions:(id:number)=>request<Array<{id:number;created_at:string;expires_at:string;revoked_at:string|null}>>('/admin/users/'+id+'/sessions'),
  revokeSession:(id:number)=>request<void>('/admin/sessions/'+id,{method:'DELETE'}),
  deleteRole:(id:number)=>request<void>('/admin/roles/'+id,{method:'DELETE'}),
- deleteMicroApp:(id:number)=>request<void>('/admin/micro-apps/'+id,{method:'DELETE'}),
- updateMicroApp:(id:number,enabled:boolean)=>request<void>('/admin/micro-apps/'+id,json('PATCH',{enabled})),
- uploadMicroApp:async(file:File)=>{
-  if(file.size>MAX_UPLOAD_BYTES)throw new ApiError('安装包不能超过 12 MB',413,'request_body_too_large')
-  const controller=new AbortController()
-  const timer=window.setTimeout(()=>controller.abort(),UPLOAD_TIMEOUT_MS)
-  try{
-   const data=new FormData();data.append('package',file)
-   const r=await fetch(API_BASE+'/admin/micro-apps',{method:'POST',credentials:'include',body:data,signal:controller.signal})
-   const body=await readJson(r)
-   if(!r.ok)throw errorFrom(r,body)
-   return (body as {data:MicroApp}).data
-  }finally{window.clearTimeout(timer)}
- },
-}
-
-export interface TrustedSource {id:number;name:string;url:string;enabled:boolean;created_at:string}
-export const trustedSourcesApi = {
- list:()=>request<TrustedSource[]>('/micro-app-sources')
 }
 
 export interface LuckyConfig { enabled:boolean; auto_sync:boolean; auto_sync_interval_minutes:number; base_url:string; open_token:string; default_group_id:number; deleted_rule_ids:string[]; last_sync_at:string|null }

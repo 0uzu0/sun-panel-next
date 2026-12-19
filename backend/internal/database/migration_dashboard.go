@@ -49,15 +49,12 @@ type DashboardCard struct {
 	Description string `json:"description" gorm:"size:500"`
 	// Note is shown only to signed-in users and is never part of a public
 	// dashboard response.
-	Note string `json:"note" gorm:"size:500"`
-	Icon string `json:"icon" gorm:"size:512"`
-	Kind string `json:"kind" gorm:"size:24;not null;default:link"`
-	Size string `json:"size" gorm:"size:8;not null;default:1x1"`
-	// MicroAppID points at micro_app_packages.id when Kind is "micro_app";
-	// zero means the card is a link or a note.
-	MicroAppID uint `json:"micro_app_id" gorm:"not null;default:0;index"`
-	SortOrder  int  `json:"sort_order" gorm:"not null;default:0"`
-	IsPublic   bool `json:"is_public" gorm:"not null;default:false;index"`
+	Note      string `json:"note" gorm:"size:500"`
+	Icon      string `json:"icon" gorm:"size:512"`
+	Kind      string `json:"kind" gorm:"size:24;not null;default:link"`
+	Size      string `json:"size" gorm:"size:8;not null;default:1x1"`
+	SortOrder int    `json:"sort_order" gorm:"not null;default:0"`
+	IsPublic  bool   `json:"is_public" gorm:"not null;default:false;index"`
 	// LuckyRuleID links a card to the Lucky reverse-proxy rule that created it;
 	// LuckyMissing flags a card whose rule disappeared from Lucky. Synced cards
 	// are matched by rule id across syncs, so manual cards never collide.

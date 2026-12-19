@@ -15,7 +15,7 @@ const WALLPAPER_GRADIENTS:Record<string,string>={
 }
 const GRADIENT_KEYS=['aurora','sunset','ocean','forest'] as const
 const gradientLabel:Record<string,MessageKey>={aurora:'admin.gradientAurora',sunset:'admin.gradientSunset',ocean:'admin.gradientOcean',forest:'admin.gradientForest'}
-const switchItems=[{key:'public_access_enabled',label:'admin.publicAccess',hint:'admin.publicAccessHint'},{key:'micro_app_upload_enabled',label:'admin.microUpload',hint:'admin.microUploadHint'}] as const
+const switchItems=[{key:'public_access_enabled',label:'admin.publicAccess',hint:'admin.publicAccessHint'}] as const
 const loading=ref(false),busy=ref(false),error=ref(''),notice=ref('')
 const settings=ref<Record<string,SettingValue>>({}),users=ref<AdminUser[]>([]),roles=ref<AdminRole[]>([])
 const wallpaperURLDraft=ref(''),siteTitleDraft=ref('Sun-Panel'),siteLogoDraft=ref('')

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Create a consistent backup of the deployment: SQLite database and micro-app files from
-# ./data, plus .env (which holds secrets, hence umask 077 and mode 600).
+# Create a consistent backup of the deployment: ./data (SQLite database and uploaded
+# files) plus .env (which holds secrets, hence umask 077 and mode 600).
 #
 #   sudo ./scripts/backup.sh                 # writes to ./backups/sun-panel-backup-<UTC stamp>.tar.gz
 #   sudo ./scripts/backup.sh /path/out.tgz   # explicit destination
@@ -51,7 +51,7 @@ if [[ "$DRIVER" == "mysql" ]]; then
   compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysqldump --single-transaction --routines --triggers --events --user="$MYSQL_USER" "$MYSQL_DATABASE"' > "$TMP/db.sql"
   if [[ ! -s "$TMP/db.sql" ]]; then echo "mysqldump produced an empty dump; aborting." >&2; exit 1; fi
   # Keep the archive layout identical to the SQLite one (data/ + .env) so restore.sh can
-  # treat every backup the same way, even when no micro-app files exist yet.
+  # treat every backup the same way.
   DATA_SRC="$ROOT/data"
   if [[ ! -d "$DATA_SRC" ]]; then DATA_SRC="$TMP/data"; mkdir -p "$DATA_SRC"; fi
   tar -czf "$OUTPUT" -C "$(dirname "$DATA_SRC")" data -C "$ROOT" .env -C "$TMP" db.sql

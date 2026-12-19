@@ -27,7 +27,6 @@ type Config struct {
 	SessionTTLHours     int
 	CookieSecure        bool
 	CookieSameSite      string
-	MicroAppStorageDir  string
 	IconStorageDir      string
 	WallpaperStorageDir string
 	AdminUsername       string
@@ -51,7 +50,6 @@ func Load() (Config, error) {
 		MySQLParams:         env("DB_MYSQL_PARAMS", "charset=utf8mb4&parseTime=True&loc=Local"),
 		CookieSecure:        env("COOKIE_SECURE", "false") == "true",
 		CookieSameSite:      strings.ToLower(env("COOKIE_SAME_SITE", "strict")),
-		MicroAppStorageDir:  env("MICRO_APP_STORAGE_DIR", "./data/micro-apps"),
 		IconStorageDir:      env("ICON_STORAGE_DIR", ""),
 		WallpaperStorageDir: env("WALLPAPER_STORAGE_DIR", ""),
 		AdminUsername:       strings.TrimSpace(os.Getenv("SUN_PANEL_ADMIN_USERNAME")),
