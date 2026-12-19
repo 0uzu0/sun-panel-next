@@ -937,16 +937,21 @@ func (h *MicroAppHandler) Delete(c *gin.Context) {
 		c.JSON(http.StatusNotFound, gin.H{"error": "micro_app_not_found"})
 		return
 	}
-	var installed int64
-	if err := h.DB.Model(&database.MicroAppInstallation{}).Where("package_id=?", id).Count(&installed).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "micro_app_delete_failed"})
-		return
-	}
-	if installed > 0 {
-		c.JSON(http.StatusConflict, gin.H{"error": "micro_app_still_installed"})
-		return
-	}
-	if err := h.DB.Where("kind = ? AND micro_app_id = ?", "micro_app", id).Delete(&database.DashboardCard{}).Error; err != nil {
+	// Deleting the package invalidates every user's installation, so the
+	// cascade drops the installation rows, the widget cards referencing them
+	// and the packages' platform data together. Refusing instead would leave
+	// the admin unable to delete a package whose only installations belong to
+	// accounts the admin list cannot show (for example a deleted user's
+	// leftover row), which deadlocks deletion forever.
+	if err := h.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Where("kind = ? AND micro_app_id = ?", "micro_app", id).Delete(&database.DashboardCard{}).Error; err != nil {
+			return err
+		}
+		if err := tx.Where("package_id = ?", id).Delete(&database.MicroAppData{}).Error; err != nil {
+			return err
+		}
+		return tx.Where("package_id = ?", id).Delete(&database.MicroAppInstallation{}).Error
+	}); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "micro_app_delete_failed"})
 		return
 	}

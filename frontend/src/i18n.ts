@@ -321,7 +321,7 @@ const zh = {
   'toast.layoutSaved': '布局已保存',
   'confirm.uninstallApp': '确定卸载此应用？',
   'confirm.uninstallMicroApp': '确定卸载微应用“{name}”？',
-  'confirm.deleteMicroApp': '确定删除微应用包“{name}”？',
+  'confirm.deleteMicroApp': '确定删除微应用包“{name}”？将同时移除所有用户的安装、首页卡片与数据，不可恢复。',
   'confirm.deleteSource': '确定删除可信来源“{name}”？',
   'confirm.deleteCard': '删除快捷卡片“{name}”？',
   'confirm.deleteGroup': '删除分组“{name}”及其卡片？',

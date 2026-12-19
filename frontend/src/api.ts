@@ -72,7 +72,6 @@ const ERROR_MESSAGES:Record<string,string>={
   micro_app_update_failed:'微应用更新失败',
   micro_app_delete_failed:'删除微应用失败',
   micro_app_save_failed:'保存微应用失败',
-  micro_app_still_installed:'仍有用户在使用该微应用，无法删除',
   micro_app_check_failed:'微应用校验失败',
   micro_apps_load_failed:'加载微应用失败',
   micro_app_data_load_failed:'加载微应用数据失败',
